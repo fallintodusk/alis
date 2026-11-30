@@ -70,6 +70,37 @@ class PublicWorldManifestStageTests(unittest.TestCase):
         with self.assertRaisesRegex(MODULE.StageError, "authority is incomplete"):
             MODULE.stage(self.source, self.assets, self.root / "output")
 
+    def test_stages_enrolled_actor_placement_for_a_public_map(self):
+        map_scope = "map_territory_l_projectworldkazanterritory"
+        map_package = "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory"
+        scope = "actor_placement_" + map_scope[4:]
+        relative = f"scopes/{scope}.1.json"
+        manifest = self.source / relative
+        manifest.write_text(json.dumps({
+            "scope_id": scope,
+            "owning_layer": "actor_placement",
+            "consumer_references": [map_scope],
+            "input_identity": {"map_package": map_package},
+            "artifacts": [],
+        }), encoding="utf-8")
+        active_path = self.source / "active_set.json"
+        active = json.loads(active_path.read_text(encoding="utf-8"))
+        map_entry = next(entry for entry in active["scopes"] if entry["scope_id"] == map_scope)
+        map_manifest = self.source / map_entry["manifest_path"]
+        map_document = json.loads(map_manifest.read_text(encoding="utf-8"))
+        map_document["input_identity"] = {"map_package": map_package}
+        map_manifest.write_text(json.dumps(map_document), encoding="utf-8")
+        map_entry["manifest_sha256"] = MODULE.sha256(map_manifest)
+        active["scopes"].append({
+            "scope_id": scope,
+            "manifest_path": relative,
+            "manifest_sha256": MODULE.sha256(manifest),
+        })
+        active_path.write_text(json.dumps(active), encoding="utf-8")
+        output = self.root / "output"
+        MODULE.stage(self.source, self.assets, output)
+        self.assertEqual(manifest.read_bytes(), (output / relative).read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()

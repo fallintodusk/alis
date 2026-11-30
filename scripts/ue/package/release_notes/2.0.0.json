@@ -1,0 +1,18 @@
+{
+  "$schema": "release_notes.schema.json",
+  "players": [
+    "- Choose Kazan or Manhattan from the main menu.",
+    "- Fly across the large-scale Kazan territory with fast overview controls.",
+    "- Explore streamed terrain, water, roads, vegetation, and buildings rebuilt",
+    "  from real geography.",
+    "- Open the in-game pause menu with Escape."
+  ],
+  "developers": [
+    "- Build Kazan and Manhattan from real geographic data with the new",
+    "  deterministic world pipeline.",
+    "- Develop against Unreal Engine 5.8 with the generated world assets used by",
+    "  the packaged release.",
+    "- Validate world generation, streaming, gameplay routes, and performance with",
+    "  expanded automated gates."
+  ]
+}

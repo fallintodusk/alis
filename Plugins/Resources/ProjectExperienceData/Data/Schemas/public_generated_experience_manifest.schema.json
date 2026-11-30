@@ -4,14 +4,14 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "$schema", "schema_version", "manifest_id", "release_contract_sha256",
+    "$schema", "schema_version", "manifest_id", "authority_selection_sha256",
     "owner", "assets"
   ],
   "properties": {
     "$schema": { "const": "../Schemas/public_generated_experience_manifest.schema.json" },
-    "schema_version": { "const": 1 },
+    "schema_version": { "const": 2 },
     "manifest_id": { "const": "project_experience_data_public_generated_experiences_v1" },
-    "release_contract_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "authority_selection_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "owner": { "const": "ProjectExperienceData" },
     "assets": {
       "type": "array",

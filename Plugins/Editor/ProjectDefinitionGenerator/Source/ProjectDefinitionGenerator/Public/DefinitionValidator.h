@@ -29,6 +29,11 @@ struct FDefinitionValidationError
 class PROJECTDEFINITIONGENERATOR_API FDefinitionValidator
 {
 public:
+	static bool ValidateNativeData(const UObject& Asset, FString& OutError);
+	static bool ValidateReflectedImport(
+		const FDefinitionTypeInfo& TypeInfo, const TSharedPtr<class FJsonObject>& JsonObject,
+		UObject* ExistingAsset, FString& OutError);
+
 	/**
 	 * Validate a generated asset.
 	 * @param TypeInfo Type configuration

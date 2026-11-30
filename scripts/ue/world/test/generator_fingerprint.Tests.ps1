@@ -167,16 +167,19 @@ Describe 'ProjectWorld descriptor producer fingerprints' {
             Should -BeExactly 'map:v1'
         Get-ProjectWorldManifestProducerId -Manifest ([pscustomobject]@{ owning_layer = 'presentation' }) |
             Should -BeExactly 'presentation:v1'
+        Get-ProjectWorldManifestProducerId -Manifest ([pscustomobject]@{ owning_layer = 'actor_placement' }) |
+            Should -BeExactly 'actor_placement:v1'
         Get-ProjectWorldManifestProducerId -Manifest ([pscustomobject]@{
             owning_layer = 'terrain'; layer_contract = [pscustomobject]@{ generator_id = 'project_mesh_terrain'; generator_version = 1 }
         }) | Should -BeExactly 'project_mesh_terrain:v1'
     }
 
-    It 'declares exactly the producers selected by tracked realization profiles' {
+    It 'declares exactly the map stages and producers selected by tracked realization profiles' {
         $catalog = Get-ProjectWorldProducerCatalog -ProjectRoot $repositoryRoot
         $used = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         $used.Add('map:v1') | Out-Null
         $used.Add('presentation:v1') | Out-Null
+        $used.Add('actor_placement:v1') | Out-Null
         $profiles = Get-ChildItem -Path (Join-Path $repositoryRoot 'Plugins/*/*/Data/Profiles/Realization/*.json') -File
         $profiles.Count | Should -BeGreaterThan 0
         foreach ($profile in $profiles) {

@@ -26,6 +26,9 @@ from validate_licensing import (
     validate_repository,
 )
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "git" / "mirror"))
+from developer_asset_contract import GENERATED_DEFINITION_MANIFEST_VERSION, authority_selection_sha256
+
 
 class ManifestError(RuntimeError):
     pass
@@ -375,15 +378,15 @@ def generate_manifest(repo_root: Path, tag: str) -> dict[str, object]:
     definition_sources: dict[str, str] = {}
     contract_path = "scripts/git/mirror/developer_asset_release.json"
     if contract_path in paths:
-        contract_bytes = read_blob(repo_root, commit, contract_path)
-        contract = json.loads(contract_bytes)
+        contract = json.loads(read_blob(repo_root, commit, contract_path))
         for authority in contract.get("asset_authorities", []):
             if authority.get("authority_kind") != "generated_definition_manifest":
                 continue
             manifest_path = authority["manifest_path"]
             manifest = json.loads(read_blob(repo_root, commit, manifest_path))
             if (authority.get("license_id") != assignments["ue-in-process"]
-                    or manifest.get("release_contract_sha256") != hashlib.sha256(contract_bytes).hexdigest()
+                    or manifest.get("schema_version") != GENERATED_DEFINITION_MANIFEST_VERSION
+                    or manifest.get("authority_selection_sha256") != authority_selection_sha256(contract, authority)
                     or manifest.get("owner") != authority.get("owner")
                     or not authority.get("manifest_id")
                     or manifest.get("manifest_id") != authority["manifest_id"]):

@@ -1,0 +1,30 @@
+{
+  "$schema": "../../Schemas/ambient-passage.schema.json",
+  "schema_version": 1,
+  "lifetime_seconds": 12,
+  "cull_distance_m": 360,
+  "bands": [
+    {
+      "count": 2,
+      "distance_m": 50,
+      "speed_mps": 8.5,
+      "spread_m": [8.5, 14.5, 4.5],
+      "min_interval_seconds": 19,
+      "max_interval_seconds": 27,
+      "first_delay_seconds": 5,
+      "max_player_speed_mps": 30,
+      "max_lead_m": 0
+    },
+    {
+      "count": 7,
+      "distance_m": 128,
+      "speed_mps": 20,
+      "spread_m": [26, 36, 10.5],
+      "min_interval_seconds": 11,
+      "max_interval_seconds": 14,
+      "first_delay_seconds": 1.5,
+      "max_player_speed_mps": 150,
+      "max_lead_m": 120
+    }
+  ]
+}

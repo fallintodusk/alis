@@ -264,6 +264,38 @@ hardware envelope shows a reproducible regression. A material appearance task
 does not authorize terrain topology changes. World Streaming Insights and debug
 draw commands are diagnostic tools, not acceptance authority.
 
+For a frame-time tail, follow the task or fence that releases each wait,
+including work queued in earlier frames. Use Unreal Insights task IDs and
+match D3D12 fence values within their queue and submission lifetime. Compare
+CPU submission, GPU work timestamps, and interrupt completion to distinguish
+queue delay from execution time. Compare with a nearby smooth frame.
+For a graphics-queue backlog, use the GPU breadcrumbs to count preceding
+frames and compare their per-frame pass costs. Use complete GPU frame scopes
+for that comparison so partial frames and nested pass totals do not inflate
+the result.
+To distinguish CPU work from time spent ready or blocked on Windows, record
+WPR CPU scheduling alongside the Unreal trace of the same process. Match by
+process, OS thread ID, and the shared performance-counter clock. Verify that
+the ETL contains context switches and ready events with zero event loss.
+Keep the Windows recording CPU-only when Unreal already captures the queue
+and fence dependency. Add a targeted GPU scheduling capture for a specific
+unresolved OS-level queue interval.
+
+In UE 5.8, `BuildHZB` can appear under either primitive occlusion mode.
+Check `SubmitHZB` and
+`STAT_MapHZBResults` for the HZB primitive path and
+`GPUBound_WaitingForGPUForOcclusionQueries_SeeGPUTrack` for hardware-query
+waits. Include HZB map/readback time when evaluating the replacement path.
+Measure frame percentiles separately on untraced, repeated routes with
+the same cooked payload and presentation. Sample host load during each route.
+Use [release performance triage](../../../../scripts/ue/package/README.md#triage-a-packaged-performance-miss)
+to decide whether a packaged miss warrants a trace.
+The current 1440p product-performance route requires offscreen rendering to
+avoid monitor-size clamping. Offscreen Slate renders to a texture, while the
+visible viewport uses the D3D12 swap chain and its presentation path. Qualify
+a visible route with fresh measurements at its required realized resolution.
+Keep the complete measured frame durations inside the declared route window.
+
 ## Editor workflow and verification
 
 Use the project wrappers; do not repair generated packages manually.
@@ -289,6 +321,21 @@ Useful native diagnostics include `wp.Editor.DumpActorDescs`,
 `wp.Runtime.DumpStreamingSources`, and the `wp.Runtime.ToggleDraw*` family.
 Diagnostic output does not replace the applicable static, commandlet, packaged,
 or authority receipt.
+
+For visible pop-in, align the player viewport frames with the effective source
+pose, cell load and activation events. HashSet queries the shape and range
+against each cell's `GetStreamingBounds()`. The nominal grid box can give a
+different entry point. Velocity contribution, when enabled, sorts cells that
+intersect the source. For a range comparison, capture residency and frame cost
+outside screenshot readback windows as well as the visual arrival.
+
+Extra range can improve aerial arrival while increasing activated cells and
+memory on foot. Measure both modes before selecting wider coverage. If the
+street view gains nothing, test a native flight-only source for any future
+coverage change. Judge haze against the same activation events. It softens
+the distant transition while the native cell still owns visibility and
+collision. A local fog volume needs to cover the silhouette at the first
+visible activation frame to justify testing a timed fade.
 
 The [constructed-surface streaming diagnostic](../Source/ProjectWorldEditor/Private/Tests/ProjectWorldConstructedPawnPIETest.cpp)
 uses saved/reopened OFPA geometry, native PIE and the selected project pawn.

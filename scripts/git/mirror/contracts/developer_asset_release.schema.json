@@ -22,6 +22,26 @@
             "minItems": 1,
             "uniqueItems": true,
             "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }
+          },
+          "authored_placement_levels": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["level", "license_id", "provenance", "package_hashes"],
+              "properties": {
+                "level": { "type": "string", "pattern": "^Authored/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*$" },
+                "license_id": { "const": "CC-BY-4.0" },
+                "provenance": { "const": "first_party_authored_level_configuration" },
+                "package_hashes": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                }
+              }
+            }
           }
         }
       }

@@ -16,6 +16,9 @@ from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 MODULE_PATH = REPO_ROOT / "scripts" / "git" / "mirror" / "prepare_public_source.py"
+sys.path.insert(0, str(MODULE_PATH.parent))
+from stage_public_world_manifests import stage
+
 SPEC = importlib.util.spec_from_file_location("prepare_public_source", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
@@ -309,19 +312,39 @@ class PublicSourceProjectionTests(unittest.TestCase):
             "map_showcase_manhattan_l_projectworldmanhattanshowcase",
             "presentation_kazan_representative_v1",
         ]
+        public_maps = {
+            "map_territory_l_projectworldkazanterritory": "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
+            "map_showcase_manhattan_l_projectworldmanhattanshowcase":
+                "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
+        }
+        ids += ["actor_placement_" + scope[4:] for scope in public_maps]
         for scope_id in ids:
             relative = f"scopes/{scope_id}.1.json"
-            (source / relative).write_text(json.dumps({"scope_id": scope_id}), encoding="utf-8")
-            scopes.append({"scope_id": scope_id, "manifest_path": relative})
-        (source / "active_set.json").write_text(json.dumps({"scopes": scopes}), encoding="utf-8")
+            manifest = {"scope_id": scope_id}
+            if scope_id in public_maps:
+                manifest["input_identity"] = {"map_package": public_maps[scope_id]}
+            if scope_id.startswith("actor_placement_"):
+                consumer = "map_" + scope_id.removeprefix("actor_placement_")
+                manifest.update(owning_layer="actor_placement", consumer_references=[consumer],
+                                input_identity={"map_package": public_maps[consumer]})
+            data = json.dumps(manifest).encode("utf-8")
+            (source / relative).write_bytes(data)
+            scopes.append({"scope_id": scope_id, "manifest_path": relative,
+                           "manifest_sha256": hashlib.sha256(data).hexdigest()})
+        private_entry = {"scope_id": "actor_placement_private", "manifest_path": "scopes/private.json"}
+        (source / "active_set.json").write_text(
+            json.dumps({"scopes": scopes + [private_entry]}), encoding="utf-8"
+        )
         target = self.root / "Plugins/World/ProjectWorldData/Data/Manifests/scopes"
         target.mkdir(parents=True)
         (target / "private.json").write_text("{}", encoding="utf-8")
 
-        MODULE.project_world_manifests(self.root, source)
+        staged = self.root / "staged-world"
+        stage(source, self.root, staged)
+        MODULE.project_world_manifests(self.root, staged)
 
         self.assertFalse((target / "private.json").exists())
-        self.assertEqual(11, len(list(target.glob("*.json"))))
+        self.assertEqual(len(ids), len(list(target.glob("*.json"))))
         active = json.loads((target.parent / "active_set.json").read_text(encoding="utf-8"))
         self.assertEqual(
             "../../../ProjectWorld/Data/Schemas/project_world_active_manifest_set.schema.json",
@@ -335,6 +358,18 @@ class PublicSourceProjectionTests(unittest.TestCase):
                 manifest["$schema"],
             )
             self.assertEqual(hashlib.sha256(manifest_path.read_bytes()).hexdigest(), scope["manifest_sha256"])
+            self.assertNotIn(b"\r", manifest_path.read_bytes())
+
+        for invalid in (
+            scopes[:-3] + scopes[-2:],
+            scopes + [scopes[-1]],
+            scopes + [dict(scopes[-1], scope_id="actor_placement_private")],
+        ):
+            with self.subTest(ids=[scope["scope_id"] for scope in invalid]):
+                (staged / "active_set.json").write_text(json.dumps({"scopes": invalid}), encoding="utf-8")
+                with self.assertRaises(MODULE.ProjectionError):
+                    MODULE.project_world_manifests(self.root, staged)
+                self.assertEqual(len(ids), len(list(target.glob("*.json"))))
 
     def test_generated_definition_projection_rebinds_public_source_bytes(self):
         source = self.root / "Data/Definition.json"

@@ -6,6 +6,8 @@
 class PROJECTTIME_API FProjectTimeClock
 {
 public:
+	static constexpr double MaxPreviewRate = 4320.0;
+
 	bool Read(FDateTime LiveUtc, double MonotonicSeconds, FProjectTimeSnapshot& Out) const;
 	void SetControlsAllowed(bool bAllowed);
 	bool Seek(FDateTime Utc, double MonotonicSeconds);

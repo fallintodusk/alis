@@ -54,3 +54,43 @@ function Assert-ProjectWorldEvidenceInputIsolation {
         }
     }
 }
+
+
+function Invoke-ProjectWorldNativeRealization {
+    param([string]$EditorCommand, [string[]]$UnrealArguments, [string]$ResultPath)
+
+    $engineExitCode = -1
+    $result = $null
+    $childStatus = "missing"
+    $invocationFailure = $null
+    try {
+        & $editorCommand @unrealArguments | Out-Null
+        $engineExitCode = $LASTEXITCODE
+    }
+    catch {
+        $invocationFailure = $_
+    }
+    if (Test-Path -LiteralPath $resultPath -PathType Leaf) {
+        try {
+            $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+            $childStatus = [string]$result.status
+        }
+        catch {
+            if ($null -eq $invocationFailure) {
+                $invocationFailure = $_
+            }
+            $childStatus = "invalid"
+        }
+    }
+    elseif ($null -eq $invocationFailure) {
+        $invocationFailure = [System.InvalidOperationException]::new(
+            "World realization emitted no structured result. See $([IO.Path]::ChangeExtension($ResultPath, '.log'))")
+    }
+
+    return [pscustomobject]@{
+        EngineExitCode = $engineExitCode
+        Result = $result
+        ChildStatus = $childStatus
+        InvocationFailure = $invocationFailure
+    }
+}

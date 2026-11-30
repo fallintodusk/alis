@@ -182,8 +182,8 @@
 		},
 		{
 			"recipe_path": "Water/MI_ProjectRiverCalm_Default.surface.json",
-			"recipe_sha256": "1c948752c8c7cb33aaa604772985261c9b0731b91dd0a64069d473fddf71bcb7",
-			"recipe_source_sha256": "1dd2e2c0df1bcab1565b2353af3492642ca6619293bdd3edff0d9a2b392e2428",
+			"recipe_sha256": "0cc872c6f482a6cfc379cda49ae3aed806ef1265ebec7516099f59d1d69ac7d2",
+			"recipe_source_sha256": "ee401341231e4889423c34fe94481ece4cfbc1bd941b1125cb2e7347288125a8",
 			"binding_id": "water.calm_river",
 			"family": "surface_substrate",
 			"archetype": "single_layer_water",
@@ -198,8 +198,8 @@
 			"dependency_object_path": "/ProjectMaterial/Surfaces/Water/M_ProjectWaterSurface.M_ProjectWaterSurface",
 			"dependency_package_sha256": "c590900e68381f894172d8eaa8b35e280a5075f8558a371e4d4f26dd69e9f851",
 			"output_object_path": "/ProjectMaterial/Surfaces/Water/MI_ProjectRiverCalm_Default.MI_ProjectRiverCalm_Default",
-			"semantic_identity": "4f616ee93e4cd7a5865da7a967d31b3156b68618a378a3470c1800e1ee5b0708",
-			"package_sha256": "7aaeaa61d639e7800ec644d6958f0a35ace6c1e845bc9a805728bb414ab80274",
+			"semantic_identity": "c67ebe7ec65ff478cce00e999bd06a2d6b9feea1da20e579360de05c52bf5841",
+			"package_sha256": "1405eea9e16adcd90b0691e664f4aed8d615e78ed70d7ed6753d4264e5e8aebb",
 			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
 			"engine_compatibility": "5.8"
 		}

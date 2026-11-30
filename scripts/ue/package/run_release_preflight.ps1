@@ -95,6 +95,7 @@ function Get-ProjectReleasePreflightCommands {
             'scripts/git/mirror/tests/test_developer_dependency_audit.py')
         ReleaseAssembly = @('scripts/ue/package/tests/test_release_preflight.Tests.ps1',
             'scripts/ue/package/tests/test_release_entrypoint.ps1',
+            'scripts/ue/package/tests/test_release_from_commit.ps1',
             'scripts/ue/package/tests/test_prepare_release.py',
             'scripts/ue/package/tests/test_prepare_release_v4.py')
     }

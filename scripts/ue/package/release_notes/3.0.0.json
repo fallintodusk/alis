@@ -1,0 +1,27 @@
+{
+  "$schema": "release_notes.schema.json",
+  "players": [
+    "- Rebuilt terrain in Kazan and Manhattan, with improved shorelines and crossings.",
+    "- More detailed ground, road and building surfaces using procedural materials",
+    "  and textures.",
+    "- Dynamic day-night cycle based on each city's real location, date and local",
+    "  time, adjustable through the demo UI.",
+    "- Changing wind, birdsong, raven calls and flying bird flocks in both cities."
+  ],
+  "developers": [
+    "- World-scale procedural surface generation. JSON-driven materials with",
+    "  world-aligned metric detail and runtime GPU-generated textures, cached and",
+    "  shared across streamed sections.",
+    "- Integration of Unreal Engine 5.8's experimental Mesh Terrain with Nanite",
+    "  rendering, World Partition and gameplay collision.",
+    "- JSON-driven procedural audio and visual effects using runtime MetaSound",
+    "  synthesis and generated Niagara systems.",
+    "- Independent Actor Placement, allowing environmental effects to be added or",
+    "  updated without rebuilding world geometry."
+  ],
+  "verification": [
+    "Confirm the signing fingerprint at https://fall.is/trust/ before verification.",
+    "Public key: https://fall.is/assets/security/public-key.asc",
+    "Fingerprint: 3B98 85F0 C2D8 D927 C27F AB58 F61A 5300 34CF B5E7"
+  ]
+}

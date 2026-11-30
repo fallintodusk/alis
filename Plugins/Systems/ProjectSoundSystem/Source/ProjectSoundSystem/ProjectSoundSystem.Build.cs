@@ -20,6 +20,11 @@ public class ProjectSoundSystem : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"MetasoundEngine",
+			"MetasoundFrontend",
+			"MetasoundGraphCore",
 		});
+		PrivateDefinitions.Add("METASOUND_PLUGIN=ProjectSoundSystem");
+		PrivateDefinitions.Add("METASOUND_MODULE=ProjectSoundSystem");
 	}
 }

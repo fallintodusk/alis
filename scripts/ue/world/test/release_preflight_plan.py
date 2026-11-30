@@ -41,13 +41,13 @@ def world_owners(paths: list[str]) -> list[str]:
             continue
         if is_toolkit_schema(path):
             owners.add("WorldContracts")
-        if re.match(r"^Plugins/World/[^/]+/Data/(Profiles|Runtime|Presentation|Authored|Schemas)/", path):
+        if re.match(r"^Plugins/World/[^/]+/Data/(Profiles|Runtime|Presentation|Authored|Schemas|ActorPlacement)/", path):
             owners.add("WorldContracts")
-            if re.match(r"^Plugins/World/[^/]+/Data/(Runtime|Presentation|Authored|Profiles/Realization)/", path):
+            if re.match(r"^Plugins/World/[^/]+/Data/(Runtime|Presentation|Authored|ActorPlacement|Profiles/Realization)/", path):
                 owners.add("Projection")
             if re.match(r"^Plugins/World/[^/]+/Data/Runtime/", path):
                 owners.update(("WorldRuntime", "PerformanceEvidence"))
-            if "/Schemas/" in path and any(word in Path(path).name for word in ("realization", "runtime", "presentation", "authored")):
+            if "/Schemas/" in path and any(word in Path(path).name for word in ("realization", "runtime", "presentation", "authored", "actor_placement")):
                 owners.add("Projection")
     return sorted(owners)
 

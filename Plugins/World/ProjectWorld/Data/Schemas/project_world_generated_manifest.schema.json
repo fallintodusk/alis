@@ -27,7 +27,7 @@
     },
     "scope_id": {
       "type": "string",
-      "pattern": "^(map|presentation|layer)_[a-z0-9_]+$"
+      "pattern": "^(map|presentation|layer|actor_placement)_[a-z0-9_]+$"
     },
     "generation": {
       "type": "integer",
@@ -70,6 +70,9 @@
         },
         "authored_overlay_profile_sha256": {
           "$ref": "#/$defs/sha256_or_none"
+        },
+        "actor_placement_profile_sha256": {
+          "$ref": "#/$defs/sha256"
         },
         "map_package": {
           "type": "string",
@@ -122,7 +125,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^(map|presentation|layer)_[a-z0-9_]+$"
+        "pattern": "^(map|presentation|layer|actor_placement)_[a-z0-9_]+$"
       },
       "uniqueItems": true
     },
@@ -185,6 +188,23 @@
     }
   },
   "allOf": [
+    {
+      "if": {"properties": {"scope_id": {"pattern": "^actor_placement_"}}},
+      "then": {
+        "properties": {
+          "owning_layer": {"const": "actor_placement"},
+          "input_identity": {"required": ["actor_placement_profile_sha256"]},
+          "artifacts": {"items": {"properties": {"kind": {"const": "external_actor"}}}},
+          "consumer_references": {"minItems": 1, "maxItems": 1, "items": {"pattern": "^map_"}}
+        }
+      },
+      "else": {
+        "properties": {
+          "owning_layer": {"not": {"const": "actor_placement"}},
+          "input_identity": {"not": {"required": ["actor_placement_profile_sha256"]}}
+        }
+      }
+    },
     {
       "if": {
         "properties": {

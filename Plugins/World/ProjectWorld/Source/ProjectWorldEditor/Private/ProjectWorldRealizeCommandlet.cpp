@@ -5,6 +5,7 @@
 
 #include "ProjectWorldRealizationService.h"
 #include "ProjectWorldRealizationEvidence.h"
+#include "ProjectWorldActorPlacement.h"
 
 #include "Misc/Paths.h"
 
@@ -47,6 +48,16 @@ int32 UProjectWorldRealizeCommandlet::Main(const FString& Params)
 	const FString* MapPath = Parameters.Find(TEXT("Map"));
 	const FString* ModeValue = Parameters.Find(TEXT("Mode"));
 	const FString Mode = ModeValue == nullptr ? TEXT("validate") : ModeValue->ToLower();
+	if (const FString* PlacementProfile = Parameters.Find(TEXT("ActorPlacementProfile")))
+	{
+		if (!MapPath || !ResultPath || !IsSafeResultPath(*ResultPath) ||
+			(Mode != TEXT("apply") && Mode != TEXT("validate")))
+		{
+			return 2;
+		}
+		return ProjectWorldActorPlacement::Run(FPaths::ConvertRelativePathToFull(*PlacementProfile), *MapPath,
+			FPaths::ConvertRelativePathToFull(*ResultPath), Mode == TEXT("apply"));
+	}
 	EProjectWorldRealizationMode ParsedMode;
 	if (Mode == TEXT("validate"))
 	{

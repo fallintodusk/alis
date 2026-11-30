@@ -317,17 +317,24 @@ function New-ProjectIsolatedSourceOverlay {
 function Test-ProjectIsolatedOwnerAlive {
     param([Parameter(Mandatory = $true)][object]$Receipt)
 
-    $process = Get-Process -Id ([int]$Receipt.owner_process_id) -ErrorAction SilentlyContinue
-    if ($null -eq $process) {
-        return $false
+    $identities = @(@{ Id = $Receipt.owner_process_id; Start = $Receipt.owner_process_start_utc })
+    if ($Receipt.PSObject.Properties['worker_process_id']) {
+        $identities += @{ Id = $Receipt.worker_process_id; Start = $Receipt.worker_process_start_utc }
     }
-    try {
-        return $process.StartTime.ToUniversalTime().ToString('o') -ceq `
-            [string]$Receipt.owner_process_start_utc
+    foreach ($identity in $identities) {
+        if (-not $identity.Id) { continue }
+        $process = Get-Process -Id ([int]$identity.Id) -ErrorAction SilentlyContinue
+        if ($null -eq $process) { continue }
+        try {
+            if ($process.StartTime.ToUniversalTime().ToString('o') -ceq [string]$identity.Start) {
+                return $true
+            }
+        }
+        catch {
+            continue
+        }
     }
-    catch {
-        return $false
-    }
+    return $false
 }
 
 function Remove-ProjectIsolatedSourceWorkspace {
@@ -440,7 +447,8 @@ function New-ProjectIsolatedCommittedWorkspace {
     param(
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [Parameter(Mandatory = $true)][string]$SourceCommit,
-        [string[]]$RequiredPaths = @()
+        [string[]]$RequiredPaths = @(),
+        [switch]$MaterializeOnCheckout
     )
 
     $ProjectRoot = [IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\', '/')
@@ -470,8 +478,9 @@ function New-ProjectIsolatedCommittedWorkspace {
     try {
         $priorSkipSmudge = $env:GIT_LFS_SKIP_SMUDGE
         try {
-            $env:GIT_LFS_SKIP_SMUDGE = '1'
-            & git -c core.longpaths=true -C $ProjectRoot worktree add --detach $checkout $SourceCommit | Out-Null
+            # Git records the real asset sizes when its checkout runs the smudge filter.
+            $env:GIT_LFS_SKIP_SMUDGE = if ($MaterializeOnCheckout) { '0' } else { '1' }
+            & git -c core.longpaths=true -c core.symlinks=false -C $ProjectRoot worktree add --detach $checkout $SourceCommit | Out-Null
         }
         finally {
             if ($null -eq $priorSkipSmudge) {
@@ -482,8 +491,16 @@ function New-ProjectIsolatedCommittedWorkspace {
         if ($LASTEXITCODE -ne 0) { throw 'Cannot create committed release worktree.' }
         & git -C $checkout config core.longpaths true
         if ($LASTEXITCODE -ne 0) { throw 'Cannot configure release worktree long paths.' }
-        Initialize-ProjectIsolatedCommittedFiles -CheckoutRoot $checkout `
-            -SourceCommit $SourceCommit -RequiredPaths $RequiredPaths
+        if ($MaterializeOnCheckout) {
+            if ($RequiredPaths.Count -gt 0) {
+                Assert-ProjectIsolatedRequiredFiles -WorkspaceRoot $checkout -RequiredPaths $RequiredPaths
+                Assert-ProjectIsolatedRequiredLfsObjects -WorkspaceRoot $checkout -RequiredPaths $RequiredPaths
+            }
+        }
+        else {
+            Initialize-ProjectIsolatedCommittedFiles -CheckoutRoot $checkout `
+                -SourceCommit $SourceCommit -RequiredPaths $RequiredPaths
+        }
         return [pscustomobject]@{
             workspace_root = $workspace
             checkout_root = $checkout

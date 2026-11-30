@@ -55,6 +55,11 @@ bool FProjectLightForwardPriorityTest::RunTest(const FString&)
 	auto& Post = Bindings.PostProcess->Settings;
 	Post.bOverride_LumenSceneLightingUpdateSpeed = true;
 	Post.LumenSceneLightingUpdateSpeed = 2.0f;
+	Post.bOverride_LumenFinalGatherLightingUpdateSpeed = false;
+	Post.LumenFinalGatherLightingUpdateSpeed = 1.0f;
+	Post.bOverride_AutoExposureSpeedDown = false;
+	Post.AutoExposureSpeedDown = 1.0f;
+	Post.AutoExposureSpeedUp = 5.0f;
 	const auto* Extended = IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
 	if (!TestNotNull(TEXT("Native exposure-unit configuration exists"), Extended)) return false;
 	auto NativeBound = [Extended](float Ev) { return Extended->GetValueOnGameThread() != 0 ? Ev : FMath::Exp2(Ev); };
@@ -76,7 +81,11 @@ bool FProjectLightForwardPriorityTest::RunTest(const FString&)
 	};
 	Seek(FDateTime(2026, 3, 21, 0));
 	TestTrue(TEXT("Large explicit seek temporarily accelerates Scene lighting"),
-		Post.bOverride_LumenSceneLightingUpdateSpeed && Post.LumenSceneLightingUpdateSpeed >= 4.0f);
+		Post.bOverride_LumenSceneLightingUpdateSpeed && Post.LumenSceneLightingUpdateSpeed == 4.0f);
+	TestTrue(TEXT("Large explicit seek temporarily accelerates Final Gather"),
+		Post.bOverride_LumenFinalGatherLightingUpdateSpeed && Post.LumenFinalGatherLightingUpdateSpeed == 4.0f);
+	TestTrue(TEXT("Large explicit seek temporarily accelerates both native Histogram adaptation speeds"),
+		Post.bOverride_AutoExposureSpeedDown && Post.AutoExposureSpeedDown > 1.0f && Post.AutoExposureSpeedUp > 5.0f);
 	TestTrue(TEXT("Night disables direct Sun"), Bindings.Sun->Intensity == 0 && Bindings.NightFill->Intensity > 0);
 	TestTrue(TEXT("Night selects fill, not zero-intensity Sun"), Bindings.NightFill->ForwardShadingPriority > Bindings.Sun->ForwardShadingPriority);
 	TestTrue(TEXT("Qualified night floor reaches native Histogram settings"), FMath::IsNearlyEqual(
@@ -102,18 +111,29 @@ bool FProjectLightForwardPriorityTest::RunTest(const FString&)
 	Light->Stop();
 	TestTrue(TEXT("Stop restores the original authored lighting budget"),
 		Post.bOverride_LumenSceneLightingUpdateSpeed && Post.LumenSceneLightingUpdateSpeed == 2.0f);
+	TestTrue(TEXT("Stop restores the authored Final Gather value and override"),
+		!Post.bOverride_LumenFinalGatherLightingUpdateSpeed && Post.LumenFinalGatherLightingUpdateSpeed == 1.0f);
+	TestTrue(TEXT("Stop restores the original exposure speeds and override"),
+		!Post.bOverride_AutoExposureSpeedDown && Post.AutoExposureSpeedDown == 1.0f && Post.AutoExposureSpeedUp == 5.0f);
 	Bindings.NightFill = nullptr;
 	Light->Settings.NightFillLux = 0;
 	TestTrue(TEXT("No-fill configuration remains supported"), Light->Start(
 		*Time, 0, 0, FVector(1, 0, 0), FVector(0, -1, 0), FVector(0, 0, 1), Error));
 	Seek(Time->Snapshot.Utc);
 	TestEqual(TEXT("Same-time notification does not boost lighting"), Post.LumenSceneLightingUpdateSpeed, 2.0f);
-	Time->Snapshot.Rate = 60;
+	Time->Snapshot.bDemo = true;
+	Time->Snapshot.Rate = 240;
 	Seek(Time->Snapshot.Utc + FTimespan::FromSeconds(6));
 	TestEqual(TEXT("Small accelerated clock steps retain their budget"), Post.LumenSceneLightingUpdateSpeed, 2.0f);
+	TestTrue(TEXT("Accelerated preview adapts quickly without changing the Scene budget"),
+		Post.bOverride_AutoExposureSpeedDown && Post.AutoExposureSpeedDown > 1.0f);
 	Time->Snapshot.Utc += FTimespan::FromHours(2);
 	Light->TickComponent(0, LEVELTICK_All, nullptr);
 	TestEqual(TEXT("Timer-driven clock reads do not request seek recovery"), Post.LumenSceneLightingUpdateSpeed, 2.0f);
+	Time->Snapshot.Rate = 0;
+	Seek(Time->Snapshot.Utc);
+	TestTrue(TEXT("Pausing continuous preview restores existing exposure without seeking"),
+		!Post.bOverride_AutoExposureSpeedDown && Post.AutoExposureSpeedDown == 1.0f);
 	Light->Stop();
 	Post.bOverride_LumenSceneLightingUpdateSpeed = true;
 	Post.LumenSceneLightingUpdateSpeed = 8.0f;

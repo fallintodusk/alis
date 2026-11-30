@@ -18,16 +18,53 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
 
 namespace ProjectWorldDaylightRealization
 {
+	namespace
+	{
+		const FName CosmeticSkyName(TEXT("ProjectCosmeticSky"));
+		const FTransform CosmeticSkyTransform(FQuat::Identity, FVector::ZeroVector, FVector(100000));
+
+		bool MatchesSky(const UStaticMeshComponent& Sky, const UStaticMesh* Mesh, const UMaterial* Material)
+		{
+			return Sky.IsRegistered() && Sky.GetStaticMesh() == Mesh && Sky.GetMaterial(0) == Material &&
+				Sky.GetRelativeTransform().Equals(CosmeticSkyTransform) && Sky.IsUsingAbsoluteLocation() &&
+				Sky.IsUsingAbsoluteRotation() && Sky.IsUsingAbsoluteScale() && !Sky.IsVisible() &&
+				Sky.Mobility == EComponentMobility::Movable && Sky.GetCollisionEnabled() == ECollisionEnabled::NoCollision &&
+				!Sky.GetGenerateOverlapEvents() && !Sky.CastShadow && !Sky.bAffectDynamicIndirectLighting &&
+				!Sky.CanEverAffectNavigation() && !Sky.bVisibleInRayTracing;
+		}
+
+		void ConfigureSky(UStaticMeshComponent& Sky, UStaticMesh& Mesh, UMaterial& Material)
+		{
+			Sky.SetMobility(EComponentMobility::Movable);
+			Sky.SetAbsolute(true, true, true);
+			Sky.SetRelativeTransform(CosmeticSkyTransform);
+			Sky.SetStaticMesh(&Mesh);
+			Sky.SetMaterial(0, &Material);
+			Sky.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Sky.SetGenerateOverlapEvents(false);
+			Sky.SetCastShadow(false);
+			Sky.bAffectDynamicIndirectLighting = false;
+			Sky.bVisibleInRayTracing = false;
+			Sky.SetCanEverAffectNavigation(false);
+			Sky.SetVisibility(false);
+			if (!Sky.IsRegistered()) Sky.RegisterComponent();
+		}
+	}
+
 	bool Apply(UWorld& World, const FProjectWorldCanonicalBundle& Bundle,
 		const FProjectWorldRuntimeProfile* Runtime, const FProjectWorldPresentationProfile& Presentation,
 		const FProjectWorldPresentationResources& Resources, FProjectWorldRealizationResult& Result, FString& Error)
 	{
-		if (Runtime && Runtime->bEnvironmentTimeEnabled && (Runtime->ProfileId.IsEmpty() || Runtime->ProfileHash.Len() != 64 ||
+		if (Runtime && ((Runtime->bCosmeticStars && !Runtime->bEnvironmentTimeEnabled) ||
+			(Runtime->bEnvironmentTimeEnabled && (Runtime->ProfileId.IsEmpty() || Runtime->ProfileHash.Len() != 64 ||
 			!Algo::AllOf(Runtime->ProfileHash, [](TCHAR Char) { return FChar::IsHexDigit(Char); }) ||
-			!ProjectTimeZone::IsValid(Runtime->EnvironmentTimeZone)))
+			!ProjectTimeZone::IsValid(Runtime->EnvironmentTimeZone)))))
 		{
 			Error = TEXT("Invalid cooked time context input.");
 			return false;
@@ -64,7 +101,9 @@ namespace ProjectWorldDaylightRealization
 		auto* Controller = Geo->FindComponentByClass<UProjectLightComponent>();
 		AActor* NightOwner = Roles.FindRef(TEXT("Sun"));
 		auto* Night = NightOwner ? FindObject<UDirectionalLightComponent>(NightOwner, TEXT("ProjectNightFill")) : nullptr;
+		auto* CosmeticSky = NightOwner ? FindObject<UStaticMeshComponent>(NightOwner, *CosmeticSkyName.ToString()) : nullptr;
 		if (!IsValid(Night)) Night = nullptr;
+		if (!IsValid(CosmeticSky)) CosmeticSky = nullptr;
 		TArray<UProjectTimeWorldContextComponent*> Contexts;
 		TArray<UProjectLightComponent*> Controllers;
 		Geo->GetComponents(Contexts);
@@ -77,12 +116,19 @@ namespace ProjectWorldDaylightRealization
 		const bool bEnabled = Runtime ? Runtime->bEnvironmentTimeEnabled : Context != nullptr;
 		if (!bEnabled)
 		{
-			if (Context || Controller || Night)
+			if (Context || Controller || Night || CosmeticSky)
 			{
 				Geo->Modify();
 				if (Context) Context->DestroyComponent();
 				if (Controller) Controller->DestroyComponent();
-				if (Night) { NightOwner->Modify(); Night->DestroyComponent(); NightOwner->MarkPackageDirty(); ++Result.UpdatedActorCount; }
+				if (Night || CosmeticSky)
+				{
+					NightOwner->Modify();
+					if (Night) Night->DestroyComponent();
+					if (CosmeticSky) CosmeticSky->DestroyComponent();
+					NightOwner->MarkPackageDirty();
+					++Result.UpdatedActorCount;
+				}
 				Geo->MarkPackageDirty();
 				++Result.UpdatedActorCount;
 			}
@@ -116,11 +162,28 @@ namespace ProjectWorldDaylightRealization
 			Error = TEXT("Incomplete generated lighting binding.");
 			return false;
 		}
+		const bool bWantSky = Runtime ? Runtime->bCosmeticStars :
+			CosmeticSky != nullptr || (Controller && Controller->Bindings.CosmeticSky);
+		UStaticMesh* SkyMesh = nullptr;
+		UMaterial* SkyMaterial = nullptr;
+		if (bWantSky)
+		{
+			SkyMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere"));
+			SkyMaterial = LoadObject<UMaterial>(nullptr, TEXT("/ProjectMaterial/Effect/Sky/M_CosmeticSky.M_CosmeticSky"));
+			if (!SkyMesh || !SkyMaterial || !SkyMaterial->bIsSky)
+			{
+				Error = TEXT("Cosmetic sky requires the owned sky material and native sphere.");
+				return false;
+			}
+		}
+		const bool bSkyMatches = bWantSky ? CosmeticSky && MatchesSky(*CosmeticSky, SkyMesh, SkyMaterial) : !CosmeticSky;
+		Bindings.CosmeticSky = bWantSky ? CosmeticSky : nullptr;
 		if (Context && Controller && Context->IsRegistered() && Controller->IsRegistered() && Context->ZoneId == Zone &&
 			Context->ProfileHash == ProfileHash && Context->ProfileId == ProfileId &&
 			Controller->Settings.IntegrityRecord() == Settings.IntegrityRecord() &&
 			Controller->Bindings.IsValidForWorld(World) && Controller->Bindings.Sun == Bindings.Sun &&
-			Controller->Bindings.NightFill == Bindings.NightFill &&
+			Controller->Bindings.NightFill == Bindings.NightFill && bSkyMatches &&
+			Controller->Bindings.CosmeticSky == Bindings.CosmeticSky &&
 			Controller->Bindings.SkyLight == Bindings.SkyLight && Controller->Bindings.Atmosphere == Bindings.Atmosphere &&
 			Controller->Bindings.Fog == Bindings.Fog && Controller->Bindings.Cloud == Bindings.Cloud &&
 			Controller->Bindings.CloudMaterial == Bindings.CloudMaterial && Controller->Bindings.PostProcess == Bindings.PostProcess)
@@ -128,6 +191,25 @@ namespace ProjectWorldDaylightRealization
 			if (Night && Night->IsRegistered() && ProjectLight::IsNightFillConfigured(*Night)) return true;
 		}
 		Geo->Modify();
+		if (!bSkyMatches)
+		{
+			NightOwner->Modify();
+			if (bWantSky)
+			{
+				if (!CosmeticSky)
+				{
+					CosmeticSky = NewObject<UStaticMeshComponent>(NightOwner, CosmeticSkyName, RF_Transactional);
+					CosmeticSky->SetupAttachment(NightOwner->GetRootComponent());
+					NightOwner->AddInstanceComponent(CosmeticSky);
+				}
+				CosmeticSky->Modify();
+				ConfigureSky(*CosmeticSky, *SkyMesh, *SkyMaterial);
+				Bindings.CosmeticSky = CosmeticSky;
+			}
+			else CosmeticSky->DestroyComponent();
+			NightOwner->MarkPackageDirty();
+			++Result.UpdatedActorCount;
+		}
 		if (!Night)
 		{
 			NightOwner->Modify();
@@ -163,7 +245,8 @@ namespace ProjectWorldDaylightRealization
 		Controller->Bindings = Bindings;
 		if (!Context->IsRegistered()) Context->RegisterComponent();
 		if (!Controller->IsRegistered()) Controller->RegisterComponent();
-		if (!Context->IsRegistered() || !Controller->IsRegistered() || !Night->IsRegistered())
+		if (!Context->IsRegistered() || !Controller->IsRegistered() || !Night->IsRegistered() ||
+			(Bindings.CosmeticSky && !Bindings.CosmeticSky->IsRegistered()))
 		{
 			Error = TEXT("Cooked time/light component registration failed.");
 			return false;

@@ -66,13 +66,17 @@ namespace
         TArray<FStep> Steps;
         TMap<FString,FString> OriginalCVars;
         TOptional<Scalability::FQualityLevels> OriginalQuality;
-        float OriginalNightFloor=0, OriginalSceneSpeed=0;
-        bool OriginalSceneOverride=false, SettingsSaved=false, Pending=false, Pausing=false;
+        float OriginalNightFloor=0, OriginalSceneSpeed=0, OriginalFinalGatherSpeed=0;
+        bool OriginalSceneOverride=false, OriginalFinalGatherOverride=false, SettingsSaved=false, Pending=false, Pausing=false;
         double Started=FPlatformTime::Seconds(), StepStarted=0, JumpStarted=0, ContinuousStarted=0;
         int32 Index=-1;
-        uint64 PauseFrame=0;
+        uint64 PauseFrame=0, ApplyAtJump=0;
+        bool bComparisonApplied=false;
         FDateTime Sunset;
-        FString Captures=TEXT("name,elapsed_seconds,utc,rate,sun_lux,night_lux,width,height,scene_speed,final_gather_speed,camera_x,camera_y,camera_z\n");
+        FString Captures=TEXT("name,elapsed_seconds,utc,rate,sun_lux,night_lux,width,height,scene_speed,final_gather_speed,camera_x,camera_y,camera_z,exposure_speed_down,eye_adaptation_exposure,scene_luminance\n");
+
+        bool IsBudgetProof() const { return Arm==TEXT("recovery-budget"); }
+        bool IsExposureProof() const { return Arm==TEXT("exposure") || IsBudgetProof(); }
 
         bool BindClock()
         {
@@ -86,7 +90,7 @@ namespace
         {
             if(!Time->SeekUtc(Utc))return false;
             // Rebinding isolates native controls from automatic runtime seek recovery.
-            return (Arm==TEXT("runtime") && Index>=6) || BindClock();
+            return IsExposureProof() || (Arm==TEXT("runtime") && Index>=6) || BindClock();
         }
 
         bool Set(const TCHAR* Name, const TCHAR* Value)
@@ -119,6 +123,8 @@ namespace
                 auto& Post=Light->Bindings.PostProcess->Settings;
                 Post.bOverride_LumenSceneLightingUpdateSpeed=OriginalSceneOverride;
                 Post.LumenSceneLightingUpdateSpeed=OriginalSceneSpeed;
+                Post.bOverride_LumenFinalGatherLightingUpdateSpeed=OriginalFinalGatherOverride;
+                Post.LumenFinalGatherLightingUpdateSpeed=OriginalFinalGatherSpeed;
             }
             for(const auto& Pair:OriginalCVars)
                 if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(*Pair.Key))
@@ -138,12 +144,16 @@ namespace
             Visualize(Step.Action==3);
             if(Step.Action==1)
             {
-                if(!Test.TestTrue(TEXT("Admitted clock seeks noon"),Seek(FDateTime(2026,3,21,16))))return false;
+                const FDateTime Noon=IsExposureProof()?FDateTime(2026,11,23,17):FDateTime(2026,3,21,16);
+                if(!Test.TestTrue(TEXT("Admitted clock seeks noon"),Seek(Noon)))return false;
             }
             if(Step.Action==2)
             {
+                bComparisonApplied=false;
                 JumpStarted=StepStarted;
-                if(!Test.TestTrue(TEXT("Admitted clock seeks midnight"),Seek(FDateTime(2026,3,21,4))))return false;
+                ApplyAtJump=Light->GetApplyCount();
+                const FDateTime Night=IsExposureProof()?FDateTime(2026,11,23,10,37,32):FDateTime(2026,3,21,4);
+                if(!Test.TestTrue(TEXT("Admitted clock seeks night"),Seek(Night)))return false;
             }
             if(Step.Action==4)
             {
@@ -183,6 +193,12 @@ namespace
             if(Arm==TEXT("primary"))Steps.Append({{TEXT("11-continuous-sunset-start"),5,15,true},
                 {TEXT("12-continuous-15s"),6,15,true},{TEXT("13-continuous-45s"),7,45,true},
                 {TEXT("14-continuous-75s-paused"),8,75,true},{TEXT("15-continuous-held-75s"),9,75,true}});
+            if(IsExposureProof()) Steps={{TEXT("00-control-noon"),1,18,true},
+                {TEXT("01-control-night-1s"),2,1,true},{TEXT("02-control-night-3s"),0,3,true},
+                {TEXT("03-control-night-7s"),0,7,true},{TEXT("04-control-night-18s"),0,18,true},
+                {TEXT("05-candidate-noon"),1,18,true},{TEXT("06-candidate-night-1s"),2,1,true},
+                {TEXT("07-candidate-night-3s"),0,3,true},{TEXT("08-candidate-night-7s"),0,7,true},
+                {TEXT("09-candidate-night-18s"),0,18,true}};
         }
         virtual bool Update() override
         {
@@ -205,6 +221,8 @@ namespace
                 auto& Post=Light->Bindings.PostProcess->Settings;
                 OriginalSceneOverride=Post.bOverride_LumenSceneLightingUpdateSpeed;
                 OriginalSceneSpeed=Post.LumenSceneLightingUpdateSpeed;
+                OriginalFinalGatherOverride=Post.bOverride_LumenFinalGatherLightingUpdateSpeed;
+                OriginalFinalGatherSpeed=Post.LumenFinalGatherLightingUpdateSpeed;
                 SettingsSaved=true;
                 OriginalQuality=Scalability::GetQualityLevels();Scalability::FQualityLevels High;High.SetFromSingleQualityLevel(2);Scalability::SetQualityLevels(High);
                 if(!Set(TEXT("r.Lumen.ScreenProbeGather.RadianceCache"),TEXT("1")) ||
@@ -235,7 +253,22 @@ namespace
                 if(!BeginStep())return Finish();return false;
             }
             const auto& Step=Steps[Index];
-            const bool JumpWindow=(Index>=2 && Index<=5) || (Index>=7 && Index<=10);
+            if(IsExposureProof() && (Index==1 || (IsBudgetProof() && Index==6)) &&
+                !bComparisonApplied && Light->GetApplyCount()>ApplyAtJump)
+            {
+                auto& Post=Light->Bindings.PostProcess->Settings;
+                Post.LumenSceneLightingUpdateSpeed=FMath::Max(Index==1?4.0f:8.0f,OriginalSceneSpeed);
+                if(!IsBudgetProof())
+                {
+                    Post.AutoExposureSpeedDown=Light->Settings.ExposureSpeedDown;
+                    Post.AutoExposureSpeedUp=Light->Settings.ExposureSpeedUp;
+                    Post.bOverride_LumenFinalGatherLightingUpdateSpeed=OriginalFinalGatherOverride;
+                    Post.LumenFinalGatherLightingUpdateSpeed=OriginalFinalGatherSpeed;
+                }
+                bComparisonApplied=true;
+            }
+            const bool JumpWindow=IsExposureProof() ? (Index>=1 && Index<=4) || Index>=6 :
+                (Index>=2 && Index<=5) || (Index>=7 && Index<=10);
             const double Origin=JumpWindow && Step.Action!=3?JumpStarted:
                 (Step.Action==6 || Step.Action==7 || Step.Action==8)?ContinuousStarted:StepStarted;
             const double Elapsed=FPlatformTime::Seconds()-Origin;
@@ -256,6 +289,18 @@ namespace
             if(!Test.TestNotNull(TEXT("Final consumer view resolves"),View))return Finish();
             if(!Test.TestTrue(TEXT("Matched wall camera retained"),Camera.Equals(FVector(20.845,4009.720,1579.520),1.0)))return Finish();
             const auto& Final=View->FinalPostProcessSettings;
+            if(IsExposureProof() && JumpWindow)
+            {
+                const bool bActiveRecovery=(Index>=1 && Index<=3) || (Index>=6 && Index<=8);
+                const bool bFastCandidate=bActiveRecovery && (IsBudgetProof() || Index>=6);
+                const float Base=Light->Settings.ExposureSpeedDown;
+                if(!Test.TestTrue(TEXT("Real view receives the intended exposure recovery policy"),
+                    bFastCandidate ? Final.AutoExposureSpeedDown>Base : FMath::IsNearlyEqual(Final.AutoExposureSpeedDown,Base)))return Finish();
+                if(IsBudgetProof() && bActiveRecovery &&
+                    !Test.TestTrue(TEXT("Only the Scene budget differs between active recovery arms"),
+                        FMath::IsNearlyEqual(Final.LumenSceneLightingUpdateSpeed,Index<6?4.0f:8.0f) &&
+                        FMath::IsNearlyEqual(Final.LumenFinalGatherLightingUpdateSpeed,4.0f)))return Finish();
+            }
             if(Arm==TEXT("runtime") && Index==7 && !Test.TestTrue(TEXT("Runtime recovery reaches final view"),Final.LumenSceneLightingUpdateSpeed>=4))return Finish();
             if(Arm==TEXT("runtime") && Index==10)
             {
@@ -263,9 +308,10 @@ namespace
                 Test.TestEqual(TEXT("Recovery expires and restores authored override"),bool(Post.bOverride_LumenSceneLightingUpdateSpeed),OriginalSceneOverride);
                 Test.TestEqual(TEXT("Recovery expires and restores authored value"),Post.LumenSceneLightingUpdateSpeed,OriginalSceneSpeed);
             }
-            Captures+=FString::Printf(TEXT("%s,%.3f,%s,%.3f,%.6f,%.6f,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f\n"),*Step.Name,Elapsed,*Snapshot.Utc.ToIso8601(),Snapshot.Rate,
+            Captures+=FString::Printf(TEXT("%s,%.3f,%s,%.3f,%.6f,%.6f,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.8f,%.8f\n"),*Step.Name,Elapsed,*Snapshot.Utc.ToIso8601(),Snapshot.Rate,
                 Light->Bindings.Sun->Intensity,Light->Bindings.NightFill->Intensity,Viewport->GetSizeXY().X,Viewport->GetSizeXY().Y,
-                Final.LumenSceneLightingUpdateSpeed,Final.LumenFinalGatherLightingUpdateSpeed,Camera.X,Camera.Y,Camera.Z);
+                Final.LumenSceneLightingUpdateSpeed,Final.LumenFinalGatherLightingUpdateSpeed,Camera.X,Camera.Y,Camera.Z,
+                Final.AutoExposureSpeedDown,View->GetLastEyeAdaptationExposure(),View->GetLastAverageSceneLuminance());
             Test.AddInfo(FString::Printf(TEXT("Capture %s elapsed=%.3f utc=%s rate=%.1f"),*Step.Name,Elapsed,*Snapshot.Utc.ToIso8601(),Snapshot.Rate));
             FScreenshotRequest::RequestScreenshot(Root/(Step.Name+TEXT(".png")),false,false);Pending=true;return false;
         }
@@ -273,16 +319,17 @@ namespace
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldDaylightHistoryTest,
-    "Project.World.Realization.Presentation.DaylightHistory",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+    "Project.World.Diagnostics.Presentation.DaylightHistory",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FProjectWorldDaylightHistoryTest::RunTest(const FString&)
 {
     FString Root,Experience,Arm;
     if(!FParse::Value(FCommandLine::Get(),TEXT("ProjectTimeProofRoot="),Root) ||
         !FParse::Value(FCommandLine::Get(),TEXT("ProjectMenuPlayAutoExperience="),Experience) || Experience!=TEXT("ManhattanShowcase") ||
         !FParse::Value(FCommandLine::Get(),TEXT("ProjectTimeHistoryArm="),Arm) ||
-        (Arm!=TEXT("primary") && Arm!=TEXT("scene") && Arm!=TEXT("temporal") && Arm!=TEXT("runtime")) || GEditor->PlayWorld ||
+        (Arm!=TEXT("primary") && Arm!=TEXT("scene") && Arm!=TEXT("temporal") && Arm!=TEXT("runtime") &&
+            Arm!=TEXT("exposure") && Arm!=TEXT("recovery-budget")) || GEditor->PlayWorld ||
         !FPaths::ConvertRelativePathToFull(Root).StartsWith(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/TEXT("tmp/"))))
-    {AddError(TEXT("Requires explicit Manhattan demo, primary/scene/temporal/runtime diagnostic arm and scratch output root."));return false;}
+    {AddError(TEXT("Requires explicit Manhattan demo, primary/scene/temporal/runtime/exposure/recovery-budget arm and scratch output root."));return false;}
     IFileManager::Get().MakeDirectory(*Root,true);
     const FString Menu=GetDefault<UGameMapsSettings>()->GetGameDefaultMap();FAutomationEditorCommonUtils::LoadMap(Menu);
     auto* Settings=NewObject<ULevelEditorPlaySettings>();Settings->SetPlayNetMode(PIE_Standalone);Settings->SetPlayNumberOfClients(1);
@@ -292,5 +339,5 @@ bool FProjectWorldDaylightHistoryTest::RunTest(const FString&)
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FDaylightHistoryProof>(*this,Root,Arm));return true;
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldDaylightHistoryTest,
-    "Project.World.Realization.Presentation.DaylightHistory","[Slow][Integration][World][Diagnostic]")
+    "Project.World.Diagnostics.Presentation.DaylightHistory","[Slow][Integration][World][Diagnostic]")
 #endif

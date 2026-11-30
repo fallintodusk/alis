@@ -60,7 +60,7 @@ Tags follow hierarchy: `GameplayCue.<Category>.<Specific>`
 | Plugin | Owns | Referenced By |
 |--------|------|---------------|
 | ProjectAudio | Sound assets (WAV, Cues) | GameplayCues |
-| ProjectVFX (future) | Particle systems (Niagara) | GameplayCues |
+| [ProjectVFX](../../../Resources/ProjectVFX/README.md) | Niagara resources | Authored ambient passages |
 | ProjectGAS | GameplayCue Notify Blueprints | GAS system |
 
 GameplayCue Notifies **reference** assets, they don't **contain** them.

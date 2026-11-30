@@ -11,6 +11,7 @@ class UExponentialHeightFogComponent;
 class UVolumetricCloudComponent;
 class APostProcessVolume;
 class UMaterialInterface;
+class UStaticMeshComponent;
 
 USTRUCT()
 struct PROJECTLIGHT_API FProjectLightSettings
@@ -31,7 +32,7 @@ struct PROJECTLIGHT_API FProjectLightSettings
 	UPROPERTY() float ExposureSpeedDown = 1.0f;
 	UPROPERTY() float LiveUpdateSeconds = 1.0f;
 	UPROPERTY() float DemoUpdateSeconds = 0.1f;
-	UPROPERTY() float NightFillLux = 0.2f;
+	UPROPERTY() float NightFillLux = 0.3f;
 	UPROPERTY() float NightMinEv100 = -4.5f;
 
 	bool IsValid() const;
@@ -50,6 +51,7 @@ struct PROJECTLIGHT_API FProjectLightBindings
 	UPROPERTY() TObjectPtr<UVolumetricCloudComponent> Cloud;
 	UPROPERTY() TObjectPtr<APostProcessVolume> PostProcess;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> CosmeticSky;
 
 	bool IsValidForWorld(const UWorld& World) const;
 };
@@ -60,6 +62,7 @@ namespace ProjectLight
 	PROJECTLIGHT_API bool IsNightFillConfigured(const UDirectionalLightComponent& Light);
 	PROJECTLIGHT_API void ConfigureFixedExposure(FPostProcessSettings& Settings, float Ev100);
 	PROJECTLIGHT_API bool ApplyStatic(const FProjectLightSettings& Settings, const FProjectLightBindings& Bindings);
+	PROJECTLIGHT_API bool ApplyRuntimeHaze(UExponentialHeightFogComponent& Fog);
 	PROJECTLIGHT_API bool SunDirection(FDateTime Utc, double Latitude, double Longitude,
 		const FVector& East, const FVector& North, const FVector& Up, FVector& OutToSun, double& OutElevation);
 }

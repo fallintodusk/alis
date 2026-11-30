@@ -14,6 +14,7 @@ Data/content-only owner for the current generated Kazan and Manhattan routes.
   the matching public data release; it is not placed in source Git history.
   Compiler candidates under `tmp/` are not authority.
 - `Data/Manifests/` contains durable accepted Unreal-artifact authority.
+- `Data/ActorPlacement/` selects the shared authored levels for each city.
 - `/ProjectWorldData/Generated/` contains saved, cooked, manifest-owned Unreal
   packages. They persist until an accepted regeneration replaces them.
 - `/ProjectWorldData/Authored/` contains protected authored overlays.
@@ -36,3 +37,6 @@ live in
 [territory_generation.md](../ProjectWorld/docs/territory_generation.md).
 The project-wide JSON/derived-data rule lives in
 [Data Architecture](../../../docs/data/README.md).
+
+Both cities load the authored `L_VisualBirds` level through Actor Placement.
+Its passage actor selects a generated [ProjectVFX resource](../../Resources/ProjectVFX/README.md).

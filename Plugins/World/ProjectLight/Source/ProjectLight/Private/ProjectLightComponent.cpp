@@ -1,6 +1,7 @@
 #include "ProjectLightComponent.h"
 #include "Interfaces/ProjectTimeView.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
@@ -63,11 +64,18 @@ void UProjectLightComponent::BeginLightingRecovery()
 		const auto& Post = RecoveryVolume->Settings;
 		bPreviousSceneUpdateOverride = Post.bOverride_LumenSceneLightingUpdateSpeed;
 		PreviousSceneUpdateSpeed = Post.LumenSceneLightingUpdateSpeed;
+		bPreviousFinalGatherOverride = Post.bOverride_LumenFinalGatherLightingUpdateSpeed;
+		PreviousFinalGatherSpeed = Post.LumenFinalGatherLightingUpdateSpeed;
 	}
 	auto& Post = RecoveryVolume->Settings;
+	constexpr float RecoveryUpdateSpeed = 4.0f;
 	Post.bOverride_LumenSceneLightingUpdateSpeed = true;
-	Post.LumenSceneLightingUpdateSpeed = bPreviousSceneUpdateOverride ? FMath::Max(4.0f, PreviousSceneUpdateSpeed) : 4.0f;
-	// A discrete calendar seek needs brief Scene recovery; steady clocks retain their budget.
+	Post.LumenSceneLightingUpdateSpeed = bPreviousSceneUpdateOverride ?
+		FMath::Max(RecoveryUpdateSpeed, PreviousSceneUpdateSpeed) : RecoveryUpdateSpeed;
+	Post.bOverride_LumenFinalGatherLightingUpdateSpeed = true;
+	Post.LumenFinalGatherLightingUpdateSpeed = bPreviousFinalGatherOverride ?
+		FMath::Max(RecoveryUpdateSpeed, PreviousFinalGatherSpeed) : RecoveryUpdateSpeed;
+	// Faster adaptation exposes stale indirect lighting unless both recovery stages follow the seek.
 	GetWorld()->GetTimerManager().SetTimer(LightingRecoveryTimer, this, &UProjectLightComponent::EndLightingRecovery, 15.0f, false);
 	TRACE_BOOKMARK(TEXT("ProjectLight.SeekRecovery begin frame=%llu"), GFrameCounter);
 }
@@ -80,9 +88,41 @@ void UProjectLightComponent::EndLightingRecovery()
 		auto& Post = RecoveryVolume->Settings;
 		Post.bOverride_LumenSceneLightingUpdateSpeed = bPreviousSceneUpdateOverride;
 		Post.LumenSceneLightingUpdateSpeed = PreviousSceneUpdateSpeed;
+		Post.bOverride_LumenFinalGatherLightingUpdateSpeed = bPreviousFinalGatherOverride;
+		Post.LumenFinalGatherLightingUpdateSpeed = PreviousFinalGatherSpeed;
 		TRACE_BOOKMARK(TEXT("ProjectLight.SeekRecovery end frame=%llu"), GFrameCounter);
 	}
 	RecoveryVolume.Reset();
+	UpdatePreviewExposure();
+}
+
+void UProjectLightComponent::UpdatePreviewExposure()
+{
+	constexpr float PreviewSpeed = 12.0f;
+	APostProcessVolume* DesiredVolume = Settings.bHistogram && (bAcceleratedPreview || RecoveryVolume.IsValid())
+		? Bindings.PostProcess.Get() : nullptr;
+	if (PreviewExposureVolume.Get() == DesiredVolume) return;
+	if (auto* PreviousVolume = PreviewExposureVolume.Get())
+	{
+		auto& Post = PreviousVolume->Settings;
+		Post.bOverride_AutoExposureSpeedUp = bPreviousExposureSpeedUpOverride;
+		Post.bOverride_AutoExposureSpeedDown = bPreviousExposureSpeedDownOverride;
+		Post.AutoExposureSpeedUp = PreviousExposureSpeedUp;
+		Post.AutoExposureSpeedDown = PreviousExposureSpeedDown;
+	}
+	PreviewExposureVolume = DesiredVolume;
+	if (DesiredVolume)
+	{
+		auto& Post = DesiredVolume->Settings;
+		bPreviousExposureSpeedUpOverride = Post.bOverride_AutoExposureSpeedUp;
+		bPreviousExposureSpeedDownOverride = Post.bOverride_AutoExposureSpeedDown;
+		PreviousExposureSpeedUp = Post.AutoExposureSpeedUp;
+		PreviousExposureSpeedDown = Post.AutoExposureSpeedDown;
+		Post.bOverride_AutoExposureSpeedUp = true;
+		Post.bOverride_AutoExposureSpeedDown = true;
+		Post.AutoExposureSpeedUp = FMath::Max(PreviewSpeed, PreviousExposureSpeedUp);
+		Post.AutoExposureSpeedDown = FMath::Max(PreviewSpeed, PreviousExposureSpeedDown);
+	}
 }
 
 bool UProjectLightComponent::ApplyCurrent()
@@ -107,6 +147,7 @@ bool UProjectLightComponent::ApplyCurrent()
 	const bool bRecoverLighting = bClockChangePending && LastUtcTicks >= 0 &&
 		FMath::Abs(Snapshot.Utc.GetTicks() - LastUtcTicks) > FTimespan::FromMinutes(5).GetTicks();
 	bClockChangePending = false;
+	bAcceleratedPreview = Snapshot.bDemo && Snapshot.Rate > 1.0;
 	if (Snapshot.Utc.GetTicks() != LastUtcTicks)
 	{
 		if (bRecoverLighting) BeginLightingRecovery();
@@ -116,6 +157,8 @@ bool UProjectLightComponent::ApplyCurrent()
 			Snapshot.Rate, *Snapshot.Utc.ToIso8601());
 		Bindings.Sun->SetWorldRotation((-Direction).Rotation());
 		const float Day = FMath::Clamp((Elevation + 6.0) / 6.0, 0.0, 1.0);
+		if (auto* Sky = Bindings.CosmeticSky.Get(); Sky && Sky->IsVisible() != (Elevation < 0.0))
+			Sky->SetVisibility(Elevation < 0.0);
 		Bindings.Sun->SetIntensity(Settings.SunIntensityLux * Day);
 		if (Bindings.NightFill)
 		{
@@ -146,6 +189,7 @@ bool UProjectLightComponent::ApplyCurrent()
 		LastApplyFrame = GFrameCounter;
 		++ApplyCount;
 	}
+	UpdatePreviewExposure();
 	const float Interval = Snapshot.Rate == 0 ? 0 : Snapshot.Rate > 1 ? Settings.DemoUpdateSeconds : Settings.LiveUpdateSeconds;
 	if (CurrentInterval != Interval)
 	{
@@ -166,6 +210,8 @@ void UProjectLightComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 void UProjectLightComponent::Stop()
 {
+	if (IsValid(Bindings.CosmeticSky)) Bindings.CosmeticSky->SetVisibility(false);
+	bAcceleratedPreview = false;
 	EndLightingRecovery();
 	bClockChangePending = false;
 	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(Timer);

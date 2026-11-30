@@ -1,0 +1,112 @@
+{
+    "$schema":  "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
+    "schema_version":  1,
+    "scope_id":  "map_showcase_manhattan_l_projectworldmanhattanshowcase",
+    "generation":  9,
+    "owning_layer":  "map",
+    "accepted_operation_id":  "abe15d7397f04e709d541ddc778ee63a",
+    "accepted_at_utc":  "2026-11-21T23:11:27.3849199+00:00",
+    "generator_fingerprint":  "0bc007ac6603919c175292bb3ef4cee29b929e477abe15523e5f10b39fa451d4",
+    "input_identity":  {
+                           "map_package":  "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
+                           "runtime_profile_sha256":  "5e78e84d96ca51d82207957d93e16d1a65698e0c2ce048553314698d8741e257",
+                           "authored_overlay_profile_sha256":  "f853b83c79533145d5396ffe48d98de25cc67714aefa366c9012775195a1b269",
+                           "compile_result_sha256":  "56dc08d67179f6644f1e7f8ab96953bb8bac92841ddc44108fec89e693b1bcb6",
+                           "presentation_profile_sha256":  "65eaa25a8ccf5637101bd0480eb0dd987bd8fee1eda825d365e3d1390993cbe0"
+                       },
+    "artifacts":  [
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/F2/2W4Z930ZUXENWVDO5EV9YP.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "44ea6fec17850c5c287a6836d13cbbf85e96bf13457133ac1bfca812709faaf5"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/48/G5DUMC71E5I9SIPHE6PU4W.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "00890f6c1c8760b8ed2e7d2ffbe5414caf0f71dedbca2f3442edb985cb6a37c2"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/GI/TE2GQ4DF4BU0WOE6RQ8G1M.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "8e29d5fac787ab93ef76a41864cbb077379edf737fe37dd43095301c3b870841"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/IC/4ISY7AVZNPXUZP0316RBED.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "a2c4f706b92bf1f1dc6f5daf6efab15d33fc200c54a43ba13c9b7c9a94afe042"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase.umap",
+                          "kind":  "map",
+                          "digest_kind":  "sha256",
+                          "digest":  "c3c927d0430e5b22ba36123a2809ee6249f8dc19ffbf5d463222a1c9918d39cc"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/XX/7I2O87042RTCF7W6ISJUTR.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "cb6b7f514c3439e7aeae829d1a9f73b2398a775bb3a5a9d2a435447f60844d66"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/8O/6DGJ1LUYUUZMLXY1XM1JUZ.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "a3e4fc952b63479c973832c3be28070c61dee383fea7277438eae534cbd1973e"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/S8/09R3HYDG8MA4JKS6OFYUJV.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "a6ce1f678d935cc9d437649b716b0f801c21f1d7a356a26217f31988afac9b0e"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/NT/B83ZTIPPIPMHUGX3S4Q5PX.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "984cc13c49f3fd2a2055d7d74eb0c2dac63c80fb02fb62095e7599852276f413"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/W1/DLGTKY2K9QPJ57KHJMO2Y3.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "8ee0d5fed925b354467c11d3d47da2c50c1bdd09cec19b5a467191471f0697ff"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/UT/CK1S5G9SS6838LTG4FFCVJ.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "081163132d4acdd1b917c75b65e52e4d29f0fc82b1f8dd2a694bd444971400be"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/1F/XDGAIDTSL7SJKCQHY5DV50.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "d2103c1fa4882d1fb66290f2aa9a4c0f1682a232aef8c8cd02d1dac32e2a2370"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/46/QGDE4BIMHWDMFRTNS3NXFD.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "8264c3ab3c3103c51fbe186bf9b17f5e1ca4c3733a48b4737d68393794f280e2"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/NN/NU3XYL8N5H9QMMLWMGBMLV.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "8415c42b9fb25efb6caea9dce00d00a8ff617110e31ed2e36aeeeaddb9a8c452"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/1Y/I8UMAOLHBR8U5L258JFXBF.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "0a27430deeaebf1dd3de827b7ff4240b6212aafd06ce1bedfef144ac3bf5aefd"
+                      }
+                  ],
+    "consumer_references":  [
+
+                            ]
+}

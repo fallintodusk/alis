@@ -8,7 +8,7 @@
 class UInputComponent;
 class UProjectTimeDemoViewModel;
 
-/** Optional local-player launcher; existing ProjectUI owns visibility/input layers. */
+/** Local-player daylight readout and preview session for the admitted world. */
 UCLASS()
 class PROJECTTIMEDEMOUI_API UProjectTimeDemoUISubsystem : public ULocalPlayerSubsystem
 {
@@ -20,8 +20,9 @@ public:
 	void Close();
 private:
 	bool Refresh(float Delta);
+	void ClearPresentation();
 	void UnbindInput();
 	TWeakObjectPtr<UInputComponent> Input;
-	TWeakObjectPtr<UProjectTimeDemoViewModel> Model;
+	UPROPERTY(Transient) TObjectPtr<UProjectTimeDemoViewModel> Model;
 	FTSTicker::FDelegateHandle Ticker;
 };

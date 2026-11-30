@@ -101,12 +101,18 @@ function Get-ProjectWorldPresentationScopeId {
     return "presentation_$token"
 }
 
+function Get-ProjectWorldActorPlacementScopeId {
+    param([Parameter(Mandatory = $true)][string]$MapScopeId)
+    if ($MapScopeId -cnotmatch '^map_[a-z0-9_]+$') { throw "Invalid actor placement map scope: $MapScopeId" }
+    return 'actor_placement_' + $MapScopeId.Substring(4)
+}
+
 function Get-ProjectWorldHighestManifestGeneration {
     param(
         [Parameter(Mandatory = $true)][string]$ManifestRoot,
         [Parameter(Mandatory = $true)][string]$ScopeId
     )
-    if ($ScopeId -notmatch '^(map|presentation|layer)_[a-z0-9_]+$') {
+    if ($ScopeId -notmatch '^(map|presentation|layer|actor_placement)_[a-z0-9_]+$') {
         throw "Manifest scope ID is invalid: $ScopeId"
     }
     $highest = 0
@@ -220,7 +226,7 @@ function Test-ProjectWorldManifestDocument {
     }
     if ([int]$Manifest.schema_version -ne 1) { throw 'Manifest schema_version is unsupported.' }
     Test-ProjectWorldMaterialAdoption -Manifest $Manifest
-    if ([string]$Manifest.scope_id -notmatch '^(map|presentation|layer)_[a-z0-9_]+$') {
+    if ([string]$Manifest.scope_id -notmatch '^(map|presentation|layer|actor_placement)_[a-z0-9_]+$') {
         throw "Manifest scope_id is invalid: $($Manifest.scope_id)"
     }
     $layerContractProperty = $Manifest.PSObject.Properties['layer_contract']
@@ -269,6 +275,19 @@ function Test-ProjectWorldManifestDocument {
     if ($null -eq $mapProperty -or [string]::IsNullOrWhiteSpace([string]$mapProperty.Value)) {
         throw "Manifest input_identity.map_package is missing for $($Manifest.scope_id)."
     }
+    $placementIdentity = $inputIdentity.PSObject.Properties['actor_placement_profile_sha256']
+    if ([string]$Manifest.scope_id -clike 'actor_placement_*') {
+        $consumers = @($Manifest.consumer_references)
+        if ([string]$Manifest.owning_layer -cne 'actor_placement' -or $consumers.Count -ne 1 -or
+            (Get-ProjectWorldActorPlacementScopeId -MapScopeId $consumers[0]) -cne [string]$Manifest.scope_id -or
+            $null -eq $placementIdentity -or [string]$placementIdentity.Value -cnotmatch '^[a-f0-9]{64}$' -or
+            @($Manifest.artifacts | Where-Object { $_.kind -cne 'external_actor' }).Count -ne 0) {
+            throw "Invalid actor placement manifest boundary for $($Manifest.scope_id)."
+        }
+    }
+    elseif ($null -ne $placementIdentity -or [string]$Manifest.owning_layer -ceq 'actor_placement') {
+        throw 'Only actor placement scopes carry actor placement profile identity.'
+    }
     $paths = @{}
     foreach ($artifact in @($Manifest.artifacts)) {
         $p = [string]$artifact.path
@@ -291,7 +310,7 @@ function Test-ProjectWorldManifestDocument {
         }
     }
     foreach ($consumer in @($Manifest.consumer_references)) {
-        if ([string]$consumer -notmatch '^(map|presentation|layer)_[a-z0-9_]+$') {
+        if ([string]$consumer -notmatch '^(map|presentation|layer|actor_placement)_[a-z0-9_]+$') {
             throw "Manifest consumer reference is invalid: $consumer"
         }
     }
@@ -326,7 +345,7 @@ function Read-ProjectWorldActiveSet {
             throw "Active-set record lists manifest path '$($scope.manifest_path)' twice; activation fails closed."
         }
         $manifestPaths[[string]$scope.manifest_path] = $true
-        if ([string]$scope.manifest_path -notmatch '^scopes/(map|presentation|layer)_[a-z0-9_]+\.[0-9]+\.json$') {
+        if ([string]$scope.manifest_path -notmatch '^scopes/(map|presentation|layer|actor_placement)_[a-z0-9_]+\.[0-9]+\.json$') {
             throw "Active manifest path violates the frozen grammar for scope $($scope.scope_id); activation fails closed."
         }
         $manifestPath = Join-Path $ManifestRoot ($scope.manifest_path.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
@@ -546,7 +565,7 @@ function Test-ProjectWorldJournal {
         throw 'Recovery journal expected active-set hash is invalid for the publishing phase; recovery fails closed.'
     }
     foreach ($scopeId in @($Journal.mutation_scope_ids)) {
-        if ([string]$scopeId -notmatch '^(map|presentation|layer)_[a-z0-9_]+$') { throw 'Recovery journal mutation scope set is invalid; recovery fails closed.' }
+        if ([string]$scopeId -notmatch '^(map|presentation|layer|actor_placement)_[a-z0-9_]+$') { throw 'Recovery journal mutation scope set is invalid; recovery fails closed.' }
     }
     if ([string]$Journal.operation -notin @('apply', 'delete', 'reconstruct', 'enroll')) {
         throw 'Recovery journal operation is invalid; recovery fails closed.'
@@ -561,8 +580,8 @@ function Test-ProjectWorldJournal {
     }
     $seenRetired = @{}
     foreach ($retired in @($Journal.retired_scopes)) {
-        if ([string]$retired.scope_id -notmatch '^(map|presentation|layer)_[a-z0-9_]+$' -or
-            [string]$retired.prior_manifest_path -notmatch '^scopes/(map|presentation|layer)_[a-z0-9_]+\.[0-9]+\.json$' -or
+        if ([string]$retired.scope_id -notmatch '^(map|presentation|layer|actor_placement)_[a-z0-9_]+$' -or
+            [string]$retired.prior_manifest_path -notmatch '^scopes/(map|presentation|layer|actor_placement)_[a-z0-9_]+\.[0-9]+\.json$' -or
             [string]$retired.prior_manifest_sha256 -notmatch '^[a-f0-9]{64}$') {
             throw 'Recovery journal retired-scope evidence is invalid; recovery fails closed.'
         }
@@ -592,7 +611,7 @@ function Test-ProjectWorldJournal {
         }
     }
     foreach ($candidate in @($Journal.candidate_manifest_paths)) {
-        if ([string]$candidate -notmatch '^scopes/(map|presentation|layer)_[a-z0-9_]+\.[0-9]+\.json$') {
+        if ([string]$candidate -notmatch '^scopes/(map|presentation|layer|actor_placement)_[a-z0-9_]+\.[0-9]+\.json$') {
             throw 'Recovery journal candidate path violates the frozen grammar; recovery fails closed.'
         }
     }
@@ -644,6 +663,11 @@ function Test-ProjectWorldProspectiveSet {
         foreach ($consumer in @($prospective[$scopeId].consumer_references)) {
             if (-not $prospective.Contains($consumer)) {
                 throw "Scope '$scopeId' references consumer '$consumer' which is not in the prospective active set."
+            }
+            if ($scopeId -clike 'actor_placement_*' -and
+                [string]$prospective[$scopeId].input_identity.map_package -cne
+                [string]$prospective[$consumer].input_identity.map_package) {
+                throw "Actor placement scope '$scopeId' targets a different map than its consumer."
             }
         }
     }

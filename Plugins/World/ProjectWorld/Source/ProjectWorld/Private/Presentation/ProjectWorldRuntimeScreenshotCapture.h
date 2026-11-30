@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 
 class APlayerController;
+class APawn;
 class UPrimitiveComponent;
 class UWorld;
 
@@ -26,6 +27,8 @@ namespace ProjectWorldRuntimeScreenshotCapture
 		float DepthFarClipCentimeters = 0.0f;
 	};
 
+	FCaptureSpec MakePlayerContextSpec(const APawn& Pawn);
+
 	class FCaptureSession
 	{
 	public:
@@ -37,7 +40,7 @@ namespace ProjectWorldRuntimeScreenshotCapture
 
 		bool Initialize(UWorld& World, const FCaptureSpec& Spec, FString& OutError);
 		bool WarmUp(int32 FrameCount, FString& OutError);
-		bool Capture(const FString& Path, FString& OutError);
+		bool Capture(const FString& Path, FString& OutError, const FString& RejectedPath = FString());
 		bool CaptureDepth(TArray<float>& OutDepth, FString& OutError);
 		void Reset();
 
@@ -54,5 +57,6 @@ namespace ProjectWorldRuntimeScreenshotCapture
 		UWorld& World,
 		APlayerController& PlayerController,
 		const FString& Path,
-		FString& OutError);
+		FString& OutError,
+		const FString& RejectedPath = FString());
 }

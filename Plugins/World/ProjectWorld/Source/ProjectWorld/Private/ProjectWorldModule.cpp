@@ -4,6 +4,7 @@
 #include "Presentation/ProjectWorldProductPerformanceGate.h"
 #include "Presentation/ProjectWorldProductRouteGate.h"
 #include "Presentation/ProjectWorldShippingWaterProofGate.h"
+#include "Presentation/ProjectWorldGroundedNightProof.h"
 
 class FProjectWorldModule : public IModuleInterface
 {
@@ -19,10 +20,16 @@ class FProjectWorldModule : public IModuleInterface
 		ProductRouteGate->StartIfRequested();
 		ShippingWaterProofGate = MakeUnique<FProjectWorldShippingWaterProofGate>();
 		ShippingWaterProofGate->StartIfRequested();
+#if UE_BUILD_DEVELOPMENT
+		GroundedNightProof = StartProjectWorldGroundedNightProof();
+#endif
 	}
 
 	virtual void ShutdownModule() override
 	{
+#if UE_BUILD_DEVELOPMENT
+		FTSTicker::GetCoreTicker().RemoveTicker(GroundedNightProof);
+#endif
 		PresentationGate.Reset();
 		FixedViewGate.Reset();
 		ProductPerformanceGate.Reset();
@@ -31,6 +38,9 @@ class FProjectWorldModule : public IModuleInterface
 	}
 
 private:
+#if UE_BUILD_DEVELOPMENT
+	FTSTicker::FDelegateHandle GroundedNightProof;
+#endif
 	TUniquePtr<FProjectWorldPresentationGate> PresentationGate;
 	TUniquePtr<FProjectWorldFixedViewGate> FixedViewGate;
 	TUniquePtr<FProjectWorldProductPerformanceGate> ProductPerformanceGate;

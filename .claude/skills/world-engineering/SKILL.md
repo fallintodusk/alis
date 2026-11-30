@@ -46,6 +46,7 @@ Start from repository-root paths. Read only the branch the task needs.
 | World ownership / architecture / current domain SOT | `Plugins/World/ProjectWorld/docs/territory_generation.md` |
 | World tooling / source-to-canonical pipeline | `tools/World/README.md` |
 | World Partition, runtime streaming, performance | `Plugins/World/ProjectWorld/docs/world_partition.md` |
+| Change fog, lighting, or another presentation setting | `Plugins/World/ProjectWorld/docs/daylight_composition.md#choosing-where-to-store-a-presentation-setting` |
 | Visual presence, screenshots, operator evidence | `tools/World/VisualVerification/README.md` |
 | Known Unreal realization incident or pitfall | `Plugins/World/ProjectWorld/docs/pitfalls.md` |
 | Test depth, proof traceability, review cadence, change locality | `docs/testing/world_pipeline_layers.md` |

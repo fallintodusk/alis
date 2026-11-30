@@ -14,6 +14,9 @@
 	"IsExperimentalVersion": false,
 	"Installed": false,
 	"Plugins": [
+		{ "Name": "ProjectVFXSystem", "Enabled": true },
+		{ "Name": "ProjectTime", "Enabled": true },
+		{ "Name": "Niagara", "Enabled": true },
 		{
 			"Name": "ProjectLoading",
 			"Enabled": true

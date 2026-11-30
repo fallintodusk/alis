@@ -24,11 +24,27 @@ bool UProjectTimeSubsystem::BindContext(UProjectTimeWorldContextComponent& InCon
 	}
 	Context = &InContext;
 	BoundIntegrity = InContext.IntegrityRecord();
+	SolarReference.Reset();
 	Clock.SetControlsAllowed(false);
 	UE_LOG(LogProjectTime, Display, TEXT("Bound world=%s zone=%s profile=%s"),
 		*GetWorld()->GetName(), *InContext.ZoneId, *InContext.ProfileId);
 	Changed.Broadcast();
 	return true;
+}
+
+void UProjectTimeSubsystem::SetSolarReference(double Latitude, double Longitude)
+{
+	if (Context.IsValid() && Context->IntegrityRecord() == BoundIntegrity &&
+		FMath::IsFinite(Latitude) && FMath::IsFinite(Longitude) &&
+		FMath::Abs(Latitude) <= 90.0 && FMath::Abs(Longitude) <= 180.0)
+	{
+		SolarReference.Emplace(Latitude, Longitude);
+	}
+}
+
+TOptional<FVector2D> UProjectTimeSubsystem::GetSolarReference() const
+{
+	return Context.IsValid() && Context->IntegrityRecord() == BoundIntegrity ? SolarReference : TOptional<FVector2D>{};
 }
 
 bool UProjectTimeSubsystem::CanControlTime() const
@@ -108,6 +124,7 @@ void UProjectTimeSubsystem::UnbindContext()
 	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(PermissionTimer);
 	Context.Reset();
 	BoundIntegrity.Reset();
+	SolarReference.Reset();
 	Clock.SetControlsAllowed(false);
 	Changed.Broadcast();
 }

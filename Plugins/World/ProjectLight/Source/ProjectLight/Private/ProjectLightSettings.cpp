@@ -2,11 +2,16 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/DefaultValueHelper.h"
 #include "SunPosition.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogProjectLightHaze, Log, All);
 
 void ProjectLight::ConfigureNightFill(UDirectionalLightComponent& Light)
 {
@@ -52,6 +57,7 @@ bool FProjectLightBindings::IsValidForWorld(const UWorld& World) const
 	return IsValid(Sun) && IsValid(SkyLight) && IsValid(Atmosphere) && IsValid(Fog) &&
 		IsValid(Cloud) && IsValid(PostProcess) && IsValid(CloudMaterial) &&
 		(!NightFill || (IsValid(NightFill) && NightFill->GetWorld() == &World)) &&
+		(!CosmeticSky || (IsValid(CosmeticSky) && CosmeticSky->GetWorld() == &World)) &&
 		Sun->GetWorld() == &World && SkyLight->GetWorld() == &World && Atmosphere->GetWorld() == &World &&
 		Fog->GetWorld() == &World && Cloud->GetWorld() == &World && PostProcess->GetWorld() == &World;
 }
@@ -117,6 +123,43 @@ bool ProjectLight::ApplyStatic(const FProjectLightSettings& Settings, const FPro
 		Exposure.AutoExposureSpeedUp = Settings.ExposureSpeedUp;
 		Exposure.AutoExposureSpeedDown = Settings.ExposureSpeedDown;
 	}
+	return true;
+}
+
+bool ProjectLight::ApplyRuntimeHaze(UExponentialHeightFogComponent& Fog)
+{
+	const FConfigSection* Section = GConfig ? GConfig->GetSection(TEXT("ProjectLight.Haze"), false, GGameIni) : nullptr;
+	if (!Section) return true;
+	const auto Read = [Section](const TCHAR* Key, float Min, float Max, float& OutValue)
+	{
+		FString Text;
+		return Section->GetString(Key, Text) && FDefaultValueHelper::ParseFloat(Text, OutValue) &&
+			FMath::IsFinite(OutValue) && FMath::IsWithinInclusive(OutValue, Min, Max);
+	};
+	float Density = 0.0f, Falloff = 0.0f, StartMeters = 0.0f, EndMeters = 0.0f, Opacity = 0.0f, CutoffMeters = 0.0f;
+	FString VolumetricText;
+	const bool bHasEnd = Section->Contains(TEXT("EndDistanceMeters"));
+	const bool bHasCutoff = Section->Contains(TEXT("CutoffDistanceMeters"));
+	const bool bHasVolumetric = Section->GetString(TEXT("VolumetricFog"), VolumetricText);
+	const bool bEnableVolumetric = VolumetricText.Equals(TEXT("true"), ESearchCase::IgnoreCase);
+	if (!Read(TEXT("Density"), 0.0f, 10.0f, Density) || !Read(TEXT("HeightFalloff"), 0.001f, 2.0f, Falloff) ||
+		!Read(TEXT("StartDistanceMeters"), 0.0f, 100000.0f, StartMeters) || !Read(TEXT("MaxOpacity"), 0.0f, 1.0f, Opacity) ||
+		(bHasEnd && !Read(TEXT("EndDistanceMeters"), 0.0f, 100000.0f, EndMeters)) ||
+		(EndMeters > 0.0f && EndMeters <= StartMeters) ||
+		(bHasCutoff && !Read(TEXT("CutoffDistanceMeters"), 0.0f, 100000.0f, CutoffMeters)) ||
+		(bHasVolumetric && !bEnableVolumetric && !VolumetricText.Equals(TEXT("false"), ESearchCase::IgnoreCase)))
+	{
+		return false;
+	}
+	Fog.SetFogDensity(Density);
+	Fog.SetFogHeightFalloff(Falloff);
+	Fog.SetStartDistance(StartMeters * 100.0f);
+	if (bHasEnd) Fog.SetEndDistance(EndMeters * 100.0f);
+	Fog.SetFogMaxOpacity(Opacity);
+	if (bHasCutoff) Fog.SetFogCutoffDistance(CutoffMeters * 100.0f);
+	if (bHasVolumetric) Fog.SetVolumetricFog(bEnableVolumetric);
+	UE_LOG(LogProjectLightHaze, Verbose, TEXT("Applied haze start_cm=%.0f end_cm=%.0f cutoff_cm=%.0f"),
+		Fog.StartDistance, Fog.EndDistance, Fog.FogCutoffDistance);
 	return true;
 }
 

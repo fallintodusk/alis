@@ -241,6 +241,13 @@ with its native softened water normal texture. It reproduces the connected wave,
 world-normal and optical routes through the existing surface compiler. It does
 not alter water geometry or canonical elevation.
 
+For a river ripple-speed change in both cities, tune the
+[RiverCalm instance recipe](../Data/SurfaceRecipes/Water/MI_ProjectRiverCalm_Default.surface.json).
+It owns the shared `water.calm_river` binding. Its speed scalar drives the
+native `WaterTextureWaves` time animation. The same-path appearance change
+uses ordinary surface regeneration and a fresh player session to check the
+effect.
+
 The compiler refuses dirty loaded native packages before writing. Accepted
 manifests authenticate the exact native resource paths and disk hashes instead
 of pattern provenance. Native resource bytes participate in this material's

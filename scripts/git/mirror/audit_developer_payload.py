@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 
-REQUIRED_OWNERS = {"ProjectWorldData", "ProjectExperienceData", "ProjectMaterial", "ProjectTexture"}
+REQUIRED_OWNERS = {"ProjectWorldData", "ProjectExperienceData", "ProjectMaterial", "ProjectTexture", "ProjectAudio", "ProjectVFX"}
 PUBLIC_ROOTS = {
     "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
     "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
@@ -91,6 +91,17 @@ def build_seed_plan(repo_root: Path) -> dict[str, Any]:
                        if authority["authority_kind"] == "producer_input"
                        for asset in authority["assets"]}
     world_root = repo_root / "Plugins" / "World" / "ProjectWorldData"
+    contract = read_json(repo_root / composer.ASSET_RELEASE_CONTRACT)
+    authored_by_path = {}
+    for authority in contract["world_authorities"]:
+        if authority["owner"] == "ProjectWorldData":
+            selections = composer.collect_authored_placement_levels(
+                repo_root, authority["owner"], entries, authority.get("authored_placement_levels", [])
+            )
+            authored_by_path.update({
+                asset["artifact_path"]: (selection, asset["provenance"])
+                for selection in selections for asset in selection["assets"]
+            })
     active = read_json(world_root / "Data" / "Manifests" / "active_set.json")
     required_world_artifacts = {}
     required_scope_prefixes = (
@@ -98,6 +109,8 @@ def build_seed_plan(repo_root: Path) -> dict[str, Any]:
         "map_territory_l_projectworldkazanterritory",
         "layer_manhattan_showcase_",
         "map_showcase_manhattan_l_projectworldmanhattanshowcase",
+        "actor_placement_territory_l_projectworldkazanterritory",
+        "actor_placement_showcase_manhattan_l_projectworldmanhattanshowcase",
     )
     for scope in active.get("scopes", []):
         if not str(scope.get("scope_id", "")).startswith(required_scope_prefixes):
@@ -109,12 +122,16 @@ def build_seed_plan(repo_root: Path) -> dict[str, Any]:
     for entry in entries.values():
         if entry.owner not in REQUIRED_OWNERS and entry.kind != "producer_input_asset":
             continue
-        if entry.owner == "ProjectWorldData" and entry.path not in required_world_artifacts:
+        if (entry.owner == "ProjectWorldData"
+                and entry.kind not in {"authored_placement", "generated_recipe_asset"}
+                and entry.path not in required_world_artifacts):
             continue
         package_name = package_from_artifact(entry.path)
         if not package_name:
             continue
-        authority = authority_by_owner.get(entry.owner, {})
+        authority, provenance = authored_by_path.get(
+            entry.path, (authority_by_owner.get(entry.owner, {}), "owner_manifest_selected")
+        )
         seeds.append(
             {
                 "package_name": package_name,
@@ -128,7 +145,7 @@ def build_seed_plan(repo_root: Path) -> dict[str, Any]:
                 "distribution_class": authority.get(
                     "distribution_class", "owner_manifest_with_canonical_attribution"
                 ),
-                "provenance": "owner_manifest_selected",
+                "provenance": provenance,
                 "scope_id": required_world_artifacts.get(entry.path, entry.owner),
             }
         )

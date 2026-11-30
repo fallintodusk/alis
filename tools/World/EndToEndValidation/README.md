@@ -46,6 +46,11 @@ both optional run flags for the full source-to-World replay.
 L3 output names candidate owners only; promotion still requires an intentional
 generated-package or manifest change.
 
+After operator approval for the exact territory, `enroll --world <name>`
+selects an existing leg by name from the accepted Matrix profile. Omitting
+`--world` uses the required package map. Enrollment validates and applies the
+same runtime profile recorded for that leg, when one is configured.
+
 ## Immutable artifact-consumer acceptance
 
 The explicit `immutable_canonical` operation accepts current downstream behavior

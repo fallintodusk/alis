@@ -1,8 +1,10 @@
-# Post Process Setup Guide
+# City17 Post Process Setup Guide
 
 ## Overview
 
-Configure Post Process settings via World Settings to fix dark corners through exposure, color grading, and ambient occlusion adjustments.
+This guide covers City17's authored World Settings for exposure, color grading,
+and ambient occlusion. Kazan and Manhattan use the generated World
+[player exposure policy](render.md#current-configuration).
 
 ---
 

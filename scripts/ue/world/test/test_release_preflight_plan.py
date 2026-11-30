@@ -111,6 +111,7 @@ class ReleaseWorldImpactTests(unittest.TestCase):
             prefix + "Runtime/manhattan_showcase_512_1536_v1.json": runtime,
             prefix + "Presentation/kazan_representative_v1.json": projection,
             prefix + "Authored/kazan_territory_public_v1.authored.json": projection,
+            prefix + "ActorPlacement/Territory/L_ProjectWorldKazanTerritory.json": projection,
             "Plugins/World/ProjectWorld/Data/Schemas/project_world_realization_profile.schema.json": projection,
             "Plugins/World/ProjectWorld/Data/Schemas/project_world_runtime_profile.schema.json": projection,
             "Plugins/World/ProjectWorld/Data/Schemas/project_world_presentation_profile.schema.json": projection,
@@ -157,6 +158,25 @@ class ReleaseWorldImpactTests(unittest.TestCase):
 
 
 class WorldContractValidationTests(unittest.TestCase):
+    def test_invalid_actor_placement_profile_fails_preflight(self):
+        scratch = REPO_ROOT / "tmp/world/release_preflight/tests"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as directory:
+            root = Path(directory)
+            data = root / "Plugins/World/Fixture/Data"
+            (data / "Schemas").mkdir(parents=True)
+            (data / "Runtime").mkdir()
+            (data / "ActorPlacement/Twin").mkdir(parents=True)
+            (data / "Schemas/profile.schema.json").write_text(
+                '{"type":"object","required":["placements"]}', encoding="utf-8"
+            )
+            (data / "Runtime/profile.json").write_text(
+                '{"$schema":"../Schemas/profile.schema.json","placements":[]}', encoding="utf-8"
+            )
+            profile = data / "ActorPlacement/Twin/map.json"
+            profile.write_text('{"$schema":"../../Schemas/profile.schema.json"}', encoding="utf-8")
+            self.assertTrue(any(error.file == profile for error in validate_contracts(root)[1]))
+
     def test_toolkit_metaschema_rejection_even_without_a_profile_reference(self):
         scratch = REPO_ROOT / "tmp/world/release_preflight/tests"
         scratch.mkdir(parents=True, exist_ok=True)

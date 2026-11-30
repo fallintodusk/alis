@@ -4,8 +4,9 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$CompileResult,
+    [string]$CompileResult = "",
+    [switch]$ActorPlacementOnly,
+    [string]$ActorPlacementProfile = "",
     [ValidateSet("Validate", "Apply", "Delete")]
     [string]$Mode = "Validate",
     [switch]$MaterialReferencesOnly,
@@ -90,8 +91,22 @@ $config = Resolve-UEConfig -ConfigDir $configDirectory
 
 $editorCommand = Join-Path $config.UE_PATH "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 $projectFile = Join-Path $projectRoot "Alis.uproject"
-$compileResultPath = [System.IO.Path]::GetFullPath($CompileResult)
 $modeName = $Mode.ToLowerInvariant()
+if ($ActorPlacementOnly) {
+    . (Join-Path $scriptDirectory 'actor_placement_operation.ps1')
+    Assert-ProjectWorldActorPlacementArguments -Arguments $PSBoundParameters -MapPackage $Map
+    $receipt = Invoke-ProjectWorldActorPlacementOnly -ProjectRoot $projectRoot -EditorCommand $editorCommand -MapPackage $Map `
+        -Mode $modeName -ManifestRoot $ManifestRoot -ProfilePath $ActorPlacementProfile -EvidencePath $EvidencePath `
+        -EnrollManifests:$EnrollManifests -DurableEnrollmentAuthorized:$DurableEnrollmentAuthorized -NonInteractive:$NonInteractive `
+        -TestFailAfterSave:$TestFailAfterSelfSavedActor -Reconstruct:$Reconstruct
+    if ($null -ne $receipt) {
+        Write-Host "[WorldRealization] Actor placement accepted: $($receipt.anchor_packages.Count) anchors, $($receipt.saved_anchors) saves, $($receipt.removed_anchors) removals."
+    }
+    exit 0
+}
+if ($ActorPlacementProfile) { throw 'ActorPlacementProfile requires -ActorPlacementOnly.' }
+if (-not $CompileResult) { throw 'Canonical realization requires -CompileResult.' }
+$compileResultPath = [System.IO.Path]::GetFullPath($CompileResult)
 # Impossible switch combinations are refused BEFORE any lock, snapshot,
 # or journal so the recorded operation is always truthful.
 if ($Reconstruct -and $EnrollManifests) {
@@ -364,6 +379,8 @@ Assert-ProjectWorldProductionEnrollmentAllowed `
     -TargetsDurableAuthority:$enrollmentTargetsDurableAuthority
 
 $mapScopeId = Get-ProjectWorldMapScopeId -MapPackage $Map -GeneratedPackageRoot $worldDataRoots.GeneratedPackageRoot
+$placementScopeId = Get-ProjectWorldActorPlacementScopeId -MapScopeId $mapScopeId
+$retirePlacement = $false
 $presentationScopeId = $null
 if ($modeName -eq "apply") {
     $presentationProfileId = (Get-Content -LiteralPath $presentationProfilePath -Raw | ConvertFrom-Json).profile_id
@@ -392,9 +409,9 @@ if ($transactionActive) {
         Write-Host "[WorldRealization] REFUSED: interrupted transaction journal present. Run scripts/ue/world/recover_generated_transaction.ps1"
         exit 6
     }
-    $activeSet = Read-ProjectWorldActiveSet `
-        -ManifestRoot $resolvedManifestRoot `
-        -ProjectRoot $ProjectRoot
+    $activeSet = Read-ProjectWorldActiveSet -ManifestRoot $resolvedManifestRoot -ProjectRoot $projectRoot
+    $placementPendingReconstruction = $modeName -eq 'apply' -and
+        (Test-ProjectWorldCarriedPlacement $projectRoot $activeSet $placementScopeId -AllowAbsent:($Reconstruct -and -not $selectedApply))
     if ($MaterialReferencesOnly) {
         $materialProfileEvidence = Resolve-ProjectWorldMaterialProfile -ActiveSet $activeSet -MapScopeId $mapScopeId `
             -SelectedScopes $selectedScopeIds -CandidatePath $presentationProfilePath -PriorPath $PriorPresentationProfile
@@ -447,6 +464,11 @@ if ($transactionActive) {
         }
     }
     if ($modeName -eq 'delete' -and $null -ne $activeSet) {
+        $retirePlacement = $activeSet.Manifests.Contains($placementScopeId)
+        if ($retirePlacement) {
+            $participating[$placementScopeId] = @($activeSet.Manifests[$placementScopeId].artifacts |
+                ForEach-Object { Join-Path $projectRoot $_.path })
+        }
         # A map delete also mutates any shared presentation scope that
         # lists this map as a consumer (consumer removal, same transaction).
         foreach ($scopeId in @($activeSet.Manifests.Keys)) {
@@ -561,7 +583,7 @@ if ($transactionActive) {
                 prior_manifest_sha256 = $priorPresentationEntry.manifest_sha256
             })
         }
-        foreach ($scopeId in @($layerScopePaths.Keys)) {
+        foreach ($scopeId in (@($layerScopePaths.Keys) + @(if ($retirePlacement) { $placementScopeId }))) {
             $priorLayerEntry = $activeSet.Record.scopes |
                 Where-Object { $_.scope_id -eq $scopeId }
             $retiredJournalEntries += , ([ordered]@{
@@ -688,33 +710,11 @@ Write-Host "[WorldRealization] runtime=$($runtimeProfilePath.Trim())"
 Write-Host "[WorldRealization] authored_overlay=$($authoredOverlayProfilePath.Trim())"
 Write-Host "[WorldRealization] realization=$($realizationProfilePath.Trim())"
 Write-Host "[WorldRealization] evidence=$resultPath"
-$engineExitCode = -1
-$result = $null
-$childStatus = "missing"
-$invocationFailure = $null
-try {
-    & $editorCommand @unrealArguments | Out-Null
-    $engineExitCode = $LASTEXITCODE
-}
-catch {
-    $invocationFailure = $_
-}
-if (Test-Path -LiteralPath $resultPath -PathType Leaf) {
-    try {
-        $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
-        $childStatus = [string]$result.status
-    }
-    catch {
-        if ($null -eq $invocationFailure) {
-            $invocationFailure = $_
-        }
-        $childStatus = "invalid"
-    }
-}
-elseif ($null -eq $invocationFailure) {
-    $invocationFailure = [System.InvalidOperationException]::new(
-        "World realization emitted no structured result. See $logPath")
-}
+$native = Invoke-ProjectWorldNativeRealization $editorCommand $unrealArguments $resultPath
+$engineExitCode = $native.EngineExitCode
+$result = $native.Result
+$childStatus = $native.ChildStatus
+$invocationFailure = $native.InvocationFailure
 if ($engineExitCode -eq 0 -and $childStatus -eq 'accepted' -and
     (Test-ProjectWorldPostApplyBuildRequired -Mode $modeName -Result $result)) {
     try {
@@ -839,11 +839,12 @@ if ($transactionActive) {
                     }
                 }
             }
+            if (-not $selectedApply) {
+                $null = Test-ProjectWorldCarriedPlacement $projectRoot $activeSet $placementScopeId `
+                    -RequireAbsent:$placementPendingReconstruction
+            }
         }
-        # Contract order: artifacts already replaced by the child; write
-        # immutable candidate manifests; flip the journal to 'publishing'
-        # with the expected hash; atomically replace the active set LAST.
-        $inputIdentity = $operationInputIdentity
+        # Build candidates from the realized artifacts before publishing authority.
 		$layerInputIdentity = New-ProjectWorldLayerInputIdentity `
 			-OperationIdentity $geometryOperationIdentity
         $candidates = @()
@@ -878,6 +879,7 @@ if ($transactionActive) {
         }
         if ($modeName -eq 'delete') {
             $retired = @($mapScopeId) + @($layerScopePaths.Keys)
+            if ($retirePlacement) { $retired += $placementScopeId }
             if ($null -ne $presentationScopeId -and $mapScopeId -in $priorConsumers) {
                 if ($retirePresentation) {
                     $retired += $presentationScopeId
@@ -937,9 +939,7 @@ if ($transactionActive) {
       if ($engineExitCode -eq 0) {
         $published=Publish-ProjectWorldRealizationAuthority -ProjectRoot $projectRoot -ManifestRoot $resolvedManifestRoot `
             -TransactionId $transactionId -Candidates $candidates -Retired $retired -ActiveSet $activeSet -CanonicalOperation $canonicalOperation
-        # Evidence comes from the PUBLISHED active set, never from planned
-        # generations: skipped candidates and carried scopes report their
-        # actually-activated manifest path and hash.
+        # Report the activated manifest paths and hashes from the published set.
         $route = if ($EnrollManifests -and $null -eq $activeSet) { 'enroll' }
         elseif ($Reconstruct) { 'reconstruct' }
         elseif ($modeName -eq 'delete') { 'delete' }
@@ -959,6 +959,7 @@ if ($transactionActive) {
                 }
             })
         }
+        if ($placementPendingReconstruction) { $manifestEvidence.pending_actor_placement_scope = $placementScopeId }
         Write-ProjectWorldJson -Document $manifestEvidence -Path "$resultPath.manifests.json"
       }
     }

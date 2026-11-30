@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../../ProjectWorld/Data/Schemas/project_world_actor_placement.schema.json",
+  "schema_version": 1,
+  "map_package": "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
+  "placements": [
+    {
+      "id": "outdoor_ambience",
+      "level_package": "/ProjectWorldData/Authored/GlobalEffects/L_OutdoorAmbience"
+    },
+    {
+      "id": "visual_birds",
+      "level_package": "/ProjectWorldData/Authored/GlobalEffects/L_VisualBirds"
+    }
+  ]
+}

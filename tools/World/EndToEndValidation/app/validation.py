@@ -328,7 +328,7 @@ def _validate_manifest_lifecycle(
         _require(sidecar_path.is_file(), "manifest_evidence_missing", "A realization leg has no manifest lifecycle evidence", leg=leg)
         sidecar = read_json(sidecar_path)
         scopes_valid = len(sidecar.get("scopes", [])) >= 1 and all(
-            re.fullmatch(r"scopes/(map|presentation|layer)_[a-z0-9_]+\.[0-9]+\.json", str(scope.get("manifest_path", "")))
+            re.fullmatch(r"scopes/(map|presentation|layer|actor_placement)_[a-z0-9_]+\.[0-9]+\.json", str(scope.get("manifest_path", "")))
             and re.fullmatch(r"[a-f0-9]{64}", str(scope.get("manifest_sha256", "")))
             for scope in sidecar.get("scopes", [])
         )

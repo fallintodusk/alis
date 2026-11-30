@@ -1,0 +1,16 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "FriendlyName": "Project VFX",
+  "Description": "Visual effect recipes and generated native Niagara resources.",
+  "Category": "Resources",
+  "EnabledByDefault": false,
+  "CanContainContent": true,
+  "Modules": [
+    { "Name": "ProjectVFXEditor", "Type": "Editor", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "ProjectVFXSystem", "Enabled": true },
+    { "Name": "Niagara", "Enabled": true }
+  ]
+}

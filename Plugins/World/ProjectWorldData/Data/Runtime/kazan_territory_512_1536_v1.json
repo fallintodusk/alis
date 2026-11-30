@@ -4,7 +4,7 @@
   "profile_id": "kazan_territory_512_1536_v1",
   "profile_kind": "territory_product",
   "environment_time": {
-    "enabled": false,
+    "enabled": true,"cosmetic_stars": true,
     "time_zone": "Europe/Moscow"
   },
   "grid_id": "grid_413718bc833994e5",

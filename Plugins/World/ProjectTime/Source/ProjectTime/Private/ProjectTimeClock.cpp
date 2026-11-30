@@ -45,7 +45,7 @@ bool FProjectTimeClock::Seek(FDateTime Utc, double MonotonicSeconds)
 
 bool FProjectTimeClock::SetRate(double InRate, FDateTime LiveUtc, double MonotonicSeconds)
 {
-	if (!bControlsAllowed || !FMath::IsFinite(InRate) || InRate < 0.0 || InRate > 60.0) return false;
+	if (!bControlsAllowed || !FMath::IsFinite(InRate) || InRate < 0.0 || InRate > MaxPreviewRate) return false;
 	FProjectTimeSnapshot Current;
 	if (!Read(LiveUtc, MonotonicSeconds, Current)) return false;
 	AnchorUtc = Current.Utc;

@@ -7,7 +7,8 @@
 param(
     [int]$GameTimeoutSeconds = 720,
     [switch]$DescribeOperation,
-    [switch]$AcceptInconclusivePerformance
+    [switch]$AcceptInconclusivePerformance,
+    [string]$DevelopmentPreviewRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +46,7 @@ $previousFinalPackage = Join-Path $projectRoot 'Saved\PackageRelease\KazanPlayab
 . (Join-Path $PSScriptRoot 'project_world_product_route_arguments.ps1')
 . (Join-Path $PSScriptRoot 'project_world_shipping_water_proof.ps1')
 . (Join-Path $PSScriptRoot 'project_world_building_evidence.ps1')
+. (Join-Path $PSScriptRoot 'project_world_development_preview.ps1')
 
 function Assert-PlayableTour {
     param(
@@ -406,6 +408,8 @@ if ($DescribeOperation) {
     }
 }
 
+Assert-PlayableTour (-not $DevelopmentPreviewRoot -or -not $AcceptInconclusivePerformance) `
+    'Development preview retention and a release performance waiver are mutually exclusive.'
 New-Item -ItemType Directory -Path $evidenceRoot, $ownerRoot, $packageRoot -Force | Out-Null
 $worldPython = @(& $worldPythonResolver)
 Assert-PlayableTour ($LASTEXITCODE -eq 0 -and $worldPython.Count -eq 1) `
@@ -561,6 +565,11 @@ try {
         $developmentAggregatePath,
         ($developmentPerformance | ConvertTo-Json -Depth 12) + "`n",
         [Text.UTF8Encoding]::new($false))
+    if ($DevelopmentPreviewRoot -and $developmentPerformance.status -ceq 'rejected') {
+        Save-ProjectWorldDevelopmentPreview -ProjectRoot $projectRoot -PreviewRoot $DevelopmentPreviewRoot `
+            -PackageRoot $finalPackage -Performance $developmentPerformance -City 'Kazan'
+        exit 0
+    }
     $performancePolicy = Join-Path $projectRoot 'scripts/ue/package/release_performance.py'
     if ($AcceptInconclusivePerformance) {
         $decision = @(& python $performancePolicy decide --receipt $developmentAggregatePath `
@@ -581,11 +590,20 @@ try {
             -ExistingDevelopmentPackageRoot $finalPackage `
             -ExpectedPackagePayloadSha256 $developmentPackageHash `
             -ExpectedExecutableSha256 $developmentExecutableHash `
+            -ReportPerformanceMiss:([bool]$DevelopmentPreviewRoot) `
             -AcceptInconclusivePerformance:$AcceptInconclusivePerformance)
     Assert-PlayableTour ($LASTEXITCODE -eq 0 -and $manhattanEvidence.Count -eq 1 -and
         (Test-Path -LiteralPath $manhattanEvidence[0] -PathType Leaf)) `
         'Manhattan performance did not accept the shared Development package.'
     $manhattanPerformancePath = $manhattanEvidence[0]
+    if ($DevelopmentPreviewRoot) {
+        $manhattanPerformance = (Get-Content -LiteralPath $manhattanPerformancePath -Raw | ConvertFrom-Json).performance
+        if ($manhattanPerformance.status -ceq 'rejected') {
+            Save-ProjectWorldDevelopmentPreview -ProjectRoot $projectRoot -PreviewRoot $DevelopmentPreviewRoot `
+                -PackageRoot $finalPackage -Performance $manhattanPerformance -City 'Manhattan'
+            exit 0
+        }
+    }
     Remove-PlayableTourPackage -Path $finalPackage
 
     $shippingRoot = Join-Path $evidenceRoot 'shipping'

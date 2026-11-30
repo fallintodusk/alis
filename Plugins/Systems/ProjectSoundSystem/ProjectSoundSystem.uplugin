@@ -24,6 +24,10 @@
 		{
 			"Name": "ProjectCore",
 			"Enabled": true
+		},
+		{
+			"Name": "Metasound",
+			"Enabled": true
 		}
 	]
 }

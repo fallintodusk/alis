@@ -12,6 +12,7 @@
 #include "Presentation/ProjectWorldPlayableTourResidency.h"
 
 class ACharacter;
+class ACameraActor;
 class APlayerController;
 class FProjectWorldPerformanceCollector;
 class UWorld;
@@ -63,6 +64,7 @@ private:
 	void TickRoute(float DeltaSeconds);
 	void TickSettlement();
 	void TickScreenshot();
+	void RestoreTourView();
 	void SampleResidency(float DeltaSeconds);
 	FVector RoutePosition(const FProjectWorldPerformanceRoute& Route, double Alpha) const;
 	bool IsStreamingCompleted() const;
@@ -96,9 +98,12 @@ private:
 	FString PendingStatus;
 	FString PendingErrorCode;
 	FString PendingErrorMessage;
+	FString TourCaptureIdentity;
 	TWeakObjectPtr<UWorld> ProductWorld;
 	TWeakObjectPtr<APlayerController> PlayerController;
 	TWeakObjectPtr<ACharacter> PlayerCharacter;
+	TWeakObjectPtr<ACameraActor> TourView;
+	TWeakObjectPtr<AActor> PriorViewTarget;
 	TSharedPtr<FProjectWorldPerformanceCollector> Collector;
 	FProjectWorldPerformanceConsumerRegistration CollectorRegistration;
 	TUniquePtr<FProjectWorldPlayableTourDriver> PlayableTourDriver;

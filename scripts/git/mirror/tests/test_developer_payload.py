@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import random
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,39 @@ RECIPE_OWNERS = ("ProjectTexture", "ProjectMaterial")
 
 
 class DeveloperPayloadTests(unittest.TestCase):
+    def test_admits_only_the_selected_authored_placement_level_and_its_packages(self):
+        scratch = REPO_ROOT / "tmp/world/developer_payload"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as directory:
+            root = Path(directory)
+            plugin = root / "Plugins/World/ProjectWorldData"
+            selected = (
+                "Content/Authored/Presentation/L_Ambience.umap",
+                "Content/__ExternalActors__/Authored/Presentation/L_Ambience/0/00/A.uasset",
+            )
+            for path in ("ProjectWorldData.uplugin", *selected, "Content/Authored/Presentation/L_Other.umap"):
+                artifact = plugin / path
+                artifact.parent.mkdir(parents=True, exist_ok=True)
+                artifact.write_bytes(b"fixture")
+            entries = {}
+            record = {
+                "level": "Authored/Presentation/L_Ambience",
+                "license_id": "CC-BY-4.0",
+                "provenance": "first_party_authored_level_configuration",
+                "package_hashes": {
+                    path.removeprefix("Content/"): MODULE.sha256_file(plugin / path) for path in selected
+                },
+            }
+            authority = MODULE.collect_authored_placement_levels(root, "ProjectWorldData", entries, [record])
+            self.assertEqual(set(entries), {(plugin / path).relative_to(root).as_posix() for path in selected})
+            self.assertEqual("CC-BY-4.0", authority[0]["license_id"])
+            self.assertEqual(MODULE.ASSET_RELEASE_CONTRACT, authority[0]["manifest_path"])
+            with self.assertRaisesRegex(MODULE.PayloadError, "Invalid authored placement"):
+                MODULE.collect_authored_placement_levels(root, "ProjectWorldData", {}, [dict(record, level="Generated/L_Ambience")])
+            (plugin / selected[1]).write_bytes(b"changed")
+            with self.assertRaisesRegex(MODULE.PayloadError, "Authored placement package hash mismatch"):
+                MODULE.collect_authored_placement_levels(root, "ProjectWorldData", {}, [record])
+
     @staticmethod
     def _write_producer_input_fixture(root):
         plugin = root / "Plugins/World/ProjectTerrain"
@@ -320,6 +354,23 @@ class DeveloperPayloadTests(unittest.TestCase):
             with self.assertRaises(MODULE.PayloadError):
                 MODULE.collect_public_asset_authority(REPO_ROOT, {})
 
+    def test_public_asset_authority_authenticates_each_definition_selection(self):
+        contract_path = REPO_ROOT / MODULE.ASSET_RELEASE_CONTRACT
+        original = MODULE.read_json
+        contract = original(contract_path)
+        expected = MODULE.collect_public_asset_authority(REPO_ROOT, {})
+        contract["world_authorities"][0]["canonical_profiles"] = ["unrelated_world"]
+
+        def read_selection(path):
+            return contract if path == contract_path else original(path)
+
+        with mock.patch.object(MODULE, "read_json", side_effect=read_selection):
+            self.assertEqual(expected, MODULE.collect_public_asset_authority(REPO_ROOT, {}))
+            audio = next(item for item in contract["asset_authorities"] if item["owner"] == "ProjectAudio")
+            audio["distribution_class"] = "changed_selection"
+            with self.assertRaisesRegex(MODULE.PayloadError, "stale.*public_generated_ambience.json"):
+                MODULE.collect_public_asset_authority(REPO_ROOT, {})
+
     @staticmethod
     def _recipe_authority(owner):
         contract = json.loads((REPO_ROOT / MODULE.ASSET_RELEASE_CONTRACT).read_text(encoding="utf-8"))
@@ -373,6 +424,26 @@ class DeveloperPayloadTests(unittest.TestCase):
             recipe.write_bytes(b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8"))
 
             MODULE.collect_public_asset_authority(root, {})
+
+    def test_vfx_recipe_authority_refuses_compiler_source_drift(self):
+        from ambient_passage_identity import HOST_INPUTS, SOURCE_ROOTS
+
+        with tempfile.TemporaryDirectory() as temp_value:
+            root = Path(temp_value)
+            self._write_recipe_fixture(root, ("ProjectVFX",))
+            for relative in SOURCE_ROOTS:
+                shutil.copytree(REPO_ROOT / relative, root / relative)
+            for relative in HOST_INPUTS:
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO_ROOT / relative, target)
+
+            MODULE.collect_public_asset_authority(root, {})
+            source = next((root / SOURCE_ROOTS[0]).rglob("*.cpp"))
+            with source.open("a", encoding="utf-8") as stream:
+                stream.write("\n// Compiler input changed.\n")
+            with self.assertRaisesRegex(MODULE.PayloadError, "ProjectVFX compiler identity is stale"):
+                MODULE.collect_public_asset_authority(root, {})
 
     def test_recipe_authority_rejects_each_drift(self):
         def edit_recipe(root, authorities):
@@ -501,7 +572,7 @@ class DeveloperPayloadTests(unittest.TestCase):
             seed = temp_root / "seed"
             revision = self._write_project_checkout(seed)
             release = temp_root / "release"
-            MODULE.compose(REPO_ROOT, release, "installer-test", "installer-test", ["ProjectWorldData"], 1, True, revision, "main")
+            self._compose_installer_fixture(release, "installer-test", revision, 1)
             developer_release = release / "developer"
             developer_release.mkdir()
             for path in list(release.iterdir()):
@@ -544,10 +615,7 @@ class DeveloperPayloadTests(unittest.TestCase):
             ).stdout.strip()
             subprocess.run(["git", "tag", "conflict-test"], cwd=conflict, check=True)
             conflict_release = temp_root / "conflict-release"
-            MODULE.compose(
-                REPO_ROOT, conflict_release, "conflict-test", "conflict-test", ["ProjectWorldData"], 1700,
-                True, conflict_revision, "main",
-            )
+            self._compose_installer_fixture(conflict_release, "conflict-test", conflict_revision)
             conflict_manifest = json.loads(next(conflict_release.glob("*.developer-payload.json")).read_text())
             result = subprocess.run(
                 [
@@ -572,7 +640,7 @@ class DeveloperPayloadTests(unittest.TestCase):
             revision = self._write_project_checkout(project)
             subprocess.run(["git", "tag", "revision-test"], cwd=project, check=True)
             release = root / "release"
-            MODULE.compose(REPO_ROOT, release, "revision-test", "revision-test", ["ProjectWorldData"], 1700, True, "f" * 40, "main")
+            self._compose_installer_fixture(release, "revision-test", "f" * 40)
             result = subprocess.run(
                 [
                     powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -595,7 +663,7 @@ class DeveloperPayloadTests(unittest.TestCase):
             revision = self._write_project_checkout(project)
             subprocess.run(["git", "tag", "trust-test"], cwd=project, check=True)
             release = root / "release"
-            MODULE.compose(REPO_ROOT, release, "trust-test", "trust-test", ["ProjectWorldData"], 1700, True, revision, "main")
+            self._compose_installer_fixture(release, "trust-test", revision)
             marker = root / "downloaded-verifier-executed"
             (release / "VERIFY_RELEASE.ps1").write_text(f"Set-Content -Path '{marker}' -Value bad\n", encoding="utf-8")
             (release / "SHA256SUMS.txt").write_text("invalid\n", encoding="ascii")
@@ -630,10 +698,7 @@ class DeveloperPayloadTests(unittest.TestCase):
             )
             revision = self._write_project_checkout(project, verifier)
             subprocess.run(["git", "tag", "boundary-test"], cwd=project, check=True)
-            MODULE.compose(
-                REPO_ROOT, authenticated, "boundary-test", "boundary-test", ["ProjectWorldData"], 1700,
-                True, revision, "main",
-            )
+            self._compose_installer_fixture(authenticated, "boundary-test", revision)
             (authenticated / "SHA256SUMS.txt").write_text("test fixture\n", encoding="ascii")
             (authenticated / "SHA256SUMS.txt.asc").write_text("test fixture\n", encoding="ascii")
             result = subprocess.run(
@@ -659,7 +724,7 @@ class DeveloperPayloadTests(unittest.TestCase):
             project = root / "project"
             revision = self._write_project_checkout(project)
             release = root / "release"
-            MODULE.compose(REPO_ROOT, release, "missing-tag", "missing-tag", ["ProjectWorldData"], 1700, True, revision, "main")
+            self._compose_installer_fixture(release, "missing-tag", revision)
             result = subprocess.run(
                 [
                     powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -672,6 +737,50 @@ class DeveloperPayloadTests(unittest.TestCase):
             self.assertIn("missing-tag", result.stderr + result.stdout)
             manifest = json.loads(next(release.glob("*.developer-payload.json")).read_text())
             self.assertFalse(any((project / Path(entry["path"])).exists() for entry in manifest["entries"]))
+
+    @staticmethod
+    def _compose_installer_fixture(release: Path, tag: str, revision: str, split_mb: int = 1700) -> None:
+        source = release.parent / (release.name + "-source")
+        owner = source / "Plugins/World/ProjectWorldData"
+        level = "Authored/Presentation/L_Ambience"
+        for path, contents in (
+            ("Alis.uproject", "{}"),
+            ("LICENSE", "fixture"),
+            ("LICENSES/MPL-2.0.txt", "fixture"),
+            ("scripts/ue/package/verify_release.ps1", "fixture"),
+            ("Plugins/World/ProjectWorldData/ProjectWorldData.uplugin", "{}"),
+            ("Plugins/World/ProjectWorldData/Data/Manifests/active_set.json", '{"scopes":[]}'),
+        ):
+            artifact = source / path
+            artifact.parent.mkdir(parents=True, exist_ok=True)
+            artifact.write_text(contents, encoding="utf-8")
+        authored = owner / "Content" / (level + ".umap")
+        authored.parent.mkdir(parents=True)
+        authored.write_bytes(random.Random(2026).randbytes(1100 * 1024))
+        release_contract = source / MODULE.ASSET_RELEASE_CONTRACT
+        release_contract.parent.mkdir(parents=True)
+        release_contract.write_text(json.dumps({"world_authorities": [{
+            "owner": "ProjectWorldData",
+            "canonical_profiles": ["fixture"],
+            "authored_placement_levels": [{
+                "level": level,
+                "license_id": "CC-BY-4.0",
+                "provenance": "first_party_authored_level_configuration",
+                "package_hashes": {level + ".umap": MODULE.sha256_file(authored)},
+            }],
+        }]}), encoding="utf-8")
+        canonical = owner / "Data/Canonical/fixture"
+        canonical.mkdir(parents=True)
+        bundle = canonical / "bundle.zip"
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("reports/attribution.json", "{}")
+        (canonical / "active.json").write_text(json.dumps({
+            "profile_id": "fixture", "authority_id": "fixture",
+            "bundle": {"path": bundle.name, "sha256": MODULE.sha256_file(bundle), "byte_size": bundle.stat().st_size},
+        }), encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(source)], check=True)
+        subprocess.run(["git", "add", "."], cwd=source, check=True)
+        MODULE.compose(source, release, tag, tag, ["ProjectWorldData"], split_mb, True, revision, "main")
 
     @staticmethod
     def _write_project_checkout(project: Path, verifier_text: str | None = None) -> str:

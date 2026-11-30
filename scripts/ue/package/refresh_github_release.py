@@ -63,14 +63,15 @@ def refresh(source: Path, output: Path, game: Path, archive_report_path: Path) -
         developer_paths = sorted(output.glob("*.developer-payload.json"))
         if len(developer_paths) != 1:
             raise release.ReleaseError("GitHub projection must contain one Developer payload manifest")
-        developer_manifest = release.read_json(developer_paths[0])
-        release.write_release_guide(
-            output,
-            version,
-            str(manifest.get("release_tag", "")),
-            report,
-            developer_manifest,
-            copied,
+        release.read_json(developer_paths[0])
+        guide = (source / "README.txt").read_text(encoding="ascii").splitlines()
+        try:
+            start = guide.index("PLAY ON WINDOWS")
+            end = guide.index("3. Run Alis.exe from the extracted folder.", start)
+        except ValueError as error:
+            raise release.ReleaseError("Reviewed release guide is missing the Windows archive instructions") from error
+        release.write_release_text(
+            output, "README.txt", guide[:start] + release.player_archive_instructions(report) + guide[end:], copied
         )
         artifacts = [
             {"name": path.name, "byte_size": path.stat().st_size, "sha256": release.sha256_file(path)}

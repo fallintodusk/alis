@@ -4,6 +4,7 @@
 #include "ProjectWorldGeneratedGeometry.h"
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldAuthoredOverlayRealization.h"
 #include "ProjectWorldLayerProducerRegistry.h"
 #include "ProjectWorldRealizationService.h"
 #include "ProjectWorldRuntimeRealization.h"
@@ -40,6 +41,10 @@ namespace ProjectWorldGeneratedGeometry
 			const FProjectWorldCanonicalBundle& Bundle,
 			const FString& RuntimeProfileId)
 		{
+			if (ProjectWorldAuthoredOverlayRealization::IsPlacementAnchor(Actor))
+			{
+				return true;
+			}
 			if (Actor.IsA<AGeoReferencingSystem>())
 			{
 				return HasTagValue(Actor, TEXT("ProjectWorld.Grid="), Bundle.GridId) ||
@@ -99,7 +104,8 @@ namespace ProjectWorldGeneratedGeometry
 
 	bool IsCoreGeneratedActor(const AActor& Actor)
 	{
-		return Actor.IsA<AGeoReferencingSystem>() ||
+		return ProjectWorldAuthoredOverlayRealization::IsPlacementAnchor(Actor) ||
+			Actor.IsA<AGeoReferencingSystem>() ||
 			ProjectWorldRuntimeRealization::IsRuntimeRoleActor(Actor) ||
 			Actor.Tags.ContainsByPredicate([](const FName& Tag)
 			{

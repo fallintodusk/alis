@@ -8,6 +8,8 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 
+from developer_asset_contract import GENERATED_DEFINITION_MANIFEST_VERSION, authority_selection_sha256
+
 
 GENERATED_AUTHORITY_KIND = "generated_definition_manifest"
 
@@ -146,9 +148,9 @@ def build(repo_root: Path, inventory_path: Path, contract_path: Path, owner: str
     output = resolve(repo_root, authority["manifest_path"])
     manifest = {
         "$schema": authority["manifest_schema_ref"],
-        "schema_version": 1,
+        "schema_version": GENERATED_DEFINITION_MANIFEST_VERSION,
         "manifest_id": authority["manifest_id"],
-        "release_contract_sha256": digest(contract_path),
+        "authority_selection_sha256": authority_selection_sha256(contract, authority),
         "owner": authority["owner"],
         "assets": assets,
     }
@@ -158,7 +160,6 @@ def build(repo_root: Path, inventory_path: Path, contract_path: Path, owner: str
 def check(repo_root: Path, contract_path: Path, owner: str | None = None) -> list[str]:
     contract = json.loads(contract_path.read_text(encoding="utf-8-sig"))
     authorities = generated_authorities(contract, owner)
-    contract_sha = digest(contract_path)
     failures: list[str] = []
 
     def fail(message: str) -> None:
@@ -192,10 +193,13 @@ def check(repo_root: Path, contract_path: Path, owner: str | None = None) -> lis
             )
         if manifest.get("owner") != owner_name:
             fail(f"{owner_name}: manifest owner mismatch: got {manifest.get('owner')!r}")
-        if manifest.get("release_contract_sha256") != contract_sha:
+        if manifest.get("schema_version") != GENERATED_DEFINITION_MANIFEST_VERSION:
+            fail(f"{owner_name}: unsupported generated-definition manifest version")
+        selection_sha = authority_selection_sha256(contract, authority)
+        if manifest.get("authority_selection_sha256") != selection_sha:
             fail(
-                f"{owner_name}: release_contract_sha256 mismatch: "
-                f"expected {contract_sha}, got {manifest.get('release_contract_sha256')!r}"
+                f"{owner_name}: authority_selection_sha256 mismatch: "
+                f"expected {selection_sha}, got {manifest.get('authority_selection_sha256')!r}"
             )
 
         collections = authority.get("collections", [])

@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Procedural ambience recipe",
+  "x-alis-generator": {
+    "TypeName": "ProceduralAmbientAudio",
+    "DefinitionClass": "/Script/ProjectSoundSystem.ProjectProceduralAmbienceRecipe",
+    "SourceSubDir": "ProceduralAmbient",
+    "GeneratedContentPath": "/ProjectAudio/Generated/ProceduralAmbient",
+    "IdPropertyName": "Id",
+    "EnforceRequiredFields": true
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema", "Id", "OutputGainDb", "WindGain", "WindHighPassHz", "WindLowPassHz", "WindVariationHz",
+    "BirdGain", "RavenGain", "BirdMinIntervalSeconds", "BirdMaxIntervalSeconds"
+  ],
+  "properties": {
+    "$schema": {"type": "string"},
+    "Id": {"type": "string", "pattern": "^DA_[A-Za-z][A-Za-z0-9_]*$"},
+    "OutputGainDb": {"type": "number", "minimum": -24, "maximum": 18},
+    "WindGain": {"type": "number", "minimum": 0, "maximum": 0.1},
+    "WindHighPassHz": {"type": "number", "minimum": 20, "maximum": 2000},
+    "WindLowPassHz": {"type": "number", "minimum": 40, "maximum": 8000},
+    "WindVariationHz": {"type": "number", "minimum": 0.01, "maximum": 1},
+    "BirdGain": {"type": "number", "minimum": 0, "maximum": 0.1},
+    "RavenGain": {"type": "number", "minimum": 0, "maximum": 0.1},
+    "BirdMinIntervalSeconds": {"type": "number", "minimum": 2, "maximum": 120},
+    "BirdMaxIntervalSeconds": {"type": "number", "minimum": 2, "maximum": 120}
+  }
+}

@@ -61,6 +61,22 @@ function New-ProjectWorldLayerManifests {
     return $candidates
 }
 
+function Test-ProjectWorldCarriedPlacement {
+    param([string]$ProjectRoot, [object]$ActiveSet, [string]$ScopeId,
+        [switch]$AllowAbsent, [switch]$RequireAbsent)
+
+    if ($null -eq $ActiveSet -or -not $ActiveSet.Manifests.Contains($ScopeId)) { return $false }
+    if ($AllowAbsent -or $RequireAbsent) {
+        $paths = @($ActiveSet.Manifests[$ScopeId].artifacts | ForEach-Object { Join-Path $ProjectRoot $_.path })
+        if ($paths.Count -gt 0 -and @($paths | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0) {
+            return $true
+        }
+        if ($RequireAbsent) { throw 'Geometry reconstruction wrote an anchor owned by Actor Placement.' }
+    }
+    Test-ProjectWorldScopeDrift -ProjectRoot $ProjectRoot -ActiveSet $ActiveSet -ScopePathsById @{ $ScopeId = @() }
+    return $false
+}
+
 function New-ProjectWorldMapManifestIfChanged {
     param([string]$ProjectRoot, [object]$ActiveSet, [string]$MapScopeId, [int]$Generation,
         [string]$OperationId, [hashtable]$LayerCandidates, [string[]]$ScopePaths,
@@ -68,6 +84,10 @@ function New-ProjectWorldMapManifestIfChanged {
         [object]$CanonicalCompatibility=$null)
     $prior = if ($null -ne $ActiveSet -and $ActiveSet.Manifests.Contains($MapScopeId)) { $ActiveSet.Manifests[$MapScopeId] } else { $null }
     $owned = Get-ProjectWorldLayerOwnedPaths -Candidates $LayerCandidates -ActiveSet $ActiveSet -MapScopeId $MapScopeId
+    $placementScope = Get-ProjectWorldActorPlacementScopeId -MapScopeId $MapScopeId
+    if ($null -ne $ActiveSet -and $ActiveSet.Manifests.Contains($placementScope)) {
+        foreach ($record in @($ActiveSet.Manifests[$placementScope].artifacts)) { $owned[[string]$record.path] = $true }
+    }
     $records = @(Get-ProjectWorldScopeArtifactRecords -ProjectRoot $ProjectRoot -ScopePaths $ScopePaths | Where-Object { -not $owned.ContainsKey([string]$_.path) })
     $fingerprint = if ($SelectedApply) { [string]$prior.generator_fingerprint } else { $GeneratorFingerprint }
     $mapIdentity=Get-ProjectWorldRefinementMapIdentity -InputIdentity $InputIdentity -Compatibility $CanonicalCompatibility -MapScopeId $MapScopeId

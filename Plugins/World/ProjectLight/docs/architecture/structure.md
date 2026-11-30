@@ -20,6 +20,19 @@ and native object binding. Static application validates before writes, retaining
 the declared fixed/Histogram exposure, movable Sun, real-time Sky Light and
 existing cloud/fog setup. Diagnostic capture exposure remains explicit.
 
+[Game config](../../../../../Config/DefaultGame.ini) owns the shared gameplay
+haze under `ProjectLight.Haze`. ProjectLight validates the whole preset before
+applying it to the supplied native height fog component. Distances are in meters.
+The native end distance caps haze accumulation along the horizontal projection
+of the view ray. A positive end distance must exceed the start distance.
+An explicit zero disables the cap. Omitting the end distance,
+cutoff or volumetric fog setting uses the saved component value for that setting.
+A missing section leaves the entire saved preset in use. An invalid section
+refuses the full preset.
+Volumetric fog uses separate controls for its integration, independent of
+the height fog start distance, maximum opacity and cutoff.
+[Unreal Engine height fog reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/exponential-height-fog-in-unreal-engine?application_version=5.8)
+
 `UProjectLightComponent` is an opt-in runtime consumer of Core's read-only
 `IProjectTimeView`. Its concrete composition owner supplies the exact world's
 provider and native geographic ENU basis. Game/PIE standalone admission,
@@ -41,6 +54,14 @@ separately. Exposure cannot provide missing local illumination. A bounded floor
 comparison must preserve the fill and other lighting inputs rather than claiming
 that globally brighter images establish finished nighttime presentation.
 
+Accelerated demo time and the existing recovery window after a large clock jump
+raise native Histogram adaptation speed at the bound world volume. Large jumps
+also temporarily raise the native Lumen Scene and Final Gather update speeds so
+that exposure does not amplify stale daylight. Light restores the volume's
+individual speeds and override flags when their windows end. Normal exposure
+bounds, camera-driven adaptation speeds and settled lighting use the selected
+presentation profile during ordinary play.
+
 Forward shading, translucency, single-layer Water and volumetric fog consume one
 directional light. The runtime controller gives unique priority to the brighter
 active colored source, with a deterministic Sun tie-break. It writes priorities
@@ -50,8 +71,10 @@ for the night transition; normal surface lighting still uses the supplied source
 The second atmospheric light can have a native sky disk without a new actor, but
 does not provide lunar orbit/phase data or stars. An artistic night fill is not an
 astronomical Moon. `TimeOfDay_Default` is an Engine example level, not a drop-in
-star material. Additional sky assets require explicit World ownership/cooked
-references and appearance proof; they do not justify another environment clock.
+star material. ProjectLight uses an optional World-supplied cosmetic dome below
+the solar horizon and hides it on Stop. The material fades stars by atmospheric
+luminance and keeps both native disks. The native atmosphere renders unobstructed
+in daylight. The dome adds no clock, light, collision or astronomical data.
 See Epic's [sky atmosphere expressions](https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-atmosphere-component-properties-in-unreal-engine)
 and [Sky Light capture contract](https://dev.epicgames.com/documentation/unreal-engine/sky-lights-in-unreal-engine).
 

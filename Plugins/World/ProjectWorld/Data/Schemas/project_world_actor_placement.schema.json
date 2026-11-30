@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProjectWorld actor placement profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "map_package", "placements"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schema_version": {"const": 1},
+    "map_package": {"type": "string", "pattern": "^/[A-Za-z][A-Za-z0-9_]*/Generated/[A-Za-z0-9_/]+$"},
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "level_package"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_]{1,64}$"},
+          "level_package": {"type": "string", "pattern": "^/[A-Za-z][A-Za-z0-9_]*/Authored/[A-Za-z0-9_/]+$"},
+          "position_cm": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+          "yaw_degrees": {"type": "number", "minimum": -360, "maximum": 360}
+        }
+      }
+    }
+  }
+}

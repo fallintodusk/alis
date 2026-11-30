@@ -203,13 +203,16 @@ namespace ProjectWorldRuntimeProfile
 		{
 			const TSharedPtr<FJsonObject>* Time = nullptr;
 			if (!Root->TryGetObjectField(TEXT("environment_time"), Time) || !Time ||
-				!HasOnlyFields(*Time, {TEXT("enabled"), TEXT("time_zone")}, OutError) ||
+				!HasOnlyFields(*Time, {TEXT("enabled"), TEXT("time_zone"), TEXT("cosmetic_stars")}, OutError) ||
 				!RequireBool(*Time, TEXT("enabled"), OutProfile.bEnvironmentTimeEnabled, OutError) ||
+				((*Time)->HasField(TEXT("cosmetic_stars")) &&
+					!RequireBool(*Time, TEXT("cosmetic_stars"), OutProfile.bCosmeticStars, OutError)) ||
+				(OutProfile.bCosmeticStars && !OutProfile.bEnvironmentTimeEnabled) ||
 				!RequireString(*Time, TEXT("time_zone"), OutProfile.EnvironmentTimeZone, OutError) ||
 				!ProjectTimeZone::IsValid(OutProfile.EnvironmentTimeZone))
 			{
 				OutErrorCode = TEXT("runtime-time-context");
-				OutError = TEXT("Environment time requires a valid explicit native timezone.");
+				OutError = TEXT("Environment time requires a valid native timezone and enabled time for cosmetic stars.");
 				return false;
 			}
 		}

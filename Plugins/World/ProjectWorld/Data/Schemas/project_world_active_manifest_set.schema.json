@@ -46,11 +46,11 @@
         "additionalProperties": false,
         "required": ["scope_id", "manifest_path", "manifest_sha256"],
         "properties": {
-          "scope_id": {"type": "string", "pattern": "^(map|presentation|layer)_[a-z0-9_]+$"},
+          "scope_id": {"type": "string", "pattern": "^(map|presentation|layer|actor_placement)_[a-z0-9_]+$"},
           "manifest_path": {
             "description": "Path relative to the manifest authority root, forward slashes.",
             "type": "string",
-            "pattern": "^scopes/(map|presentation|layer)_[a-z0-9_]+\\.[0-9]+\\.json$"
+            "pattern": "^scopes/(map|presentation|layer|actor_placement)_[a-z0-9_]+\\.[0-9]+\\.json$"
           },
           "manifest_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
         }

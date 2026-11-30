@@ -10,3 +10,4 @@ Reusable runtime services with lifecycles broader than one gameplay feature.
 | Settings data | [ProjectSettings](ProjectSettings/README.md) |
 | Skeletal assembly | [ProjectSkeletalAssembly](ProjectSkeletalAssembly/README.md) |
 | Sound execution | [ProjectSoundSystem](ProjectSoundSystem/README.md) |
+| Ambient visual effect lifecycle | [ProjectVFXSystem](ProjectVFXSystem/README.md) |

@@ -1,4 +1,5 @@
 #include "ProjectTimeSubsystem.h"
+#include "ProjectTimeClock.h"
 #include "ProjectTimeDemoUISubsystem.h"
 #include "ProjectTimeDemoWidget.h"
 #include "ProjectLightComponent.h"
@@ -7,6 +8,7 @@
 #include "Components/Button.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -89,6 +91,7 @@ namespace
 		bool bSettingsSaved = false, bCloudVisible = true;
 		FProjectLightSettings OriginalSettings;
 		TOptional<float> NightFloor;
+		TOptional<float> NightFill;
 		int32 CaptureCount() const { return bUiOnly ? 1 : bNightCompare ? 5 : 4; }
 		bool CaptureUi(UWorld& World)
 		{
@@ -195,9 +198,17 @@ namespace
 					if (!Test.TestTrue(TEXT("Solar-relative evening twilight found"), bFound)) return;
 				}
 				Light->Settings = OriginalSettings;
-				if (Index == 0 && NightFloor.IsSet()) Light->Settings.NightMinEv100 = NightFloor.GetValue();
-				if (Index == 1) Light->Settings.NightFillLux = 0;
-				if (Index == 2) Light->Settings.NightMinEv100 -= 2;
+				if (NightFill.IsSet())
+				{
+					Utc = bManhattan ? FDateTime(2026, 11, 23, 5) : FDateTime(2026, 11, 23, 2, 56, 57);
+					Light->Settings.NightFillLux = NightFill.GetValue();
+				}
+				else
+				{
+					if (Index == 0 && NightFloor.IsSet()) Light->Settings.NightMinEv100 = NightFloor.GetValue();
+					if (Index == 1) Light->Settings.NightFillLux = 0;
+					if (Index == 2) Light->Settings.NightMinEv100 -= 2;
+				}
 				Light->Bindings.Cloud->SetVisibility(Index == 3 ? false : bCloudVisible);
 				Test.TestTrue(TEXT("Matched comparison seeks same world clock"), Time->SeekUtc(Utc));
 				FString Error;
@@ -220,8 +231,9 @@ namespace
 			PhaseStarted = FPlatformTime::Seconds();
 		}
 	public:
-		FDaylightPlayerProof(FAutomationTestBase& InTest, FString InRoot, bool bInManhattan, TOptional<float> InNightFloor)
-			: Test(InTest), Root(MoveTemp(InRoot)), bManhattan(bInManhattan), NightFloor(InNightFloor) {}
+		FDaylightPlayerProof(FAutomationTestBase& InTest, FString InRoot, bool bInManhattan, TOptional<float> InNightFloor,
+			TOptional<float> InNightFill)
+			: Test(InTest), Root(MoveTemp(InRoot)), bManhattan(bInManhattan), NightFloor(InNightFloor), NightFill(InNightFill) {}
 		virtual bool Update() override
 		{
 			const double Now = FPlatformTime::Seconds();
@@ -251,6 +263,11 @@ namespace
 				for (TActorIterator<AActor> It(World); It; ++It)
 					if (auto* Component = It->FindComponentByClass<UProjectLightComponent>()) Light = Component;
 				if (!Test.TestTrue(TEXT("World composed active Light"), Light.IsValid() && Light->GetApplyCount() > 0)) return Finish();
+				const UExponentialHeightFogComponent* Fog = Light->Bindings.Fog;
+				if (!Test.TestNotNull(TEXT("World composed its native height fog"), Fog)) return Finish();
+				Test.AddInfo(FString::Printf(TEXT("Runtime height fog density=%.6f falloff=%.6f start_cm=%.0f max_opacity=%.3f cutoff_cm=%.0f volumetric=%d"),
+					Fog->FogDensity, Fog->FogHeightFalloff, Fog->StartDistance, Fog->FogMaxOpacity, Fog->FogCutoffDistance,
+					bool(Fog->bEnableVolumetricFog)));
 				FProjectTimeSnapshot Snapshot;
 				Test.TestTrue(TEXT("Default Live UTC read"), Provider->TryReadTime(Snapshot));
 				Test.TestFalse(TEXT("Session starts at PC time"), Snapshot.bDemo);
@@ -271,9 +288,9 @@ namespace
 				Offset->OnValueChanged.Broadcast(2);
 				Provider->TryReadTime(Snapshot);
 				Test.TestTrue(TEXT("Player widget scrub pauses calendar"), Snapshot.bDemo && Snapshot.Rate == 0);
-				Rate->OnValueChanged.Broadcast(60);
+				Rate->OnValueChanged.Broadcast(1.0f);
 				Provider->TryReadTime(Snapshot);
-				Test.TestEqual(TEXT("Player widget speed resumes calendar"), Snapshot.Rate, 60.0);
+				Test.TestEqual(TEXT("Player widget speed resumes calendar"), Snapshot.Rate, FProjectTimeClock::MaxPreviewRate);
 				auto* Reset = Cast<UButton>(NativePanel->GetWidgetFromName(TEXT("ResetButton")));
 				if (!Test.TestNotNull(TEXT("Live Reset button exists"), Reset)) return Finish();
 				Reset->OnClicked.Broadcast();
@@ -373,16 +390,30 @@ namespace
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldDaylightPlayerTest,
-	"Project.World.Realization.Presentation.DaylightPlayer", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+	"Project.World.Diagnostics.Presentation.DaylightPlayer", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FProjectWorldDaylightPlayerTest::RunTest(const FString&)
 {
 	FString Root, Experience;
+	const TCHAR* Command = FCommandLine::Get();
+	TOptional<float> NightFill;
+	FString NightFillText;
+	if (FParse::Value(Command, TEXT("ProjectTimeProofNightFillLux="), NightFillText))
+	{
+		float Value;
+		if (!LexTryParseString(Value, *NightFillText) || !FMath::IsFinite(Value) || Value < 0.2f || Value > 0.6f ||
+			!FParse::Param(Command, TEXT("ProjectTimeProofNightCompare")) || !FParse::Param(Command, TEXT("ProjectTimeProofUiOnly")))
+		{
+			AddError(TEXT("Night fill comparison requires a finite [0.2,0.6] lux value and a single NightCompare/UI-only visual proof."));
+			return false;
+		}
+		NightFill = Value;
+	}
 	FString NightFloorText;
 	TOptional<float> NightFloor;
 	if (FParse::Value(FCommandLine::Get(), TEXT("ProjectTimeProofNightFloor="), NightFloorText))
 	{
 		float Value;
-		if (!LexTryParseString(Value, *NightFloorText) || !FMath::IsFinite(Value) || Value < -5.5f || Value > -3.5f ||
+		if (NightFill.IsSet() || !LexTryParseString(Value, *NightFloorText) || !FMath::IsFinite(Value) || Value < -5.5f || Value > -3.5f ||
 			!FParse::Param(FCommandLine::Get(), TEXT("ProjectTimeProofUiOnly")) ||
 			!FParse::Param(FCommandLine::Get(), TEXT("ProjectTimeProofNightCompare")))
 		{
@@ -423,9 +454,10 @@ bool FProjectWorldDaylightPlayerTest::RunTest(const FString&)
 	Request.bAllowOnlineSubsystem = false;
 	Request.GlobalMapOverride = Menu;
 	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStartDaylightPIE>(Request));
-	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FDaylightPlayerProof>(*this, Root, Experience == TEXT("ManhattanShowcase"), NightFloor));
+	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FDaylightPlayerProof>(
+		*this, Root, Experience == TEXT("ManhattanShowcase"), NightFloor, NightFill));
 	return true;
 }
 
-REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldDaylightPlayerTest, "Project.World.Realization.Presentation.DaylightPlayer", "[Slow][Integration][World]")
+REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldDaylightPlayerTest, "Project.World.Diagnostics.Presentation.DaylightPlayer", "[Slow][Integration][World][Diagnostic]")
 #endif

@@ -2,18 +2,46 @@
 // License terms: see repository root LICENSE.
 
 #include "DefinitionValidator.h"
+#include "DefinitionJsonParser.h"
 #include "Data/ObjectCapabilityPropertyResolver.h"
 
 #include "CapabilityRegistry.h"
 #include "CapabilityValidationRegistry.h"
 #include "Data/ObjectDefinition.h"
 #include "Framework/Notifications/NotificationManager.h"
+#include "Misc/DataValidation.h"
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Styling/CoreStyle.h"
 #include "UObject/SoftObjectPtr.h"
 #include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDefinitionValidator, Log, All);
+
+bool FDefinitionValidator::ValidateNativeData(const UObject& Asset, FString& OutError)
+{
+	FDataValidationContext Context;
+	if (Asset.IsDataValid(Context) != EDataValidationResult::Invalid && Context.GetNumErrors() == 0)
+	{
+		return true;
+	}
+	TArray<FText> Warnings, Errors;
+	Context.SplitIssues(Warnings, Errors);
+	OutError = Errors.IsEmpty() ? TEXT("Definition failed native asset validation.") : Errors[0].ToString();
+	return false;
+}
+
+bool FDefinitionValidator::ValidateReflectedImport(
+	const FDefinitionTypeInfo& TypeInfo, const TSharedPtr<FJsonObject>& JsonObject,
+	UObject* ExistingAsset, FString& OutError)
+{
+	if (TypeInfo.DefinitionClass->IsChildOf(UObjectDefinition::StaticClass()))
+	{
+		return true;
+	}
+	UObject* Candidate = NewObject<UObject>(GetTransientPackage(), TypeInfo.DefinitionClass, NAME_None, RF_Transient, ExistingAsset);
+	return FDefinitionJsonParser::ParseJsonToAsset(TypeInfo, JsonObject, Candidate, OutError) &&
+		ValidateNativeData(*Candidate, OutError);
+}
 
 TArray<FDefinitionValidationError> FDefinitionValidator::ValidateAsset(
 	const FDefinitionTypeInfo& TypeInfo,

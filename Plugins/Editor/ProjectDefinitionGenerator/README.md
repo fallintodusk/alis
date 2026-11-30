@@ -189,6 +189,10 @@ Each generated asset stores:
 - `SourceJsonPath` - Relative path for orphan tracking
 - `bGenerated` - Flag indicating auto-generation
 
+If the asset registry has yet to discover a definition, the generator checks
+its expected package path before creating a replacement. It fully loads an
+existing package before reading or updating its definition.
+
 ### Folder Hierarchy Preservation
 
 Source JSON folder structure is mirrored to generated Content:
@@ -246,6 +250,7 @@ Both JSON paths and property names support dot notation:
 | `GeneratedFlagPropertyName` | No | "bGenerated" | Property for generated flag |
 | `SourcePathPropertyName` | No | "SourceJsonPath" | Property for source path |
 | `FieldMappings` | No | [] | Array of field mapping objects |
+| `EnforceRequiredFields` | No | false | Reject missing or null keys listed in the schema's top-level `required` array before generation or no-op detection |
 
 ### FieldMapping Object
 
@@ -289,6 +294,10 @@ public:
 ```
 
 ## Adding a New Definition Type
+
+Reflected definitions can implement Unreal's `IsDataValid` to check
+domain rules. Generation validates a transient import before saving or
+relocating the definition package.
 
 1. Create definition class in your resource plugin
 2. Add generator metadata properties (bGenerated, SourceJsonHash, etc.)

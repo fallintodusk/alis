@@ -8,10 +8,59 @@
       "canonical_profiles": [
         "kazan_territory_v1",
         "manhattan_showcase_v1"
+      ],
+      "authored_placement_levels": [
+        {
+          "level": "Authored/GlobalEffects/L_OutdoorAmbience",
+          "license_id": "CC-BY-4.0",
+          "provenance": "first_party_authored_level_configuration",
+          "package_hashes": {
+            "Authored/GlobalEffects/L_OutdoorAmbience.umap": "d4562c4f5b2b9a8f74e272839f3a98feb011f82cfca2be382d37cb05ddb0357e"
+          }
+        },
+        {
+          "level": "Authored/GlobalEffects/L_VisualBirds",
+          "license_id": "CC-BY-4.0",
+          "provenance": "first_party_authored_level_configuration",
+          "package_hashes": {
+            "Authored/GlobalEffects/L_VisualBirds.umap": "95a305e8b0b103b85741a45b56d75429a42d5d390474b78afaa35049485dd7a0"
+          }
+        }
       ]
     }
   ],
   "asset_authorities": [
+    {
+      "authority_kind": "generated_recipe_manifest",
+      "owner": "ProjectVFX",
+      "manifest_path": "Plugins/Resources/ProjectVFX/Data/Manifests/accepted.passage-manifest.json",
+      "license_id": "MPL-2.0",
+      "distribution_class": "rights_cleared_first_party_generated",
+      "dependency_payload_policy": "references_only",
+      "recipe_root": "Plugins/Resources/ProjectVFX/Data/Recipes/Ambient",
+      "recipe_suffix": ".passage.json",
+      "artifact_root": "Plugins/Resources/ProjectVFX/Content/Generated/Ambient",
+      "package_root": "/ProjectVFX/Generated/Ambient"
+    },
+    {
+      "authority_kind": "generated_definition_manifest",
+      "owner": "ProjectAudio",
+      "manifest_path": "Plugins/Resources/ProjectAudio/Data/Manifests/public_generated_ambience.json",
+      "manifest_schema_ref": "../Schemas/public_generated_ambience_manifest.schema.json",
+      "manifest_id": "project_audio_public_generated_ambience_v1",
+      "license_id": "MPL-2.0",
+      "distribution_class": "rights_cleared_first_party_code_bearing",
+      "dependency_payload_policy": "references_only",
+      "collections": [
+        {
+          "asset_class": "ProjectProceduralAmbienceRecipe",
+          "schema_path": "Plugins/Resources/ProjectAudio/Data/Schemas/procedural-ambient.schema.json",
+          "source_root": "Plugins/Resources/ProjectAudio/Data/ProceduralAmbient",
+          "package_root": "/ProjectAudio/Generated/ProceduralAmbient",
+          "artifact_root": "Plugins/Resources/ProjectAudio/Content/Generated/ProceduralAmbient"
+        }
+      ]
+    },
     {
       "authority_kind": "generated_definition_manifest",
       "owner": "ProjectObject",

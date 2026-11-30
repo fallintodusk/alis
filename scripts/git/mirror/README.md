@@ -167,9 +167,10 @@ worktree's `.git` metadata is never rewritten.
 
 ## Developer Project Release
 
-The final release command internally uses
-`stage_public_world_manifests.py` to authenticate the exact 11-scope public
-World projection and every admitted artifact before mirroring. It then uses
+The final release command authenticates the selected public World scopes
+and artifacts with `stage_public_world_manifests.py`. The public source
+projection uses the same scope contract. It includes enrolled Actor
+Placement scopes for the selected public maps. Release preparation then uses
 `scripts/ue/editor/level/verify_public_world_maps.py` inside the isolated installed checkout to load the
 Kazan and Manhattan maps. These are internal gates; the maintainer entry point
 remains `make release X.Y.Z`.
@@ -211,8 +212,10 @@ make check-generated-json
 ```
 
 The check verifies recorded hashes, package/class/schema/path structure, contract
-metadata, and source-root completeness. It does not prove Asset Registry
-provenance; the fresh editor inventory export is that evidence. The editor-backed
+metadata, and source-root completeness. Each generated-definition manifest pins
+its owner's release selection and the shared contract schema version. Changing
+one owner's selection requires refreshing that owner's manifest. The fresh
+editor inventory export proves Asset Registry provenance. The editor-backed
 regeneration requires native Windows or WSL with Windows PowerShell/editor
 interop; the editor-free check runs natively on WSL.
 
@@ -293,6 +296,9 @@ beside the release so they remain visible before installation.
 The composer includes only:
 
 - active manifest-owned production `.uasset` and `.umap` files;
+- authored placement levels with first-party provenance, license and package
+  hashes in the owning World release selection. Include hashes for every
+  package in the selected level's external actor or object namespace;
 - selected immutable canonical ZIP bundles;
 - persistent generated `.uasset` files selected by
   `developer_asset_release.json` and each plugin-owned authority manifest;

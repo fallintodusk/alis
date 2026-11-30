@@ -1,6 +1,7 @@
 import importlib.util
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -707,26 +708,31 @@ class PrepareReleaseTests(unittest.TestCase):
     def test_wrapper_creates_windows_3_0_without_linux_inputs(self) -> None:
         self.assert_wrapper_creates_workspace("3.0.0")
 
-    def test_3_0_guide_has_concrete_player_and_developer_highlights(self) -> None:
+    def test_guide_renders_release_notes_json(self) -> None:
+        override = os.getenv("ALIS_TEST_RELEASE_NOTES")
+        notes_path = Path(override).resolve() if override else max(
+            (SCRIPT.parent / "release_notes").glob("[0-9]*.json"),
+            key=lambda path: tuple(map(int, path.stem.split("."))),
+        )
+        version = notes_path.stem
+        notes = json.loads(notes_path.read_text(encoding="utf-8-sig"))
         output = self.root / "guide"
         output.mkdir()
         (output / "developer.developer-payload.json").write_text("{}")
         (output / "developer.notices.json").write_text("{}")
-        MODULE.write_release_guide(
-            output, "3.0.0", "v3.0.0",
-            {"parts": [{"name": "ALIS_Win64_v3.0.0.zip"}]},
-            {"archive": {"parts": [{"name": "developer.zip"}]}}, {},
-        )
+        with mock.patch.object(MODULE, "RELEASE_NOTES_DIR", notes_path.parent):
+            MODULE.write_release_guide(
+                output, version, f"v{version}", {"parts": [{"name": "player.zip"}]},
+                {"archive": {"parts": [{"name": "developer.zip"}]}}, {},
+            )
         guide = (output / "README.txt").read_text(encoding="utf-8")
-        self.assertIn("WHAT'S NEW 3.0.0", guide)
-        players, developers = guide.split("\nPlayers\n", 1)[1].split(
-            "\nDevelopers and contributors\n", 1
-        )
-        self.assertIn("Kazan and Manhattan", players)
-        self.assertIn("Mesh Terrain", players)
-        self.assertIn("generated terrain material", players)
-        self.assertIn("common World pipeline", developers.split("\nPLAY ON WINDOWS\n", 1)[0])
-        self.assertNotIn("See the Git history", guide)
+        highlights = guide[guide.index("WHAT'S NEW "):guide.index("\nPLAY ON WINDOWS\n")]
+        self.assertEqual("\n".join([
+            f"WHAT'S NEW {version}", "", "Players", *notes["players"], "",
+            "Developers and contributors", *notes["developers"], "",
+        ]), highlights)
+        verification = guide.split("VERIFY_RELEASE.bat to verify the publisher signature and every asset.\n", 1)[1]
+        self.assertEqual(notes.get("verification", []), verification.split("\nLICENSES AND TERMS\n", 1)[0].splitlines())
 
     def test_wrapper_requires_explicit_version_before_output_creation(self) -> None:
         self.assert_wrapper_creates_workspace("2.0.0", omit_version=True)
@@ -952,7 +958,13 @@ class PrepareReleaseTests(unittest.TestCase):
         )
 
         refreshed = self.root / "refreshed"
-        REFRESH.refresh(output, refreshed, game, report_path)
+        with mock.patch.object(MODULE, "read_release_notes", side_effect=AssertionError("copy already reviewed")):
+            REFRESH.refresh(output, refreshed, game, report_path)
+        before = (output / "README.txt").read_text(encoding="ascii")
+        after = (refreshed / "README.txt").read_text(encoding="ascii")
+        self.assertIn(f"extract only {part.name}.", after)
+        for marker, keep in (("\nPLAY ON WINDOWS\n", 0), ("3. Run Alis.exe", 1)):
+            self.assertEqual(before.split(marker, 1)[keep], after.split(marker, 1)[keep])
         self.assertFalse((refreshed / old_part).exists())
         self.assertTrue((refreshed / part.name).is_file())
         rendered_installer = (refreshed / "INSTALL_ALIS_PLAYER.ps1").read_text(encoding="utf-8")

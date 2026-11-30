@@ -7,13 +7,14 @@
 - Cause: cached indirect lighting can converge more slowly than the clock or
   assets. Scene Lighting and Final Gather update speeds control different stages;
   increasing only Final Gather does not establish Scene recovery.
-- Fix: the runtime controller briefly accelerates the bound volume's native
-  Scene update budget after a large notified seek, then restores its original
-  override/value. Keep steady clocks, renderer defaults and exposure intact.
+- Fix: during a large notified seek, the runtime controller temporarily speeds
+  up the bound volume's native Scene and Final Gather updates together with
+  Histogram recovery. Faster exposure on its own can amplify the stale walls.
+  The controller restores the volume's authored settings after the seek window.
 - Owner: `ProjectLightComponent.cpp`.
 - Regression: `Project.Time.Integration.LightForwardPriority` covers large seeks,
   preserved authored budgets, Stop and unchanged/small/timer-driven updates.
-  `Project.World.Realization.Presentation.DaylightHistory` in `runtime` mode checks
+  `Project.World.Diagnostics.Presentation.DaylightHistory` in `runtime` mode checks
   the early rendered window, final player-view control and timed restoration.
   A longer visual-capture wait alone does not fix the runtime transient.
 

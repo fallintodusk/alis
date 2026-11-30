@@ -238,6 +238,13 @@ function Invoke-WithProjectWorldPublicProjection {
             if ([string]$result.status -cne 'accepted') {
                 throw "Public World realization was not accepted for $($world.Name)."
             }
+            $placementReceipt = Join-Path $ProjectRoot "tmp/world/actor-placement/public-$([Guid]::NewGuid().ToString('N'))/placement.json"
+            & $realizer -Mode Apply -ActorPlacementOnly -Map $world.Map -ManifestRoot $manifestRoot `
+                -EnrollManifests -NonInteractive -EvidencePath $placementReceipt
+            if ($LASTEXITCODE -ne 0) {
+                throw (Get-ProjectWorldPublicRealizationFailure `
+                    -WorldName "$($world.Name) actor placement" -ExitCode $LASTEXITCODE -ReceiptPath $placementReceipt)
+            }
         }
 
         & $Action $manifestRoot $ProjectRoot

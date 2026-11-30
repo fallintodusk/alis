@@ -30,8 +30,11 @@
       "required": ["enabled", "time_zone"],
       "properties": {
         "enabled": { "type": "boolean" },
+        "cosmetic_stars": { "type": "boolean" },
         "time_zone": { "type": "string", "minLength": 1, "maxLength": 128 }
-      }
+      },
+      "if": { "properties": { "enabled": { "const": false } } },
+      "then": { "properties": { "cosmetic_stars": { "const": false } } }
     },
     "grid_id": { "type": "string", "pattern": "^grid_[a-z0-9]+$" },
     "runtime_partition": {

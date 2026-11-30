@@ -21,6 +21,7 @@
 #include "GameplayTagContainer.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Misc/SecureHash.h"
 #include "Containers/StringConv.h"
@@ -317,6 +318,17 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 		return Result;
 	}
 
+	for (const FString& Field : TypeInfo->RequiredJsonFields)
+	{
+		const TSharedPtr<FJsonValue> Value = JsonObject->TryGetField(Field);
+		if (!Value || Value->IsNull())
+		{
+			Result.ErrorMessage = FString::Printf(TEXT("Missing required JSON field '%s' in %s"), *Field, *JsonFilePath);
+			UE_LOG(LogDefinitionGenerator, Error, TEXT("%s"), *Result.ErrorMessage);
+			return Result;
+		}
+	}
+
 	if (!ResolveAssetIdFromJson(*TypeInfo, JsonObject, Result.AssetId, Result.ErrorMessage))
 	{
 		Result.ErrorMessage = FString::Printf(TEXT("%s in: %s"), *Result.ErrorMessage, *JsonFilePath);
@@ -339,31 +351,34 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 	// e.g., "Consumable/Food/apple.json" -> "Consumable/Food"
 	// If bFlattenGeneratedPath, skip hierarchy - all assets go flat into GeneratedContentPath
 	const FString RelativeDir = TypeInfo->bFlattenGeneratedPath ? FString() : FPaths::GetPath(RelativePath);
+	const FString ExpectedPath = RelativeDir.IsEmpty()
+		? TypeInfo->GeneratedContentPath / Result.AssetId
+		: TypeInfo->GeneratedContentPath / RelativeDir / Result.AssetId;
 
 	// Check for existing asset
 	UObject* ExistingAsset = FDefinitionAssetManager::FindExistingAsset(
 		*TypeInfo, Result.AssetId, bUsingCachedAssetMap ? &CachedAssetMap : nullptr);
-
-	// Check if asset needs relocation (path changed due to hierarchy or flatten)
-	bool bNeedsRelocation = false;
-	if (ExistingAsset)
+	if (!ExistingAsset && FPackageName::DoesPackageExist(ExpectedPath))
 	{
-		const FString ExpectedPath = RelativeDir.IsEmpty()
-			? TypeInfo->GeneratedContentPath / Result.AssetId
-			: TypeInfo->GeneratedContentPath / RelativeDir / Result.AssetId;
-		const FString ActualPath = ExistingAsset->GetOutermost()->GetName();
-		if (ActualPath != ExpectedPath)
+		const FString ObjectPath = ExpectedPath + TEXT(".") + Result.AssetId;
+		ExistingAsset = LoadObject<UObject>(nullptr, *ObjectPath);
+		if (!ExistingAsset || !ExistingAsset->IsA(TypeInfo->DefinitionClass))
 		{
-			UE_LOG(LogDefinitionGenerator, Log, TEXT("Relocating %s from %s to %s"),
-				*Result.AssetId, *ActualPath, *ExpectedPath);
-
-			// Delete old asset at wrong path, will recreate at correct location
-			TArray<UObject*> ObjectsToDelete = { ExistingAsset };
-			ObjectTools::DeleteObjects(ObjectsToDelete, false);
-			ExistingAsset = nullptr;
-			bNeedsRelocation = true;
+			Result.ErrorMessage = FString::Printf(TEXT("Cannot read the existing definition at %s"), *ObjectPath);
+			return Result;
 		}
 	}
+	if (ExistingAsset && !ExistingAsset->GetOutermost()->IsFullyLoaded())
+	{
+		ExistingAsset->GetOutermost()->FullyLoad();
+		if (!ExistingAsset->GetOutermost()->IsFullyLoaded())
+		{
+			Result.ErrorMessage = FString::Printf(TEXT("Cannot fully load the existing definition at %s"), *ExistingAsset->GetPathName());
+			return Result;
+		}
+	}
+
+	const bool bNeedsRelocation = ExistingAsset && ExistingAsset->GetOutermost()->GetName() != ExpectedPath;
 
 	// Check if regeneration needed via reflection
 	if (ExistingAsset && !bForceRegenerate && !bNeedsRelocation)
@@ -392,8 +407,8 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 
 		if (ExistingHash == FileHash && ExistingVersion == TypeInfo->GeneratorVersion && ExistingSourcePath == RelativePath)
 		{
-			Result.bSuccess = true;
-			Result.bSkipped = true;
+			Result.bSuccess = FDefinitionValidator::ValidateNativeData(*ExistingAsset, Result.ErrorMessage);
+			Result.bSkipped = Result.bSuccess;
 			return Result;
 		}
 
@@ -413,6 +428,21 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 			UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Source path changed for %s: stored='%s' current='%s'"),
 				*TypeName, *Result.AssetId, *ExistingSourcePath, *RelativePath);
 		}
+	}
+
+	if (!FDefinitionValidator::ValidateReflectedImport(*TypeInfo, JsonObject,
+		bNeedsRelocation ? nullptr : ExistingAsset, Result.ErrorMessage))
+	{
+		UE_LOG(LogDefinitionGenerator, Error, TEXT("[%s] %s: %s"), *TypeName, *Result.AssetId, *Result.ErrorMessage);
+		return Result;
+	}
+	if (bNeedsRelocation)
+	{
+		UE_LOG(LogDefinitionGenerator, Log, TEXT("Relocating %s from %s to %s"),
+			*Result.AssetId, *ExistingAsset->GetOutermost()->GetName(), *ExpectedPath);
+		TArray<UObject*> ObjectsToDelete = { ExistingAsset };
+		ObjectTools::DeleteObjects(ObjectsToDelete, false);
+		ExistingAsset = nullptr;
 	}
 
 	// Create or update asset

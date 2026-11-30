@@ -15,12 +15,16 @@ public:
 	virtual void Shutdown() override;
 	void Refresh();
 	void BeginScrub();
+	void EndScrub() { ScrubAnchor.Reset(); }
 	void SeekHours(float Hours);
-	void ChangeRate(float Rate);
+	void ChangeRate(double Rate);
 	void Reset();
 	void Close() { CloseRequested.Broadcast(); }
 	const FText& GetDateText() const { return DateText; }
-	float GetRate() const { return RateValue; }
+	const FText& GetLocationText() const { return LocationText; }
+	const FText& GetSpeedText() const { return SpeedText; }
+	FText GetOffsetText() const;
+	double GetRate() const { return RateValue; }
 	float GetOffset() const { return OffsetHours; }
 	bool CanControl() const;
 	UWorld* GetBoundWorld() const;
@@ -28,8 +32,10 @@ public:
 
 private:
 	TWeakObjectPtr<UProjectTimeSubsystem> Time;
-	FDateTime ScrubAnchor;
+	TOptional<FDateTime> ScrubAnchor;
 	FText DateText;
-	float RateValue = 1, OffsetHours = 0;
-	bool bScrubAnchor = false;
+	FText LocationText;
+	FText SpeedText;
+	double RateValue = 1.0;
+	float OffsetHours = 0;
 };

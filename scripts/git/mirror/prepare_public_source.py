@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from stage_public_world_manifests import StageError, read_public_manifest_set
+
 
 class ProjectionError(RuntimeError):
     pass
@@ -22,13 +24,6 @@ FORBIDDEN_PUBLIC_CONFIG_TOKENS = (
     "/MainMenuWorld/",
     "/ProjectWorldData/Generated/P0/",
     "/ProjectWorldData/Authored/Survival/",
-)
-PUBLIC_WORLD_SCOPE_PREFIXES = (
-    "layer_kazan_territory_public_v1_",
-    "layer_manhattan_showcase_public_v1_",
-    "map_territory_l_projectworldkazanterritory",
-    "map_showcase_manhattan_l_projectworldmanhattanshowcase",
-    "presentation_kazan_representative_v1",
 )
 PUBLIC_BINARY_IGNORE_START = "# BEGIN ALIS PUBLIC BINARY PAYLOAD"
 PUBLIC_BINARY_IGNORE_END = "# END ALIS PUBLIC BINARY PAYLOAD"
@@ -168,43 +163,27 @@ def default_game(root: Path) -> None:
 
 
 def project_world_manifests(root: Path, source_root: Path) -> None:
-    active_path = source_root / "active_set.json"
-    active = json.loads(active_path.read_text(encoding="utf-8-sig"))
-    scopes = active.get("scopes", [])
-    if len(scopes) != 11:
-        raise ProjectionError("Public World authority must contain exactly 11 scopes")
-    selected = []
-    for scope in scopes:
-        scope_id = str(scope.get("scope_id", ""))
-        if not any(scope_id.startswith(prefix) for prefix in PUBLIC_WORLD_SCOPE_PREFIXES):
-            raise ProjectionError(f"Non-public World scope entered projection: {scope_id}")
-        relative = Path(str(scope.get("manifest_path", "")))
-        if relative.is_absolute() or ".." in relative.parts or relative.parts[:1] != ("scopes",):
-            raise ProjectionError(f"Unsafe public World manifest path: {relative}")
-        source = source_root / relative
-        if not source.is_file():
-            raise ProjectionError(f"Public World manifest is missing: {source}")
-        if "hlod" in source.read_text(encoding="utf-8-sig").lower():
-            raise ProjectionError(f"HLOD entered public World manifest: {source}")
-        selected.append((relative, source))
+    try:
+        active, manifests = read_public_manifest_set(source_root, projected=True)
+    except StageError as error:
+        raise ProjectionError(str(error)) from error
     target_root = root / "Plugins" / "World" / "ProjectWorldData" / "Data" / "Manifests"
     target_scopes = target_root / "scopes"
     target_scopes.mkdir(parents=True, exist_ok=True)
     for existing in target_scopes.glob("*.json"):
         existing.unlink()
     scope_hashes = {}
-    for relative, source in selected:
+    for relative, document in manifests.items():
         target = target_root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        document = json.loads(source.read_text(encoding="utf-8-sig"))
         document["$schema"] = "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json"
-        target.write_text(json.dumps(document, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+        target.write_text(json.dumps(document, indent=2, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n")
         scope_hashes[relative.as_posix()] = hashlib.sha256(target.read_bytes()).hexdigest()
     active["$schema"] = "../../../ProjectWorld/Data/Schemas/project_world_active_manifest_set.schema.json"
     for scope in active["scopes"]:
         scope["manifest_sha256"] = scope_hashes[str(scope["manifest_path"])]
     (target_root / "active_set.json").write_text(
-        json.dumps(active, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
+        json.dumps(active, indent=2, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n"
     )
 
 

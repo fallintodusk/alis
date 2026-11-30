@@ -4,6 +4,28 @@ Detailed guide for creating and organizing sound assets in ProjectAudio.
 
 ## Asset Types
 
+### Procedural ambience
+
+Author wind and call parameters with the
+[procedural ambience schema](../Data/Schemas/procedural-ambient.schema.json).
+`GenerateDefinitions -type=ProceduralAmbientAudio` projects recipes from
+`Data/ProceduralAmbient/` into cooked descriptors under
+`/ProjectAudio/Generated/ProceduralAmbient/`. The descriptor stores
+synthesis controls. The
+[runtime ambience actor](../../../Systems/ProjectSoundSystem/README.md#procedural-ambience)
+generates wind and calls at playback.
+
+Set `OutputGainDb` explicitly in every recipe. Use 0 dB for unity gain.
+The setting controls overall loudness after the wind and calls are mixed.
+Relative levels and call cadence come from the rest of the recipe. Check
+the result at game volume in a cooked build before adopting a new value.
+For a reported scratch or abrupt peak, compare isolated ambience with the
+normal gameplay mix at the same gain and timestamp before tuning the graph.
+
+Generation and playback share the recipe's parameter validation, including
+the wind filter separation and call interval ordering. An invalid import
+leaves the last accepted descriptor intact.
+
 ### Sound Wave (SW_)
 
 Raw audio imported from WAV files.

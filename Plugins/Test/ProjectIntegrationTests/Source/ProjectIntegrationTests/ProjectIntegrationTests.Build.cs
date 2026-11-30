@@ -45,6 +45,11 @@ public class ProjectIntegrationTests : ModuleRules
 			"ProjectObjectCapabilities", // Lockable capability test coverage
 			"ProjectMotionSystem",  // Spring motion capability mesh-target selection coverage
 			"ProjectWorld",         // ObjectDefinition host helper integration tests
+			"ProjectVFXSystem",
+			"ProjectTime",
+			"EngineSettings",
+			"ImageCore",
+			"Niagara",
 			"ProjectDefinitionGenerator", // JSON parser spawnClass normalization tests
 			"ProjectPlacementEditor", // DefinitionActorSyncSubsystem passive-load integration tests
 			"OrchestratorCore",     // Boot orchestration, updatable feature loading

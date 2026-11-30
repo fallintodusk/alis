@@ -1,0 +1,28 @@
+{
+    "$schema":  "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
+    "schema_version":  1,
+    "scope_id":  "actor_placement_showcase_manhattan_l_projectworldmanhattanshowcase",
+    "generation":  2,
+    "owning_layer":  "actor_placement",
+    "accepted_operation_id":  "584cff156f1343448167fd7c2cc97f1b",
+    "accepted_at_utc":  "2026-11-26T14:27:31.2942067+00:00",
+    "generator_fingerprint":  "9896d142cc21cf4241b74d2403de2dc8d079a45aa4851391033d2e5c193b4c8a",
+    "input_identity":  {
+                           "compile_result_sha256":  "none",
+                           "actor_placement_profile_sha256":  "ede8ef500eda2ef55204628e70306e8ad8b9ab64b796a4a17140e21379dddcaa",
+                           "map_package":  "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
+                           "runtime_profile_sha256":  "none",
+                           "presentation_profile_sha256":  "none"
+                       },
+    "artifacts":  [
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/DB/IY12IG5VNUCZ1WD3LJS0BG.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "eb6b2979d4942bbaa46b668c5520cc7ee7f9bbba077e437ed183bfd78f6453cc"
+                      }
+                  ],
+    "consumer_references":  [
+                                "map_showcase_manhattan_l_projectworldmanhattanshowcase"
+                            ]
+}

@@ -18,6 +18,7 @@ from typing import Any, Iterable
 GITHUB_RELEASE_ASSET_LIMIT_BYTES = 2 * 1024 * 1024 * 1024
 DEFAULT_RELEASE_PART_SIZE_MIB = 1900
 MAX_RELEASE_PART_SIZE_MIB = 1900
+RELEASE_NOTES_DIR = Path(__file__).with_name("release_notes")
 
 
 class ReleaseError(RuntimeError):
@@ -496,6 +497,52 @@ def write_player_installer(
     copied[target.name] = target
 
 
+def read_release_notes(version: str) -> dict[str, list[str]]:
+    version = normalize_version(version)
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ReleaseError(f"Invalid release notes version: {version!r}")
+    path = RELEASE_NOTES_DIR / f"{version}.json"
+    if not path.exists():
+        fallback = ["- See the Git history for changes in this release."]
+        return {"players": fallback, "developers": fallback, "verification": []}
+    notes = read_json(path)
+    if (notes.pop("$schema", None) != "release_notes.schema.json"
+            or not {"players", "developers"} <= notes.keys() <= {"players", "developers", "verification"}):
+        raise ReleaseError(f"Invalid release notes sections: {path}")
+    for section, lines in notes.items():
+        if not isinstance(lines, list) or any(
+            not isinstance(line, str) or not re.fullmatch(r"[ -~]*", line)
+            for line in lines
+        ):
+            raise ReleaseError(f"Release notes section {section!r} must contain plain ASCII lines: {path}")
+    notes.setdefault("verification", [])
+    return notes
+
+
+def player_archive_instructions(archive_report: dict[str, Any]) -> list[str]:
+    player_parts = [
+        require_safe_file_name(part.get("name"), "player archive part name")
+        for part in archive_report["parts"]
+    ]
+    if len(player_parts) == 1 and not player_parts[0].endswith(".001"):
+        extract = [f"2. With 7-Zip, extract {player_parts[0]}."]
+    else:
+        extract = [
+            f"2. With 7-Zip, extract only {player_parts[0]}.",
+            "   Keep the remaining numbered parts beside it.",
+        ]
+    return [
+        "PLAY ON WINDOWS",
+        "",
+        "1. Download these files into one folder:",
+        "",
+        *[f"   {name}" for name in player_parts],
+        "",
+        *extract,
+        "",
+    ]
+
+
 def write_release_guide(
     output: Path,
     version: str,
@@ -505,41 +552,7 @@ def write_release_guide(
     copied: dict[str, Path],
 ) -> None:
     repository = "https://github.com/fallintodusk/alis"
-    if version == "2.0.0":
-        player_changes = [
-            "- Choose Kazan or Manhattan from the main menu.",
-            "- Fly across the large-scale Kazan territory with fast overview controls.",
-            "- Explore streamed terrain, water, roads, vegetation, and buildings rebuilt",
-            "  from real geography.",
-            "- Open the in-game pause menu with Escape.",
-        ]
-        developer_changes = [
-            "- Build Kazan and Manhattan from real geographic data with the new",
-            "  deterministic world pipeline.",
-            "- Develop against Unreal Engine 5.8 with the generated world assets used by",
-            "  the packaged release.",
-            "- Validate world generation, streaming, gameplay routes, and performance with",
-            "  expanded automated gates.",
-        ]
-        changes_heading = f"WHAT'S NEW {version}"
-    elif version == "3.0.0":
-        player_changes = [
-            "- Explore Kazan and Manhattan on the new Mesh Terrain foundation.",
-            "- Both worlds use generated terrain material.",
-        ]
-        developer_changes = [
-            "- Develop both worlds through the common World pipeline.",
-            "- Generate and verify independently owned World producers with local changes.",
-        ]
-        changes_heading = f"WHAT'S NEW {version}"
-    else:
-        player_changes = ["- See the Git history for changes in this release."]
-        developer_changes = ["- See the Git history for changes in this release."]
-        changes_heading = f"WHAT'S NEW {version}"
-    player_parts = [
-        require_safe_file_name(part.get("name"), "player archive part name")
-        for part in archive_report["parts"]
-    ]
+    notes = read_release_notes(version)
     developer_parts = [
         require_safe_file_name(part.get("name"), "developer archive part name")
         for part in developer_manifest["archive"]["parts"]
@@ -550,15 +563,7 @@ def write_release_guide(
     notices_artifact = next(
         path.name for path in output.iterdir() if path.name.endswith(".notices.json")
     )
-    player_downloads = [f"   {name}" for name in player_parts]
     developer_downloads = [f"   {name}" for name in developer_parts]
-    if len(player_parts) == 1 and not player_parts[0].endswith(".001"):
-        player_extract = [f"2. With 7-Zip, extract {player_parts[0]}."]
-    else:
-        player_extract = [
-            f"2. With 7-Zip, extract only {player_parts[0]}.",
-            "   Keep the remaining numbered parts beside it.",
-        ]
     if len(developer_parts) == 1 and not developer_parts[0].endswith(".001"):
         developer_extract = [f"3. With 7-Zip, extract {developer_parts[0]} into the source checkout."]
     else:
@@ -576,22 +581,15 @@ def write_release_guide(
             "",
             "Explore real geography rebuilt as playable, streamed worlds.",
             "",
-            changes_heading,
+            f"WHAT'S NEW {version}",
             "",
             "Players",
-            *player_changes,
+            *notes["players"],
             "",
             "Developers and contributors",
-            *developer_changes,
+            *notes["developers"],
             "",
-            "PLAY ON WINDOWS",
-            "",
-            "1. Download these files into one folder:",
-            "",
-            *player_downloads,
-            "",
-            *player_extract,
-            "",
+            *player_archive_instructions(archive_report),
             "3. Run Alis.exe from the extracted folder.",
             "",
             "Optional convenience",
@@ -623,6 +621,7 @@ def write_release_guide(
             "",
             "Advanced users can download the complete release and double-click",
             "VERIFY_RELEASE.bat to verify the publisher signature and every asset.",
+            *notes["verification"],
             "",
             "LICENSES AND TERMS",
             "",

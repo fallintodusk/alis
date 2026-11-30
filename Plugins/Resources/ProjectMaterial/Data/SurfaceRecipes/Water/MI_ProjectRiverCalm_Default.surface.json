@@ -13,7 +13,7 @@
     "WaterSpecular": 0.255,
     "WaterPhaseG": 0.15,
     "RippleTileMeters": 3.2,
-    "RippleSpeed": 0.025,
+    "RippleSpeed": 0.075,
     "RippleStrength": 0.22,
     "LiveTimeEnabled": 1.0,
     "PreviewSeconds": 0.0

@@ -7,166 +7,56 @@
       {
         "type": "Border",
         "name": "Panel",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -24,
-          "y": 24
-        },
-        "size": {
-          "x": 640,
-          "y": 280
-        },
-        "background": "Surface",
-        "opacity": 0.96
-      },
-      {
-        "type": "TextBlock",
-        "name": "TimeLabel",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -44,
-          "y": 44
-        },
-        "size": {
-          "x": 600,
-          "y": 40
-        },
-        "text": "Geographic time",
-        "font": "BodyMedium",
-        "color": "Text",
-        "font_size": 16
-      },
-      {
-        "type": "TextBlock",
-        "name": "OffsetLabel",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -44,
-          "y": 90
-        },
-        "size": {
-          "x": 600,
-          "y": 28
-        },
-        "text": "Preview time (-12 to +12 hours)",
-        "font": "BodyMedium",
-        "color": "Text",
-        "font_size": 16
-      },
-      {
-        "type": "Slider",
-        "name": "OffsetSlider",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -44,
-          "y": 122
-        },
-        "size": {
-          "x": 600,
-          "y": 24
-        },
-        "min": -12,
-        "max": 12,
-        "value": 0,
-        "stepSize": 0.1
-      },
-      {
-        "type": "TextBlock",
-        "name": "SpeedLabel",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -44,
-          "y": 158
-        },
-        "size": {
-          "x": 600,
-          "y": 28
-        },
-        "text": "Speed (0 pauses the calendar, up to 60x)",
-        "font": "BodyMedium",
-        "color": "Text",
-        "font_size": 16
-      },
-      {
-        "type": "Slider",
-        "name": "RateSlider",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -44,
-          "y": 190
-        },
-        "size": {
-          "x": 600,
-          "y": 24
-        },
-        "min": 0,
-        "max": 60,
-        "value": 1,
-        "stepSize": 1
-      },
-      {
-        "type": "Button",
-        "name": "ResetButton",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -260,
-          "y": 240
-        },
-        "size": {
-          "x": 384,
-          "y": 40
-        },
-        "text": "Reset to PC time",
-        "variant": "Primary",
-        "font": "Button"
-      },
-      {
-        "type": "Button",
-        "name": "CloseButton",
-        "anchor": "TopRight",
-        "alignment": {
-          "x": 1,
-          "y": 0
-        },
-        "position": {
-          "x": -44,
-          "y": 240
-        },
-        "size": {
-          "x": 200,
-          "y": 40
-        },
-        "text": "Close (Esc)",
-        "variant": "Secondary",
-        "font": "Button"
+        "anchor": "TopLeft",
+        "position": {"x": 24, "y": 72},
+        "size": {"x": 372, "y": 0},
+        "autoSize": true,
+        "background": "Background",
+        "padding": 12,
+        "children": [
+          {
+            "type": "VerticalBox",
+            "name": "Daylight",
+            "spacing": 4,
+            "children": [
+              {"type": "TextBlock", "name": "Title", "text": "Geographic daylight", "font": "BodyLarge", "color": "Primary"},
+              {"type": "TextBlock", "name": "TimeLabel", "font": "HeadingSmall", "color": "Text", "auto_wrap_text": true},
+              {"type": "TextBlock", "name": "LocationLabel", "font": "BodySmall", "color": "TextSecondary"},
+              {"type": "TextBlock", "name": "SpeedLabel", "font": "BodyMedium", "color": "Text"},
+              {"type": "TextBlock", "name": "SolarNote", "text": "The Sun follows this place and local time.", "font": "BodySmall", "color": "TextSecondary"},
+              {"type": "TextBlock", "name": "OpenHint", "text": "F6  Adjust daylight", "font": "BodySmall", "color": "Primary", "slot": {"padding": {"top": 4}}},
+              {
+                "type": "VerticalBox",
+                "name": "EditorControls",
+                "spacing": 4,
+                "slot": {"padding": {"top": 12}},
+                "children": [
+                  {
+                    "type": "HorizontalBox",
+                    "name": "OffsetReadout",
+                    "children": [
+                      {"type": "TextBlock", "name": "OffsetHeading", "text": "Preview offset", "font": "BodySmall", "color": "TextSecondary", "slot": {"sizeRule": "Fill", "verticalAlignment": "Center"}},
+                      {"type": "TextBlock", "name": "OffsetLabel", "font": "BodyMedium", "color": "Primary"}
+                    ]
+                  },
+                  {"type": "Slider", "name": "OffsetSlider", "size": {"y": 20}, "min": -12, "max": 12, "value": 0, "stepSize": 0.1, "handleColor": "Primary"},
+                  {"type": "TextBlock", "name": "RateLabel", "font": "BodySmall", "color": "TextSecondary", "slot": {"padding": {"top": 6}}},
+                  {"type": "Slider", "name": "RateSlider", "size": {"y": 20}, "min": 0, "max": 1, "stepSize": 0.01, "handleColor": "Primary"},
+                  {
+                    "type": "HorizontalBox",
+                    "name": "Actions",
+                    "spacing": 8,
+                    "slot": {"padding": {"top": 4}},
+                    "children": [
+                      {"type": "Button", "name": "ResetButton", "text": "Sync with PC clock", "variant": "Primary", "font": "BodySmall"},
+                      {"type": "Button", "name": "CloseButton", "text": "Close", "variant": "Text", "font": "BodySmall"}
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     ]
   }

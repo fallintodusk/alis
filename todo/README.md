@@ -49,4 +49,8 @@ a timestamp.
   task to `04_cancelled/<domain>/`.
 - Keep only one numbered slice active for a multi-slice initiative.
 
+A release uses one `00_release_X.Y.Z.md` task for shared package, installed
+performance and publication gates. Finish feature tasks at the close of their
+verified development scope and track shared release checks in the release task.
+
 File names and directories are the index; no second dashboard is maintained.

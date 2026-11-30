@@ -19,7 +19,7 @@ def tag_value(asset_data, name):
 
 def main():
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
-    registry.wait_for_completion()
+    registry.search_all_assets(True)
     records = []
     for asset in registry.get_all_assets(True):
         generated = tag_value(asset, "bGenerated")

@@ -158,6 +158,46 @@ snapshots remain the rollback boundary, including a failure after an accepted
 child but before candidate authentication. A scoped accepted receipt proves the
 selected operation; it does not certify the pending full World.
 
+### Actor placement
+
+`Apply -ActorPlacementOnly` places authored Level Instances in an accepted map.
+ProjectWorld reads `Data/ActorPlacement/<map path under Generated>.json`
+from its World Data owner. The
+[placement schema](../../../Plugins/World/ProjectWorld/Data/Schemas/project_world_actor_placement.schema.json)
+selects authored Level Instances by stable ID and map-local transform.
+Each authored level supplies its own actors and behavior, such as outdoor
+ambience or visual effects.
+
+```powershell
+.\scripts\ue\world\realize_canonical_world.ps1 -Mode Apply -ActorPlacementOnly `
+  -Map /<WorldDataPlugin>/Generated/<MapPath> -ManifestRoot <authority-root>
+```
+
+Use `-EnrollManifests` for first-time enrollment under the existing
+authority rules. With transient authority, `-ActorPlacementProfile` can
+select a fixture under `tmp/world`. Use `-Mode Validate`
+to verify the saved anchors and their accepted scope.
+
+Save placement profiles as UTF-8 with LF line endings before Apply.
+Placement records the profile's byte hash, which must match the checked-out
+file for Validate and Reconstruct.
+
+The stage requires an existing World Partition map with external actors.
+It saves only the external packages for non-spatial Level Instance anchors.
+Its scope lives in the existing active set with the map as consumer. Geometry
+Apply verifies the accepted placement files before and after generation.
+Map Delete retires the placement scope along with its map.
+An explicit empty placement array removes the anchors and preserves the
+enrolled scope. Full geometry `-Reconstruct` may carry a wholly absent placement
+scope and report it in the manifest receipt. Restore it with
+`-ActorPlacementOnly -Reconstruct` using the accepted profile after the map is
+available, then run the full authority audit.
+Public projection runs the placement stage after generating each map.
+
+Both city profiles place a shared authored visual bird level. See
+[ProjectWorldData composition](../../../Plugins/World/ProjectWorldData/README.md#ownership)
+for the selected resource.
+
 ### Material references without geometric realization
 
 Use `-Mode Apply -MaterialReferencesOnly -ExecuteLayer <owner-ids>` for accepted
@@ -464,10 +504,12 @@ resolution is disabled. These are process-local acceptance settings; they are
 not saved to normal player settings. Fixed-timestep or best-of-run evidence
 cannot satisfy the release gate.
 
-Product and playable-tour PNGs use separate native SceneCapture2D sessions. Their
-render-target size and exposure do not define the measured game viewport or prove
-player-camera Histogram behavior. The timing gate checks the actual game viewport
-size; use matched Ready player-camera views for lighting acceptance, following
+The product correctness PNG uses a native SceneCapture2D. The playable-tour PNG
+uses the same elevated pose through the game viewport after the timed route ends
+and streaming and exposure settle. The blank-frame threshold still applies.
+The viewport proof logs the exact camera, capture request frame and sampled UTC.
+The timing gate checks the actual game viewport size. Use matched grounded
+Ready player-camera views for lighting acceptance, following
 [paired visual review](../../../tools/World/VisualVerification/README.md#paired-geometry-and-presentation-review).
 
 Each Development child writes both UE's rich diagnostic CSV and an exact CSV

@@ -5,6 +5,7 @@
 #include "ProjectTimeDemoWidget.h"
 #include "Components/Slider.h"
 #include "Components/Button.h"
+#include "Components/TextBlock.h"
 #include "TimerManager.h"
 #include "IAutomationDriverModule.h"
 #include "IAutomationDriver.h"
@@ -148,6 +149,8 @@ bool FProjectTimeUiTest::RunTest(const FString&)
 	TestTrue(TEXT("Context binds"), Time->BindContext(*Fixture.AddContext(), Error));
 	auto* Model = NewObject<UProjectTimeDemoViewModel>(Fixture.World);
 	Model->Initialize(Fixture.World);
+	TestTrue(TEXT("A clock alone has no applied solar coordinates"), Model->GetLocationText().IsEmpty());
+	Time->SetSolarReference(40.75, -73.98);
 	Model->ChangeRate(60);
 	FProjectTimeSnapshot Value;
 	Time->TryReadTime(Value);
@@ -172,26 +175,51 @@ bool FProjectTimeUiTest::RunTest(const FString&)
 	auto* Offset = Cast<USlider>(Widget->GetWidgetFromName(TEXT("OffsetSlider")));
 	auto* Rate = Cast<USlider>(Widget->GetWidgetFromName(TEXT("RateSlider")));
 	auto* Reset = Cast<UButton>(Widget->GetWidgetFromName(TEXT("ResetButton")));
+	auto* Location = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("LocationLabel")));
+	auto* Speed = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("SpeedLabel")));
 	if (!TestNotNull(TEXT("JSON offset slider"), Offset) || !TestNotNull(TEXT("JSON rate slider"), Rate) ||
-		!TestNotNull(TEXT("JSON reset button"), Reset)) return false;
+		!TestNotNull(TEXT("JSON reset button"), Reset) || !TestNotNull(TEXT("JSON location label"), Location) ||
+		!TestNotNull(TEXT("JSON speed state"), Speed)) return false;
+	TestTrue(TEXT("Widget displays the applied northern and western hemispheres"),
+		Location->GetText().ToString().Contains(TEXT("N,")) && Location->GetText().ToString().EndsWith(TEXT("W")));
 	Offset->OnMouseCaptureBegin.Broadcast();
 	Offset->OnValueChanged.Broadcast(-2);
 	Time->TryReadTime(Value);
 	TestEqual(TEXT("Actual offset widget command pauses preview"), Value.Rate, 0.0);
-	Rate->OnValueChanged.Broadcast(10);
+	TestTrue(TEXT("Paused state has a visible label"), Speed->GetText().EqualTo(Model->GetSpeedText()));
+	auto* Readout = CreateWidget<UProjectTimeDemoHintWidget>(Fixture.World->GetGameInstance());
+	if (!TestNotNull(TEXT("Daylight HUD creates"), Readout)) return false;
+	Readout->SetViewModel(Model);
+	const auto ReadoutSlate = Readout->TakeWidget();
+	auto* HudClock = Cast<UTextBlock>(Readout->GetWidgetFromName(TEXT("TimeLabel")));
+	auto* HudStatus = Cast<UTextBlock>(Readout->GetWidgetFromName(TEXT("SpeedLabel")));
+	TestTrue(TEXT("Collapsed HUD shows the current local clock"), HudClock && HudClock->GetText().EqualTo(Model->GetDateText()));
+	TestTrue(TEXT("Collapsed HUD shows the paused multiplier"), HudStatus && HudStatus->GetText().ToString().Contains(TEXT("0")));
+	Rate->OnValueChanged.Broadcast(Rate->GetMaxValue());
 	Time->TryReadTime(Value);
-	TestEqual(TEXT("Actual rate widget command reaches clock"), Value.Rate, 10.0);
+	TestEqual(TEXT("Actual maximum rate widget command reaches clock"), Value.Rate, 4320.0);
+	TestTrue(TEXT("Collapsed HUD follows the same speed"), HudStatus && HudStatus->GetText().EqualTo(Model->GetSpeedText()));
 	Widget->RefreshFromViewModel();
 	Time->TryReadTime(Value);
-	TestEqual(TEXT("Widget refresh cannot feed back into a seek"), Value.Rate, 10.0);
+	TestEqual(TEXT("Widget refresh cannot feed back into a seek"), Value.Rate, 4320.0);
+	Rate->OnValueChanged.Broadcast(0.5f);
+	Time->TryReadTime(Value);
+	TestTrue(TEXT("Sliding back halfway gives a slower preview under the old ceiling"), Value.Rate > 1.0 && Value.Rate < 240.0);
+	TestTrue(TEXT("Slower speed stays at the chosen slider position"), FMath::IsNearlyEqual(Rate->GetValue(), 0.5f));
 	Reset->OnClicked.Broadcast();
 	Time->TryReadTime(Value);
 	TestFalse(TEXT("Actual reset button returns Live"), Value.bDemo);
+	TestTrue(TEXT("Collapsed HUD shows live clock at 1x"), HudStatus && HudStatus->GetText().ToString().Contains(TEXT("1")));
+	Readout->SetViewModel(nullptr);
+	Readout->NativeDestruct();
 	Widget->SetViewModel(nullptr);
 	Widget->NativeDestruct();
 	Model->Reset();
 	Time->TryReadTime(Value);
 	TestFalse(TEXT("Reset leaves Demo"), Value.bDemo);
+	Time->UnbindContext();
+	Model->Refresh();
+	TestTrue(TEXT("Unbinding removes stale solar coordinates"), Model->GetLocationText().IsEmpty());
 	Model->Shutdown();
 	return true;
 }

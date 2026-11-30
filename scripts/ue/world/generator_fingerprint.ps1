@@ -10,6 +10,7 @@ function Get-ProjectWorldManifestProducerId {
     $owner = [string]$Manifest.owning_layer
     if ($owner -eq 'map') { return 'map:v1' }
     if ($owner -eq 'presentation') { return 'presentation:v1' }
+    if ($owner -eq 'actor_placement') { return 'actor_placement:v1' }
     if (-not ($Manifest.PSObject.Properties.Name -contains 'layer_contract') -or
         $null -eq $Manifest.layer_contract) {
         throw "Layer manifest has no producer contract: $($Manifest.scope_id)"

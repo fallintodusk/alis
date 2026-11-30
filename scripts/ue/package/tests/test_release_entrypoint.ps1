@@ -13,8 +13,11 @@ $WorkspaceRoot = Join-Path $TestParent "v2.0.98"
 $SchemaMismatchRoot = Join-Path $TestParent ("schema-mismatch-" + [Guid]::NewGuid().ToString("N"))
 $FinalRemote = Join-Path $TestParent ("final-source-fixture-" + [Guid]::NewGuid().ToString("N"))
 $FinalCheckout = Join-Path $TestParent "final-public-source\v2.0.97"
-$GuardInputRoot = Join-Path $TestParent ('inputs\guard-fixture-' + [Guid]::NewGuid().ToString('N'))
-$GuardReleaseRoot = Join-Path $TestParent ('guard-fixture-' + [Guid]::NewGuid().ToString('N'))
+$GuardCheckout = Join-Path $TestParent ('source-fixture-' + [Guid]::NewGuid().ToString('N'))
+$GuardPackageDir = Join-Path $GuardCheckout 'scripts\ue\package'
+$GuardScript = Join-Path $GuardPackageDir 'release.ps1'
+$GuardInputRoot = Join-Path $GuardCheckout 'tmp\release\inputs'
+$GuardReleaseRoot = Join-Path $GuardCheckout 'tmp\release\v3.0.0'
 $ScratchMarker = 'foreign-fixture-' + [Guid]::NewGuid().ToString('N')
 $EphemeralRoots = @(
     (Join-Path $TestParent "work\$ScratchMarker"),
@@ -156,18 +159,92 @@ if (Test-Path -LiteralPath $WorkspaceRoot) {
     throw "Release workspace fixture already exists: $WorkspaceRoot"
 }
 try {
+    $GuardWorldDir = Join-Path $GuardCheckout 'scripts\ue\world'
+    $GuardPerformanceDir = Join-Path $GuardWorldDir 'test\performance'
+    New-Item -ItemType Directory -Path $GuardPackageDir, $GuardPerformanceDir | Out-Null
+    Copy-Item -LiteralPath $ReleaseScript, (Join-Path $PackageDir 'release_platforms.py') -Destination $GuardPackageDir
+    foreach ($Helper in 'project_world_performance_evidence.ps1', 'project_world_development_preview.ps1') {
+        Copy-Item -LiteralPath (Join-Path $PackageDir "..\world\test\performance\$Helper") -Destination $GuardPerformanceDir
+    }
+    '/tmp/' | Set-Content -LiteralPath (Join-Path $GuardCheckout '.gitignore') -Encoding Ascii
+    @'
+param($Mode, $ReleaseVersion, [switch]$AcceptInconclusivePerformance)
+if ($ReleaseVersion -eq '3.0.2') { return '{"state":"candidate_missing"}' }
+'{"state":"accepted","composite":"fixture.json"}'
+'@ | Set-Content -LiteralPath (Join-Path $GuardWorldDir 'accept_playable_tour_candidate.ps1') -Encoding Ascii
+    @'
+param([switch]$AcceptInconclusivePerformance, [string]$DevelopmentPreviewRoot)
+if (!$DevelopmentPreviewRoot) { throw 'Fixture pooled performance rejected.' }
+. (Join-Path $PSScriptRoot 'project_world_performance_evidence.ps1')
+. (Join-Path $PSScriptRoot 'project_world_development_preview.ps1')
+$Root = (& git -C $PSScriptRoot rev-parse --show-toplevel).Replace('/', '\')
+$Candidate = Join-Path $Root 'tmp\fixtures\Candidate'
+New-Item -ItemType Directory -Path "$Candidate\Windows" | Out-Null
+'package bytes' | Set-Content -LiteralPath "$Candidate\Windows\Alis.exe" -Encoding Ascii
+$Digest = Get-ProjectWorldPackagePayloadDigest -Path $Candidate
+$Performance = [pscustomobject]@{
+    status = 'rejected'; streaming_failures = 0; frame_p95_budget_ms = 16.67; frame_p95_ms = 21.936
+    development_package = $Candidate; development_package_sha256 = $Digest
+}
+Save-ProjectWorldDevelopmentPreview -ProjectRoot $Root -PreviewRoot $DevelopmentPreviewRoot `
+    -PackageRoot $Candidate -Performance $Performance -City 'Manhattan'
+exit 0
+'@ | Set-Content -LiteralPath (Join-Path $GuardPerformanceDir 'run_kazan_playable_tour.ps1') -Encoding Ascii
+    @'
+param($ReleaseVersion, $InputRoot, $SourceCommit)
+throw "Fixture received source commit: $SourceCommit"
+'@ | Set-Content -LiteralPath (Join-Path $GuardPackageDir 'prepare_release_inputs.ps1') -Encoding Ascii
+    & git -C $GuardCheckout init -q
+    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the release source fixture.' }
     New-Item -ItemType Directory -Path $GuardInputRoot -Force | Out-Null
-    'protected' | Set-Content -LiteralPath (Join-Path $GuardInputRoot 'sentinel.txt') -Encoding Ascii
+    $GuardSentinel = Join-Path $GuardInputRoot 'sentinel.txt'
+    'protected' | Set-Content -LiteralPath $GuardSentinel -Encoding Ascii
+    Assert-Fails -MessagePattern '*resolve*HEAD*' -Action {
+        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning
+    }
+    & git -C $GuardCheckout add -- .gitignore scripts
+    & git -C $GuardCheckout -c user.name=release-test -c user.email=release-test@localhost commit -q -m 'fixture'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not commit the release source fixture.' }
+    $GuardHead = & git -C $GuardCheckout rev-parse HEAD
     Assert-Fails -MessagePattern '*requires SOURCE_COMMIT*' -Action {
-        & $ReleaseScript -ReleaseVersion '3.0.0' -ReleaseDir $GuardReleaseRoot `
-            -InputRoot $GuardInputRoot -SkipSigning
+        & $GuardScript -ReleaseVersion '3.0.0'
+    }
+    Assert-Fails -MessagePattern '*requires SOURCE_COMMIT*' -Action {
+        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning -SourceCommit 'HEAD'
     }
     Assert-Fails -MessagePattern '*does not match*HEAD*' -Action {
-        & $ReleaseScript -ReleaseVersion '3.0.0' -ReleaseDir $GuardReleaseRoot `
-            -InputRoot $GuardInputRoot -SourceCommit ('a' * 40) -SkipSigning
+        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning -SourceCommit ('a' * 40)
     }
-    if ((Get-Content -LiteralPath (Join-Path $GuardInputRoot 'sentinel.txt') -Raw).Trim() -cne 'protected') {
-        throw 'Rejected frozen source removed existing release inputs.'
+    $GuardDirtyFile = Join-Path $GuardCheckout 'untracked.txt'
+    'uncommitted' | Set-Content -LiteralPath $GuardDirtyFile -Encoding Ascii
+    Assert-Fails -MessagePattern '*requires a clean frozen source checkout*' -Action {
+        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning
+    }
+    if ((Get-Content -LiteralPath $GuardSentinel -Raw).Trim() -cne 'protected' -or
+        (Test-Path -LiteralPath $GuardReleaseRoot)) {
+        throw 'Rejected frozen source changed the existing release state.'
+    }
+    Remove-Item -LiteralPath $GuardDirtyFile
+    Assert-Fails -MessagePattern "Fixture received source commit: $GuardHead" -Action {
+        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning
+    }
+    Assert-Fails -MessagePattern "Fixture received source commit: $GuardHead" -Action {
+        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning -SourceCommit $GuardHead
+    }
+    Assert-Fails -MessagePattern '*requires a new unsigned release rehearsal*' -Action {
+        & $GuardScript -ReleaseVersion '3.0.2' -RetainDevelopmentPreviewOnPerformanceMiss
+    }
+    Assert-Fails -MessagePattern 'Fixture pooled performance rejected.' -Action {
+        & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning
+    }
+    & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning -RetainDevelopmentPreviewOnPerformanceMiss
+    $GuardPreview = Join-Path $GuardCheckout 'tmp\release\development-preview'
+    $PreviewEvidence = Get-Content -LiteralPath "$GuardPreview\performance-aggregate.json" -Raw | ConvertFrom-Json
+    if ($PreviewEvidence.playtest_city -cne 'Manhattan' -or $PreviewEvidence.status -cne 'rejected' -or
+        (Get-Content -LiteralPath "$GuardPreview\package\Windows\Alis.exe" -Raw).Trim() -cne 'package bytes' -or
+        (Test-Path -LiteralPath (Join-Path $GuardCheckout 'tmp\release\v3.0.2')) -or
+        (Test-Path -LiteralPath $PreviewEvidence.development_package)) {
+        throw 'Release coordinator did not preserve the exact rejected preview separately from machine acceptance.'
     }
     Write-PendingRelease -Directory $SchemaMismatchRoot -ReleaseVersion "3.0.0"
     & $ReleaseScript -ReleaseVersion "3.0.0" -ReleaseDir $SchemaMismatchRoot -SkipSigning
@@ -328,8 +405,12 @@ try {
     Write-Host "[OK] Release entrypoint unsigned contract passed"
 }
 finally {
-    if (Test-Path -LiteralPath $GuardInputRoot) {
-        Remove-Item -LiteralPath $GuardInputRoot -Recurse -Force
+    if (Test-Path -LiteralPath $GuardCheckout) {
+        $ResolvedGuardCheckout = (Resolve-Path -LiteralPath $GuardCheckout).Path
+        if ($ResolvedGuardCheckout -cne $GuardCheckout) {
+            throw "Refusing to remove unexpected release source fixture: $ResolvedGuardCheckout"
+        }
+        Remove-Item -LiteralPath $ResolvedGuardCheckout -Recurse -Force
     }
     foreach ($EphemeralRoot in $EphemeralRoots) {
         if (Test-Path -LiteralPath $EphemeralRoot) {

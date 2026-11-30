@@ -21,7 +21,7 @@ timestamp. There is no global clock registry. Relationships are drawn in
 | `ProjectTimeZone` | Native PC UTC sampling, city-zone validation and civil formatting |
 | `ProjectTimeWorldContextComponent` | Serialized zone and generating profile identity on an existing owner |
 | `ProjectTimeSubsystem` | World admission, context integrity, commands, permission revocation and notifications |
-| `ProjectTimeDemoUI` | Optional local-player launcher, native JSON panel and ViewModel |
+| `ProjectTimeDemoUI` | Local-player daylight readout, F6 controls and shared preview ViewModel |
 
 ## Calendar and permission invariants
 
@@ -32,7 +32,9 @@ Unsupported zone identifiers fail closed; no online service or custom timezone
 database substitutes for missing native support.
 
 Scrubbing enters paused Demo. Rate changes reanchor the current instant and use
-monotonic elapsed time; Reset returns to fresh PC UTC. These overrides are
+monotonic elapsed time. The clock owns the preview rate limit. The speed slider
+reserves more travel for slower changes and labels the full-day time at its maximum.
+Reset returns to fresh PC UTC. These overrides are
 session-only and do not migrate across worlds. Invalid inputs refuse before
 changing the clock. Display refresh never issues a command.
 
@@ -49,12 +51,19 @@ deinitialization clear observers, context and mutable session state.
 
 ## UI lifecycle
 
-The optional client module stages its own JSON through UFS. ProjectUI remains
-the owner of modal layering and input restoration. The admitted local player
-gets an F6 hint and launcher; the modal panel provides time offset, rate, Reset
-and Close. No world pause or global time dilation is applied. Hiding the panel
-does not reset an intentionally running preview. Revocation/travel closes it,
-and teardown removes only this module's input bindings and ticker.
+The optional client module stages its own JSON through UFS. ProjectUI owns layering
+and input restoration. The admitted demo player sees the city-local clock, the
+clock mode and speed, and the map coordinates used to calculate the Sun position.
+F6 expands the readout into time offset and speed controls with an action to sync
+back to the PC clock. Both views use the same JSON layout and a ViewModel owned by
+the local-player subsystem for the current admitted world.
+The World composition owner passes the coordinates
+from the existing GeoReferencing actor after the native solar binding succeeds.
+The coordinates are session-only and clear with the world binding.
+The clock advances independently of gameplay. Closing the panel preserves the
+offset, multiplier, and current Demo mode. Sync clears the offset and restores
+Live. Revocation and travel remove the readout and discard its world-scoped
+preview state. Teardown removes this module's input bindings and ticker.
 
 ## Verification boundaries
 

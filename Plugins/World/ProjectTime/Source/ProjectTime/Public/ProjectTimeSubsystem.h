@@ -22,6 +22,8 @@ public:
 
 	bool BindContext(UProjectTimeWorldContextComponent& InContext, FString& OutError);
 	void UnbindContext();
+	void SetSolarReference(double Latitude, double Longitude);
+	TOptional<FVector2D> GetSolarReference() const;
 	bool CanControlTime() const;
 	bool SeekUtc(FDateTime Utc);
 	bool SetRate(double Rate);
@@ -34,6 +36,7 @@ private:
 	FTimerHandle PermissionTimer;
 	TWeakObjectPtr<UProjectTimeWorldContextComponent> Context;
 	FString BoundIntegrity;
+	TOptional<FVector2D> SolarReference;
 	FProjectTimeClock Clock;
 	FSimpleMulticastDelegate Changed;
 };

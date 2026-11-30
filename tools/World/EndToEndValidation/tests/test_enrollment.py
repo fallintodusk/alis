@@ -37,6 +37,19 @@ def scope(scope_id: str, owning_layer: str, manifest_sha: str, identity: dict | 
 
 
 class EnrollmentTests(unittest.TestCase):
+    def test_explicit_world_selects_an_exact_durable_matrix_leg(self) -> None:
+        path = REPO_ROOT / "Plugins/World/ProjectWorldData/Data/Profiles/EndToEndValidation/kazan_territory_v1.validation.json"
+        profile = json.loads(path.read_text(encoding="utf-8"))
+
+        self.assertEqual("kazan", enrollment._required_profile(profile)[0])
+        self.assertEqual(
+            ("manhattan", profile["profiles"]["manhattan"]),
+            enrollment._required_profile(profile, "manhattan"),
+        )
+        with self.assertRaises(ValidationFailure) as raised:
+            enrollment._required_profile(profile, "unlisted")
+        self.assertEqual("enrollment_world_unknown", raised.exception.code)
+
     def test_wrapper_receipt_uses_realization_evidence_root(self) -> None:
         receipt = enrollment._wrapper_receipt_path("enroll-test")
 

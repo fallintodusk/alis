@@ -15,6 +15,11 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ue" / "vfx"))
+from ambient_passage_identity import compiler_sha256 as ambient_passage_compiler_sha256
+from developer_asset_contract import GENERATED_DEFINITION_MANIFEST_VERSION, authority_selection_sha256
+
 
 PART_LIMIT_MIB = 1900
 MAX_PART_MIB = 1900
@@ -149,6 +154,42 @@ def collect_manifest_authority(
             if accepted_generated_paths is not None:
                 accepted_generated_paths.add(artifact_path)
     return selected
+
+
+def collect_authored_placement_levels(
+    repo_root: Path, owner: str, entries: dict[str, Entry], levels: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    content = plugin_root(repo_root, owner) / "Content"
+    selections = []
+    for record in levels:
+        level = record["level"]
+        if not re.fullmatch(r"Authored/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*", level):
+            raise PayloadError(f"Invalid authored placement level for {owner}: {level}")
+        if record["license_id"] != "CC-BY-4.0" or record["provenance"] != "first_party_authored_level_configuration":
+            raise PayloadError(f"Invalid authored placement provenance: {level}")
+        paths = [content / f"{level}.umap"]
+        for family in ("__ExternalActors__", "__ExternalObjects__"):
+            paths.extend(sorted((content / family / level).rglob("*.uasset")))
+        hashes = record["package_hashes"]
+        if {path.relative_to(content).as_posix() for path in paths} != hashes.keys():
+            raise PayloadError(f"Authored placement packages differ from the release selection: {level}")
+        assets = []
+        for path in paths:
+            entry = add_entry(entries, repo_root, path.relative_to(repo_root).as_posix(), "authored_placement", owner)
+            if entry.sha256 != hashes[path.relative_to(content).as_posix()]:
+                raise PayloadError(f"Authored placement package hash mismatch: {entry.path}")
+            assets.append({"artifact_path": entry.path, "artifact_sha256": entry.sha256, "provenance": record["provenance"]})
+        selections.append({
+            "owner": owner,
+            "authority_kind": "authored_placement_level",
+            "manifest_path": ASSET_RELEASE_CONTRACT,
+            "license_id": record["license_id"],
+            "distribution_class": "rights_cleared_first_party_authored_content",
+            "dependency_payload_policy": "references_only",
+            "asset_count": len(assets),
+            "assets": assets,
+        })
+    return selections
 
 
 def collect_canonical_authority(
@@ -358,7 +399,6 @@ def collect_producer_input_authority(
 def collect_public_asset_authority(repo_root: Path, entries: dict[str, Entry]) -> list[dict[str, Any]]:
     contract_relative, contract_path = resolve_repo_file(repo_root, ASSET_RELEASE_CONTRACT)
     contract = read_json(contract_path)
-    contract_hash = sha256_file(contract_path)
     selected: list[dict[str, Any]] = []
     recipe_packages: dict[str, str] = {}
     recipe_dependencies: list[tuple[str, str, str]] = []
@@ -375,12 +415,23 @@ def collect_public_asset_authority(repo_root: Path, entries: dict[str, Entry]) -
 
         kind = authority.get("authority_kind")
         if kind == "generated_definition_manifest":
-            if manifest.get("owner") != owner or manifest.get("release_contract_sha256") != contract_hash:
+            if (manifest.get("owner") != owner
+                    or manifest.get("schema_version") != GENERATED_DEFINITION_MANIFEST_VERSION
+                    or manifest.get("authority_selection_sha256") != authority_selection_sha256(contract, authority)):
                 raise PayloadError(f"Public asset authority is stale or has the wrong owner: {manifest_relative}")
             asset_count = collect_generated_definition_authority(
                 repo_root, entries, authority, manifest, manifest_relative
             )
         elif kind == "generated_recipe_manifest":
+            if owner == "ProjectVFX":
+                try:
+                    current_compiler = ambient_passage_compiler_sha256(repo_root)
+                except (OSError, ValueError) as error:
+                    raise PayloadError(f"Could not authenticate {owner} compiler: {error}") from error
+                if (manifest.get("schema_version") != 2
+                        or manifest.get("compiler_sha256") != current_compiler
+                        or not re.fullmatch(r"[0-9a-f]{64}", str(manifest.get("engine_build_sha256", "")))):
+                    raise PayloadError(f"Public {owner} compiler identity is stale or missing: {manifest_relative}")
             asset_count = collect_recipe_authority(
                 repo_root, entries, authority, manifest, recipe_packages, recipe_dependencies
             )
@@ -554,6 +605,7 @@ def compose(
     accepted_generated_paths: set[str] = set()
     manifest_authority: dict[str, Any] = {}
     canonical_authority: dict[str, Any] = {}
+    authored_authority: list[dict[str, Any]] = []
     release_contract = read_json(repo_root / ASSET_RELEASE_CONTRACT)
     world_authorities = {
         str(item.get("owner", "")): item
@@ -572,7 +624,10 @@ def compose(
         canonical_authority[owner] = collect_canonical_authority(
             repo_root, owner, entries, list(authority.get("canonical_profiles", []))
         )
-    public_asset_authority = collect_public_asset_authority(repo_root, entries)
+        authored_authority.extend(
+            collect_authored_placement_levels(repo_root, owner, entries, authority.get("authored_placement_levels", []))
+        )
+    public_asset_authority = collect_public_asset_authority(repo_root, entries) + authored_authority
     ordered = sorted(entries.values(), key=lambda item: item.path)
     non_binary_entries = [
         entry.path

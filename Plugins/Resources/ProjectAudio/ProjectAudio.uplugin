@@ -20,5 +20,7 @@
 			"LoadingPhase": "Default"
 		}
 	],
-	"Plugins": []
+	"Plugins": [
+		{ "Name": "ProjectSoundSystem", "Enabled": true }
+	]
 }

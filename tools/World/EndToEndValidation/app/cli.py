@@ -67,6 +67,7 @@ def _parser() -> argparse.ArgumentParser:
     enroll = subcommands.add_parser("enroll")
     enroll.add_argument("--run", required=True)
     enroll.add_argument("--profile", required=True)
+    enroll.add_argument("--world", help="Enroll this exact Matrix world instead of the required package map")
     enroll.add_argument("--bootstrap-preflight", required=True)
     return parser
 
@@ -147,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         from .enrollment import enroll
 
         try:
-            outcome = enroll(args.run, args.profile)
+            outcome = enroll(args.run, args.profile, args.world)
         except ValidationFailure as error:
             print(json.dumps({"status": "rejected", "code": error.code, "message": str(error), "details": error.details}), file=sys.stderr)
             return 3

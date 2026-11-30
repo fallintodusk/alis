@@ -5,6 +5,8 @@
 
 #include "CoreMinimal.h"
 
+struct FImage;
+
 namespace ProjectWorldScreenshotValidation
 {
 	PROJECTWORLD_API bool ValidatePixels(
@@ -14,4 +16,7 @@ namespace ProjectWorldScreenshotValidation
 		FString& OutError);
 
 	PROJECTWORLD_API bool ValidateFile(const FString& Path, FString& OutError);
+
+	PROJECTWORLD_API bool ValidateAndSaveImage(FImage& Image, const FString& Path,
+		const FString& RejectedPath, FString& OutError);
 }

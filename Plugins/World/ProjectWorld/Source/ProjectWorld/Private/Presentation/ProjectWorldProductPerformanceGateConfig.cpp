@@ -65,5 +65,16 @@ bool FProjectWorldProductPerformanceGate::ParseConfig(FString& OutError)
 		OutError = TEXT("Playable-tour acceptance requires an absolute screenshot path.");
 		return false;
 	}
+	if (bPlayableTourRequested)
+	{
+		EvidencePaths.Add(ScreenshotPath);
+		EvidencePaths.Add(FPaths::ChangeExtension(ScreenshotPath, TEXT("rejected.png")));
+		EvidencePaths.Add(FPaths::ChangeExtension(ScreenshotPath, TEXT("pending.png")));
+		if (EvidencePaths.Num() != 7)
+		{
+			OutError = TEXT("Playable-tour screenshots must use distinct evidence paths.");
+			return false;
+		}
+	}
 	return true;
 }

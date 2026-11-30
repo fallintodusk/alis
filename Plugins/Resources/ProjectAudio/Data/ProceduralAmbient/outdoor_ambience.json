@@ -1,0 +1,13 @@
+{
+  "$schema": "../Schemas/procedural-ambient.schema.json",
+  "Id": "DA_OutdoorAmbience",
+  "OutputGainDb": 18,
+  "WindGain": 0.074,
+  "WindHighPassHz": 95,
+  "WindLowPassHz": 2600,
+  "WindVariationHz": 0.19,
+  "BirdGain": 0.012,
+  "RavenGain": 0.014,
+  "BirdMinIntervalSeconds": 12,
+  "BirdMaxIntervalSeconds": 21
+}

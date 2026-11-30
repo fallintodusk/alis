@@ -8,10 +8,14 @@
 #include "ProjectWorldGeneratedGeometry.h"
 #include "ProjectWorldRealizationService.h"
 
+#include "Algo/AllOf.h"
 #include "EngineUtils.h"
 #include "LevelInstance/LevelInstanceActor.h"
 #include "Misc/PackageName.h"
 #include "UObject/SavePackage.h"
+#include "WorldPartition/ActorDescContainerInstance.h"
+#include "WorldPartition/WorldPartition.h"
+#include "WorldPartition/WorldPartitionHandle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogProjectWorldAuthoredOverlayRealization, Log, All);
 
@@ -19,15 +23,16 @@ namespace ProjectWorldAuthoredOverlayRealization
 {
 	namespace
 	{
+		constexpr const TCHAR* PlacementTagPrefix = TEXT("ProjectWorld.ActorPlacement=");
+
 		FName ValueTag(const TCHAR* Prefix, const FString& Value)
 		{
 			return FName(*(FString(Prefix) + Value));
 		}
 
-		FString OverlayIdFromActor(const AActor& Actor)
+		FString AnchorId(const TArray<FName>& Tags, const FString& Prefix)
 		{
-			const FString Prefix = TEXT("ProjectWorld.AuthoredOverlay=");
-			for (const FName& Tag : Actor.Tags)
+			for (const FName& Tag : Tags)
 			{
 				const FString Value = Tag.ToString();
 				if (Value.StartsWith(Prefix))
@@ -38,26 +43,38 @@ namespace ProjectWorldAuthoredOverlayRealization
 			return FString();
 		}
 
+		struct FAnchorPolicy
+		{
+			FString Owner;
+			const TCHAR* IdentityPrefix;
+			const TCHAR* OwnerPrefix;
+			const TCHAR* GuidNamespace;
+			const TCHAR* ActorNamePrefix;
+			const TCHAR* LabelPrefix;
+			bool bSpatial;
+			TArray<FName> SetTags;
+
+			FGuid Guid(const FString& Id) const
+			{
+				return ProjectWorldGeneratedGeometry::StableGuid(Owner + GuidNamespace + Id);
+			}
+		};
+
 		bool IsCurrentAnchorActor(
-			const ALevelInstance& Actor,
-			const FProjectWorldCanonicalBundle& Bundle,
-			const FProjectWorldAuthoredOverlaySet& Set,
+			const ALevelInstance& Actor, const FAnchorPolicy& Policy,
 			const FProjectWorldAuthoredAnchorEvidence& Evidence)
 		{
 			const FTransform ExpectedTransform(Evidence.WorldRotation, Evidence.WorldLocation);
-			return Actor.GetActorGuid() == ProjectWorldGeneratedGeometry::StableGuid(
-				Bundle.GridId + TEXT("|authored-overlay|") + Evidence.OverlayId) &&
+			return Actor.GetActorGuid() == Policy.Guid(Evidence.OverlayId) &&
 				Actor.IsPackageExternal() &&
 				Actor.GetActorTransform().Equals(ExpectedTransform, 0.01) &&
 				Actor.GetWorldAssetPackage() == Evidence.AuthoredPackage &&
 				Actor.Tags.Contains(ProjectWorldGeneratedGeometry::GeneratedTag) &&
-				Actor.Tags.Contains(ValueTag(TEXT("ProjectWorld.Grid="), Bundle.GridId)) &&
-				Actor.Tags.Contains(ValueTag(TEXT("ProjectWorld.AuthoredOverlay="), Evidence.OverlayId)) &&
+				Actor.Tags.Contains(ValueTag(Policy.OwnerPrefix, Policy.Owner)) &&
+				Actor.Tags.Contains(ValueTag(Policy.IdentityPrefix, Evidence.OverlayId)) &&
 				Actor.Tags.Contains(ValueTag(TEXT("ProjectWorld.AuthoredPackage="), Evidence.AuthoredPackage)) &&
-				Actor.Tags.Contains(ValueTag(TEXT("ProjectWorld.AuthoredOverlaySet="), Set.SetHash)) &&
-				Actor.Tags.Contains(ValueTag(
-					TEXT("ProjectWorld.Resolver="), FString::FromInt(Set.ResolverVersion))) &&
-				Actor.GetIsSpatiallyLoaded() && !Actor.bEnableAutoLODGeneration;
+				Algo::AllOf(Policy.SetTags, [&Actor](FName Tag) { return Actor.Tags.Contains(Tag); }) &&
+				Actor.GetIsSpatiallyLoaded() == Policy.bSpatial && !Actor.bEnableAutoLODGeneration;
 		}
 
 		bool SaveExternalActor(AActor* Actor)
@@ -137,20 +154,18 @@ namespace ProjectWorldAuthoredOverlayRealization
 		return true;
 	}
 
-	bool Apply(
-		UWorld* World,
-		const FProjectWorldCanonicalBundle& Bundle,
-		const FProjectWorldAuthoredOverlaySet& Set,
-		FProjectWorldRealizationResult& OutResult,
-		FString& OutError)
+	static bool Reconcile(
+		UWorld* World, const FAnchorPolicy& Policy,
+		const TArray<FProjectWorldAuthoredAnchorEvidence>& Anchors, bool bApply,
+		FProjectWorldRealizationResult& OutResult, TArray<FString>& OutPackages, FString& OutError)
 	{
 		TMap<FString, ALevelInstance*> Existing;
 		TArray<AActor*> Stale;
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
-			const FString OverlayId = OverlayIdFromActor(**It);
+			const FString OverlayId = AnchorId(It->Tags, Policy.IdentityPrefix);
 			if (OverlayId.IsEmpty() ||
-				!It->Tags.Contains(ValueTag(TEXT("ProjectWorld.Grid="), Bundle.GridId)))
+				!It->Tags.Contains(ValueTag(Policy.OwnerPrefix, Policy.Owner)))
 			{
 				continue;
 			}
@@ -165,7 +180,7 @@ namespace ProjectWorldAuthoredOverlayRealization
 		}
 
 		TSet<FString> PlacedIds;
-		for (const FProjectWorldAuthoredAnchorEvidence& Evidence : OutResult.AuthoredAnchors)
+		for (const FProjectWorldAuthoredAnchorEvidence& Evidence : Anchors)
 		{
 			if (!Evidence.bPlaces)
 			{
@@ -173,14 +188,18 @@ namespace ProjectWorldAuthoredOverlayRealization
 			}
 			PlacedIds.Add(Evidence.OverlayId);
 			ALevelInstance* Actor = Existing.FindRef(Evidence.OverlayId);
+			if (!bApply && (Actor == nullptr || !IsCurrentAnchorActor(*Actor, Policy, Evidence)))
+			{
+				OutError = TEXT("Saved Level Instance differs from the actor placement: ") + Evidence.OverlayId;
+				return false;
+			}
 			if (Actor == nullptr)
 			{
 				FActorSpawnParameters SpawnParameters;
 				SpawnParameters.Name = FName(*FString::Printf(
-					TEXT("ProjectWorld_AuthoredOverlay_%s"), *Evidence.OverlayId));
+					TEXT("%s%s"), Policy.ActorNamePrefix, *Evidence.OverlayId));
 				SpawnParameters.NameMode = FActorSpawnParameters::ESpawnActorNameMode::Required_ErrorAndReturnNull;
-				SpawnParameters.OverrideActorGuid = ProjectWorldGeneratedGeometry::StableGuid(
-					Bundle.GridId + TEXT("|authored-overlay|") + Evidence.OverlayId);
+				SpawnParameters.OverrideActorGuid = Policy.Guid(Evidence.OverlayId);
 				Actor = World->SpawnActor<ALevelInstance>(
 					ALevelInstance::StaticClass(),
 					FTransform(Evidence.WorldRotation, Evidence.WorldLocation),
@@ -195,9 +214,10 @@ namespace ProjectWorldAuthoredOverlayRealization
 			}
 			else
 			{
-				if (IsCurrentAnchorActor(*Actor, Bundle, Set, Evidence))
+				if (IsCurrentAnchorActor(*Actor, Policy, Evidence))
 				{
 					++OutResult.PreservedActorCount;
+					OutPackages.Add(Actor->GetExternalPackage()->GetName());
 					continue;
 				}
 				++OutResult.UpdatedActorCount;
@@ -218,13 +238,12 @@ namespace ProjectWorldAuthoredOverlayRealization
 			}
 			Actor->Tags.Reset();
 			Actor->Tags.Add(ProjectWorldGeneratedGeometry::GeneratedTag);
-			Actor->Tags.Add(ValueTag(TEXT("ProjectWorld.Grid="), Bundle.GridId));
-			Actor->Tags.Add(ValueTag(TEXT("ProjectWorld.AuthoredOverlay="), Evidence.OverlayId));
+			Actor->Tags.Add(ValueTag(Policy.OwnerPrefix, Policy.Owner));
+			Actor->Tags.Add(ValueTag(Policy.IdentityPrefix, Evidence.OverlayId));
 			Actor->Tags.Add(ValueTag(TEXT("ProjectWorld.AuthoredPackage="), Evidence.AuthoredPackage));
-			Actor->Tags.Add(ValueTag(TEXT("ProjectWorld.AuthoredOverlaySet="), Set.SetHash));
-			Actor->Tags.Add(ValueTag(TEXT("ProjectWorld.Resolver="), FString::FromInt(Set.ResolverVersion)));
-			Actor->SetActorLabel(FString::Printf(TEXT("Authored Overlay - %s"), *Evidence.OverlayId));
-			Actor->SetIsSpatiallyLoaded(true);
+			Actor->Tags.Append(Policy.SetTags);
+			Actor->SetActorLabel(FString(Policy.LabelPrefix) + Evidence.OverlayId);
+			Actor->SetIsSpatiallyLoaded(Policy.bSpatial);
 			Actor->bEnableAutoLODGeneration = false;
 			Actor->MarkPackageDirty();
 			const bool bPersistentMap =
@@ -238,6 +257,7 @@ namespace ProjectWorldAuthoredOverlayRealization
 			if (bPersistentMap)
 			{
 				++OutResult.SelfSavedActorMutationCount;
+				OutPackages.Add(Actor->GetExternalPackage()->GetName());
 			}
 			UE_LOG(
 				LogProjectWorldAuthoredOverlayRealization,
@@ -256,6 +276,11 @@ namespace ProjectWorldAuthoredOverlayRealization
 				Stale.Add(Pair.Value);
 			}
 		}
+		if (!bApply && !Stale.IsEmpty())
+		{
+			OutError = TEXT("Saved map contains placements absent from the placement profile.");
+			return false;
+		}
 		for (AActor* Actor : Stale)
 		{
 			if (!World->EditorDestroyActor(Actor, true))
@@ -266,5 +291,57 @@ namespace ProjectWorldAuthoredOverlayRealization
 			++OutResult.RemovedActorCount;
 		}
 		return true;
+	}
+
+	bool Apply(
+		UWorld* World, const FProjectWorldCanonicalBundle& Bundle, const FProjectWorldAuthoredOverlaySet& Set,
+		FProjectWorldRealizationResult& OutResult, FString& OutError)
+	{
+		const FAnchorPolicy Policy{Bundle.GridId, TEXT("ProjectWorld.AuthoredOverlay="), TEXT("ProjectWorld.Grid="),
+			TEXT("|authored-overlay|"), TEXT("ProjectWorld_AuthoredOverlay_"), TEXT("Authored Overlay - "), true,
+			{ValueTag(TEXT("ProjectWorld.AuthoredOverlaySet="), Set.SetHash),
+			 ValueTag(TEXT("ProjectWorld.Resolver="), FString::FromInt(Set.ResolverVersion))}};
+		TArray<FString> Packages;
+		return Reconcile(World, Policy, OutResult.AuthoredAnchors, true, OutResult, Packages, OutError);
+	}
+
+	bool IsPlacementAnchor(const AActor& Actor)
+	{
+		return !AnchorId(Actor.Tags, PlacementTagPrefix).IsEmpty();
+	}
+
+	bool ReconcilePlacements(
+		UWorld* World, const FString& MapPackage, const TArray<FProjectWorldAuthoredAnchorEvidence>& Anchors,
+		bool bApply, FProjectWorldRealizationResult& OutResult, TArray<FString>& OutPackages, FString& OutError)
+	{
+		UWorldPartition* Partition = World->GetWorldPartition();
+		UActorDescContainerInstance* Container = Partition ? Partition->GetActorDescContainerInstance() : nullptr;
+		if (!Container || !World->PersistentLevel->IsUsingExternalActors())
+		{
+			OutError = TEXT("Actor placement requires a saved World Partition map using external actors.");
+			return false;
+		}
+
+		TArray<FGuid> OwnedIds;
+		for (UActorDescContainerInstance::TIterator<> It(Container); It; ++It)
+		{
+			if (!AnchorId(It->GetTags(), PlacementTagPrefix).IsEmpty())
+			{
+				OwnedIds.Add(It->GetGuid());
+			}
+		}
+		TArray<FWorldPartitionReference> Loaded;
+		for (const FGuid& Id : OwnedIds)
+		{
+			FWorldPartitionReference& Reference = Loaded.Emplace_GetRef(Partition, Id);
+			if (!Reference.IsValid() || !Reference.GetActor())
+			{
+				OutError = FString::Printf(TEXT("Cannot load saved placement anchor %s."), *Id.ToString());
+				return false;
+			}
+		}
+		const FAnchorPolicy Policy{MapPackage, PlacementTagPrefix, TEXT("ProjectWorld.PlacementMap="),
+			TEXT("|actor-placement|"), TEXT("ProjectWorld_ActorPlacement_"), TEXT("Actor Placement - "), false, {}};
+		return Reconcile(World, Policy, Anchors, bApply, OutResult, OutPackages, OutError);
 	}
 }

@@ -41,14 +41,20 @@ endif
 ifeq (release,$(firstword $(MAKECMDGOALS)))
   RELEASE_VERSION_GOALS := $(filter-out release,$(MAKECMDGOALS))
   ifneq ($(words $(RELEASE_VERSION_GOALS)),1)
-    $(error Usage: make release X.Y.Z [RELEASE_SIGN=0] [SOURCE_COMMIT=<40-digit-commit>] [TARGET=game])
+    $(error Usage: make release X.Y.Z [RELEASE_SIGN=0] [IGNORE_LOCAL_CHANGES=1] [SOURCE_COMMIT=<40-digit-commit>] [TARGET=game])
   endif
   RELEASE_VERSION := $(firstword $(RELEASE_VERSION_GOALS))
   $(eval $(RELEASE_VERSION):;@:)
 endif
 
 RELEASE_SIGN ?= 1
+IGNORE_LOCAL_CHANGES ?= 0
 RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE ?= 0
+ifneq ($(IGNORE_LOCAL_CHANGES),0)
+  ifneq ($(IGNORE_LOCAL_CHANGES),1)
+    $(error IGNORE_LOCAL_CHANGES must be 0 or 1)
+  endif
+endif
 ifneq ($(RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE),0)
   ifneq ($(RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE),1)
     $(error RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE must be 0 or 1)
@@ -512,9 +518,17 @@ package:
 # Prepare, checkpoint, and finalize all local release inputs for one version.
 # This target never writes to GitHub; it resumes safely at human-only gates.
 release:
+ifeq ($(IGNORE_LOCAL_CHANGES),1)
+	@$(if $(filter 0,$(RELEASE_SIGN)),,$(error IGNORE_LOCAL_CHANGES=1 requires RELEASE_SIGN=0))
+	@$(if $(strip $(TARGET)),$(error IGNORE_LOCAL_CHANGES=1 does not support TARGET),)
+	@powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass \
+		-File "scripts/ue/package/check_committed_release.ps1" \
+		-ReleaseVersion "$(RELEASE_VERSION)" -AllowRejectedDevelopmentPreview $(if $(filter 1,$(RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE)),-AcceptInconclusivePerformance,) $(if $(strip $(SOURCE_COMMIT)),-SourceCommit "$(strip $(SOURCE_COMMIT))",)
+else
 	@powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass \
 		-File "scripts/ue/package/release.ps1" \
 		-ReleaseVersion "$(RELEASE_VERSION)" $(if $(strip $(TARGET)),-Target "$(strip $(TARGET))",) $(if $(filter 0,$(RELEASE_SIGN)),-SkipSigning,) $(if $(filter 1,$(RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE)),-AcceptInconclusivePerformance,) $(if $(strip $(SOURCE_COMMIT)),-SourceCommit "$(strip $(SOURCE_COMMIT))",)
+endif
 
 # Publish an already signed local release. This target never builds or signs.
 publish:

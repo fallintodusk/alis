@@ -3,8 +3,11 @@
 
 #include "Presentation/ProjectWorldScreenshotValidation.h"
 
+#include "HAL/FileManager.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
+#include "Misc/Paths.h"
+#include "Utilities/ProjectSha256.h"
 
 bool ProjectWorldScreenshotValidation::ValidatePixels(
 	int32 Width,
@@ -59,4 +62,35 @@ bool ProjectWorldScreenshotValidation::ValidateFile(const FString& Path, FString
 	}
 	Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
 	return ValidatePixels(Image.SizeX, Image.SizeY, Image.AsBGRA8(), OutError);
+}
+
+bool ProjectWorldScreenshotValidation::ValidateAndSaveImage(FImage& Image, const FString& Path,
+	const FString& RejectedPath, FString& OutError)
+{
+	Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+	if (!ValidatePixels(Image.SizeX, Image.SizeY, Image.AsBGRA8(), OutError))
+	{
+		if (!RejectedPath.IsEmpty())
+		{
+			IFileManager::Get().MakeDirectory(*FPaths::GetPath(RejectedPath), true);
+			FString Digest;
+			if (FImageUtils::SaveImageByExtension(*RejectedPath, Image) &&
+				FProjectSha256::HashFile(RejectedPath, Digest))
+			{
+				OutError += FString::Printf(TEXT(" Rejected image=\"%s\" SHA-256=%s."), *RejectedPath, *Digest);
+			}
+			else
+			{
+				OutError += TEXT(" Rejected image could not be saved and hashed.");
+			}
+		}
+		return false;
+	}
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path), true);
+	if (!FImageUtils::SaveImageByExtension(*Path, Image))
+	{
+		OutError = TEXT("The validated product-view capture could not be written.");
+		return false;
+	}
+	return true;
 }

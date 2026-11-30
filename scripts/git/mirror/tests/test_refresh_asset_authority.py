@@ -9,6 +9,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 MODULE_PATH = REPO_ROOT / "scripts" / "git" / "mirror" / "refresh_developer_asset_authority.py"
+sys.path.insert(0, str(MODULE_PATH.parent))
 SPEC = importlib.util.spec_from_file_location("refresh_developer_asset_authority", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
@@ -109,9 +110,11 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
         artifact = self.artifacts[owner]
         return {
             "$schema": authority["manifest_schema_ref"],
-            "schema_version": 1,
+            "schema_version": MODULE.GENERATED_DEFINITION_MANIFEST_VERSION,
             "manifest_id": authority["manifest_id"],
-            "release_contract_sha256": MODULE.digest(self.contract_path),
+            "authority_selection_sha256": MODULE.authority_selection_sha256(
+                {"schema_version": 2}, authority
+            ),
             "owner": owner,
             "assets": [
                 {
@@ -170,12 +173,24 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
         self.manifests["OwnerA"].write_text(json.dumps(manifest), encoding="utf-8")
         self.assertIn("artifact_sha256", self.joined(self.failures()))
 
-    def test_check_detects_stale_contract_hash(self):
+    def test_check_detects_stale_selection_hash(self):
         self.write_manifests()
         manifest = json.loads(self.manifests["OwnerA"].read_text(encoding="utf-8"))
-        manifest["release_contract_sha256"] = "0" * 64
+        manifest["authority_selection_sha256"] = "0" * 64
         self.manifests["OwnerA"].write_text(json.dumps(manifest), encoding="utf-8")
-        self.assertIn("release_contract_sha256", self.joined(self.failures()))
+        self.assertIn("authority_selection_sha256", self.joined(self.failures()))
+
+    def test_refresh_is_local_to_the_changed_owner_selection(self):
+        self.write_manifests()
+        unaffected = self.manifests["OwnerB"].read_bytes()
+        self.authorities[0]["license_id"] = "MPL-2.0"
+        self.write_contract()
+
+        self.assertEqual([], self.failures("OwnerB"))
+        self.assertIn("OwnerA", self.joined(self.failures("OwnerA")))
+        MODULE.refresh(self.root, self.inventory_path, self.contract_path, "OwnerA")
+        self.assertEqual([], self.failures())
+        self.assertEqual(unaffected, self.manifests["OwnerB"].read_bytes())
 
     def test_check_detects_missing_source(self):
         self.write_manifests()

@@ -23,10 +23,13 @@ optional `make publish itch` command distributes the already signed game;
 publication.
 
 For a new 3.0.0 candidate, freeze and commit the intended source first, then
-run `make release 3.0.0 RELEASE_SIGN=0 SOURCE_COMMIT=<40-digit-commit>` from that
-clean checkout. [Release input preparation](../../scripts/ue/package/README.md#prepare_release_inputsps1)
+run `make release 3.0.0 RELEASE_SIGN=0` from that clean checkout.
+[Release input preparation](../../scripts/ue/package/README.md#prepare_release_inputsps1)
 owns the isolated World projection and recovery rules. Signing a reviewed
 workspace uses `make release 3.0.0`.
+
+Use the [committed source check](../../scripts/ue/package/README.md#release-transaction)
+to run an unsigned rehearsal while keeping local edits in place.
 
 1. Start or resume the automated local release without signing:
    ```powershell
@@ -57,9 +60,10 @@ workspace uses `make release 3.0.0`.
    affected Player archive, signs the flat `github/` inventory, verifies both
    projections, and passes the only interactive prompt directly to GPG.
 5. Ensure GitHub release immutability is enabled for the repository. Create a
-   draft release, upload every signed file from `tmp/release/v2.0.0/github/`, compare
-   each uploaded asset digest covered by `SHA256SUMS.txt`, and then publish the
-   draft. Neither command uploads or publishes release assets.
+   draft release using the signed `github/README.txt` as its body. Upload every
+   signed file from `tmp/release/v2.0.0/github/`, compare each uploaded asset digest
+   covered by `SHA256SUMS.txt`, and then publish the draft. Neither command uploads
+   or publishes release assets.
 6. Publish the signed Windows game projection to the ALIS itch project:
    ```powershell
    make publish itch

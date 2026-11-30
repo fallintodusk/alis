@@ -145,6 +145,18 @@ FDefinitionSchemaDiscovery::FSchemaParseResult FDefinitionSchemaDiscovery::Parse
 	TypeInfo.PluginName = PluginName;
 	TypeInfo.GeneratedContentPath = GeneratedContentPath;
 
+	bool bEnforceRequiredFields = false;
+	if ((*GeneratorBlock)->TryGetBoolField(TEXT("EnforceRequiredFields"), bEnforceRequiredFields) && bEnforceRequiredFields)
+	{
+		if (!JsonObject->TryGetStringArrayField(TEXT("required"), TypeInfo.RequiredJsonFields) ||
+			TypeInfo.RequiredJsonFields.IsEmpty())
+		{
+			Result.ErrorMessage = FString::Printf(TEXT("Generator requires a top-level required field list: %s"), *SchemaPath);
+			UE_LOG(LogDefinitionSchemaDiscovery, Warning, TEXT("%s"), *Result.ErrorMessage);
+			return Result;
+		}
+	}
+
 	// Optional fields with defaults
 	TypeInfo.SourceSubDir = (*GeneratorBlock)->HasField(TEXT("SourceSubDir")) ? (*GeneratorBlock)->GetStringField(TEXT("SourceSubDir")) : TEXT("");
 	TypeInfo.SourceFileGlob = (*GeneratorBlock)->HasField(TEXT("SourceFileGlob")) ? (*GeneratorBlock)->GetStringField(TEXT("SourceFileGlob")) : TEXT("");

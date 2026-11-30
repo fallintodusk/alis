@@ -27,6 +27,7 @@ $Log = Join-Path $WorkRoot 'unreal.log'
 New-Item -ItemType Directory -Path $WorkRoot -Force | Out-Null
 
 try {
+    & (Join-Path $RepoRoot 'scripts\ue\vfx\generate_ambient_passages.ps1') -Mode Validate
     & python (Join-Path $PSScriptRoot 'audit_developer_payload.py') plan `
         --repo-root $RepoRoot --output $Seeds
     if ($LASTEXITCODE -ne 0) {

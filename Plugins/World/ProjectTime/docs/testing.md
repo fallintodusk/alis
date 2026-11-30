@@ -19,12 +19,17 @@ It is inactive without explicit arguments and absent from Shipping behavior:
 Use a fresh diagnostic root. The loaded map must already have a qualified cooked
 Time context, and the real gameplay policy must permit controls. The probe does
 not create context or grant permission. It checks PC UTC, actual staged UI and
-widget commands, civil labels, four day phases, paused/normal/accelerated samples,
-Reset and configured-policy revocation. It quits with a bounded result and saves
-screenshots and native frame timings under the supplied scratch root.
+widget commands, default daylight readout, civil labels, four day phases,
+paused/normal/accelerated samples and configured-policy revocation. It checks
+the offset and multiplier after closing and reopening F6, sliding back from
+maximum, and PC clock sync. It measures one full day at the maximum rate and
+captures throughout that cycle. It saves HUD and expanded-panel screenshots and
+native frame timings under the supplied scratch root.
 
 Screenshot writing can stall these frames. Treat this capture timing as
 diagnostic; use the separate World traversal for frame-budget acceptance.
+`-ProjectTimeRuntimeProofPreviewNightUtc=<ISO-UTC>` holds noon before the
+pre-dawn seek and adds early player-view captures during exposure recovery.
 
 For the existing World product-route traversal, the same probe can supply only
 the permitted clock fixture using `-ProjectTimeRuntimeTourRate=<rate>`. The World

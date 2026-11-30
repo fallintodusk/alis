@@ -21,6 +21,7 @@ struct FProjectWorldRuntimeProfile
 	FString ProfileHash;
 	FString ProfileKind;
 	bool bEnvironmentTimeEnabled = false;
+	bool bCosmeticStars = false;
 	FString EnvironmentTimeZone;
 	FString GridId;
 	FString RuntimePartitionClass;

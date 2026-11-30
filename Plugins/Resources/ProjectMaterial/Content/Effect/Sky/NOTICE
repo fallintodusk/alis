@@ -1,0 +1,17 @@
+ALIS-Component-Class: original-terms
+
+Copyright Epic Games, Inc. All Rights Reserved.
+
+M_CosmeticSky.uasset and T_CosmeticStars.uasset derive from the Unreal Engine
+5.8.3 Simulation Blank template (changelist 58210709), under
+Templates/TemplateResources/Standard/SimBlank/Content/Materials.
+They retain their Unreal Engine Example terms. ALIS grants no license to the
+upstream material. See https://www.unrealengine.com/eula/unreal section 4(b).
+
+Source packages (SHA-256):
+M_SkyDome.uasset 2fc850ed4d04bc8f62c32aa6fbf85e15d07d59a5ae4b6c445ef1a7da391379e4
+T_Stars.uasset 26b792df6484b3d0af7cbea8644a02e9d4d5ebca2230610d3602397685c21dcc
+
+The material points to the relocated stars texture, reduces star intensity to
+0.25, and adds the second native atmosphere-light disk to its emissive output.
+The texture's art is unchanged. The sphere mesh is an Engine asset reference.

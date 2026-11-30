@@ -6,6 +6,21 @@ Audio subsystem and sound orchestration for the Alis project.
 
 Provides game-wide audio logic: music management, ambient zones, occlusion, and sound coordination. **This plugin contains logic only - sound assets live in [ProjectAudio](../../Resources/ProjectAudio/README.md).**
 
+### Procedural ambience
+
+[`AProjectProceduralAmbience`](Source/ProjectSoundSystem/Public/ProjectProceduralAmbience.h)
+uses a cooked recipe descriptor to assemble one transient native MetaSound on
+play and stops it with the actor. A single native graph produces filtered
+noise with a gust-shaped bandwidth on the audio thread. The graph schedules
+a DSP voice at variable intervals. The voice generates short pitch sweeps
+for small birds and longer harmonic croaks for ravens. Duration, pitch and
+amplitude vary per trigger. The voice renders only during calls. When both
+families are enabled, each group of three slots contains two small-bird
+calls and one raven call. Each family has independent gain. The descriptor
+contains the controls owned by the
+[ProjectAudio source recipe](../../Resources/ProjectAudio/docs/audio_assets.md#procedural-ambience).
+Set the recipe on the actor and let the level own its lifetime.
+
 ## Key Principle
 
 **Logic, not assets.** This plugin:

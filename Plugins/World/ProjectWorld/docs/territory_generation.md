@@ -14,6 +14,7 @@ default session bootstrap.
 | Ground authority, separate feature representations and authored Terrain adjustment | [Terrain and feature separation](territory_contract.md#terrain-and-feature-separation) |
 | Layer add/remove/order and precise dirty regeneration | [Territory contract](territory_contract.md#layered-regeneration-contract-scale-out-precondition) |
 | Authored anchors and protected overlays | [Territory contract](territory_contract.md#authored-anchor-semantics-byte-equality-is-not-enough) |
+| Place authored Level Instances in a saved map | [Actor placement](../../../../scripts/ue/world/README.md#actor-placement) |
 | Generated manifests, transactions, enrollment, retirement | [Territory contract](territory_contract.md#generated-artifact-manifest-and-drift-validation) |
 | World-data roots and proof split | [Territory contract](territory_contract.md#world-data-roots-and-manual-polish-layer) |
 | Kazan v1 envelope, grid, margins, and ceilings | [Territory contract](territory_contract.md#territory-envelope-v1-operator-decision-2026-08-10) |

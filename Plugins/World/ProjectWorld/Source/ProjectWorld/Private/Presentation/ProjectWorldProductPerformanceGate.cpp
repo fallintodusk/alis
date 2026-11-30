@@ -8,8 +8,6 @@
 #include "Presentation/ProjectWorldPerformanceSampleWriter.h"
 #include "Presentation/ProjectWorldPlayableTourDriver.h"
 #include "Presentation/ProjectWorldPlayableTourResidency.h"
-#include "Presentation/ProjectWorldRuntimeScreenshotCapture.h"
-#include "Presentation/ProjectWorldScreenshotValidation.h"
 
 #include "ChartCreation.h"
 #include "DynamicRHI.h"
@@ -51,7 +49,6 @@ namespace
 	constexpr double WarmupTimeoutSeconds = 60.0;
 	constexpr double SettlementTimeoutSeconds = 45.0;
 	constexpr double CsvWriteTimeoutSeconds = 60.0;
-	constexpr double PerformanceScreenshotTimeoutSeconds = 30.0;
 	constexpr double ResidencySampleIntervalSeconds = 0.5;
 	constexpr double MemorySampleIntervalSeconds = 1.0;
 	constexpr int32 RequiredReadyFrames = 5;
@@ -680,42 +677,6 @@ void FProjectWorldProductPerformanceGate::SampleResidency(float DeltaSeconds)
 	}
 }
 
-bool FProjectWorldProductPerformanceGate::RequestPlayableTourScreenshot(FString& OutError)
-{
-	IFileManager::Get().MakeDirectory(*FPaths::GetPath(ScreenshotPath), true);
-	IFileManager::Get().Delete(*ScreenshotPath, false, true, true);
-	if (!ProjectWorldRuntimeScreenshotCapture::CapturePlayerContext(
-			*ProductWorld.Get(),
-			*PlayerController.Get(),
-			ScreenshotPath,
-			OutError))
-	{
-		return false;
-	}
-	SetPhase(EPhase::WaitingForScreenshot);
-	return true;
-}
-
-void FProjectWorldProductPerformanceGate::TickScreenshot()
-{
-	if (IFileManager::Get().FileSize(*ScreenshotPath) > 0)
-	{
-		FString Error;
-		if (!ProjectWorldScreenshotValidation::ValidateFile(ScreenshotPath, Error))
-		{
-			Finish(TEXT("rejected"), TEXT("playable_tour_screenshot_invalid"), Error);
-			return;
-		}
-		FinishFromMetrics();
-		return;
-	}
-	if (FPlatformTime::Seconds() - PhaseStartedSeconds > PerformanceScreenshotTimeoutSeconds)
-	{
-		Finish(TEXT("rejected"), TEXT("playable_tour_screenshot_timeout"),
-			TEXT("Playable-tour screenshot did not arrive within the bounded timeout."));
-	}
-}
-
 void FProjectWorldProductPerformanceGate::FinishFromMetrics()
 {
 	if (bNativeSteadyRequested &&
@@ -806,6 +767,7 @@ void FProjectWorldProductPerformanceGate::Finish(
 	const FString& ErrorCode,
 	const FString& ErrorMessage)
 {
+	RestoreTourView();
 	PendingStatus = Status;
 	PendingErrorCode = ErrorCode;
 	PendingErrorMessage = ErrorMessage;

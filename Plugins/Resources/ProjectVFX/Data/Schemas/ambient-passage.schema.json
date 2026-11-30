@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Ambient passage recipe",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "lifetime_seconds", "cull_distance_m", "bands"],
+  "properties": {
+    "$schema": { "const": "../../Schemas/ambient-passage.schema.json" },
+    "schema_version": { "const": 1 },
+    "lifetime_seconds": { "type": "number", "minimum": 10, "maximum": 16 },
+    "cull_distance_m": { "type": "number", "minimum": 340, "maximum": 450 },
+    "bands": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["count", "distance_m", "speed_mps", "spread_m", "min_interval_seconds",
+          "max_interval_seconds", "first_delay_seconds", "max_player_speed_mps", "max_lead_m"],
+        "properties": {
+          "count": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "distance_m": { "type": "number", "minimum": 35, "maximum": 165 },
+          "speed_mps": { "type": "number", "minimum": 6, "maximum": 24 },
+          "spread_m": {
+            "type": "array", "minItems": 3, "maxItems": 3,
+            "items": { "type": "number", "minimum": 0, "maximum": 40 }
+          },
+          "min_interval_seconds": { "type": "number", "minimum": 8, "maximum": 36 },
+          "max_interval_seconds": { "type": "number", "minimum": 8, "maximum": 45 },
+          "first_delay_seconds": { "type": "number", "minimum": 0.1, "maximum": 15 },
+          "max_player_speed_mps": { "type": "number", "minimum": 1, "maximum": 150 },
+          "max_lead_m": { "type": "number", "minimum": 0, "maximum": 120 }
+        }
+      }
+    }
+  }
+}

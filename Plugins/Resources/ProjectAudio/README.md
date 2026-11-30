@@ -46,7 +46,7 @@ Content/
 | Sound Mix | `SMX_` | EQ/volume adjustments |
 | Sound Attenuation | `SA_` | Distance falloff settings |
 | Sound Concurrency | `SCC_` | Max simultaneous sounds |
-| MetaSound | `MS_` | Procedural audio (TODO) |
+| MetaSound | `MS_` | Native procedural graph or generated tuning preset |
 
 ## Hard Rules
 

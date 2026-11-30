@@ -802,8 +802,8 @@
       "source_sha256": "54dcc006adba269f3ee2de34fa1435c60c868654841c444d481c90a9382bec35"
     }
   ],
+  "authority_selection_sha256": "b27e106f873bc47d0383f7dc415dd4dd390ab99efcf111e14de160cef4807073",
   "manifest_id": "project_object_public_generated_definitions_v1",
   "owner": "ProjectObject",
-  "release_contract_sha256": "0036840c753d8b6dbf8c54c006ed97534e0c47e658f2eb95505fe1a3ac491504",
-  "schema_version": 1
+  "schema_version": 2
 }

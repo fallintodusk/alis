@@ -1,0 +1,44 @@
+# ProjectVFX
+
+Reusable visual effect resources and the Editor compiler for ambient passages.
+
+The [passage schema](Data/Schemas/ambient-passage.schema.json) owns the JSON
+shape. The compiler builds a passage asset with an embedded native Niagara
+system, mesh, and material. The current renderer uses the original bird
+silhouette. Independent recipes can use that renderer with their own bands.
+[ProjectVFXSystem](../../Systems/ProjectVFXSystem/README.md) owns the runtime
+asset type and the actor that plays it.
+
+```mermaid
+flowchart LR
+    Recipe[Passage JSON] --> Compiler[ProjectVFX Editor compiler]
+    Compiler --> Asset[Passage asset and Niagara system]
+    Placement[Actor Placement] --> Level[Authored level]
+    Level --> Host[ProjectVFXSystem passage actor]
+    Asset --> Host
+    Host --> Niagara[Native Niagara simulation and rendering]
+```
+
+After building the Editor, run
+[`generate_ambient_passages.ps1`](../../../scripts/ue/vfx/generate_ambient_passages.ps1).
+It serializes on the shared generated-content lock and prepares stale packages
+before publishing the [accepted manifest](Data/Manifests/accepted.passage-manifest.json).
+Replay with unchanged inputs skips the packages and manifest. The developer
+payload checks the compiler source identity alongside the recipes and package
+hashes. The installed developer dependency audit runs `-Mode Validate` to
+check the same inputs and the installed engine identity without rebuilding or
+publishing assets.
+
+To retire a passage, restore its recipe while you resolve references to the
+generated asset. After clearing its references, delete the unused asset through
+Unreal Editor, remove the recipe, and run the generator. The generator refuses
+to unlist an on-disk package and reports which package needs attention.
+
+The wrapper's `-TestRecipe` switch builds a single named recipe from
+`tmp/vfx/` and leaves the accepted manifest and output tree intact.
+
+The [production authority test](../../../scripts/ue/vfx/test/ambient_passage_authority.ps1)
+exercises a second recipe under the shared lock and restores the original
+collection before exiting.
+
+See [compiler pitfalls](docs/pitfalls.md).

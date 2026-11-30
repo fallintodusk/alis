@@ -31,6 +31,7 @@ from .execution import (
     _powershell,
     _presentation_profile_contract,
     _realization_profile_contract,
+    _runtime_profile_contract,
     _run,
 )
 
@@ -50,19 +51,21 @@ def _write_receipt(path: Path, document: dict[str, Any]) -> None:
     staging.replace(path)
 
 
-def _required_profile(profile: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    required_map = profile["package"]["required_map"]
-    matches = [
-        (name, settings)
-        for name, settings in profile["profiles"].items()
-        if settings["map_package"] == required_map
-    ]
-    if len(matches) != 1:
-        raise ValidationFailure(
-            "required_map_unknown",
-            "Enrollment required_map must identify exactly one Matrix profile",
-        )
-    name, settings = matches[0]
+def _required_profile(profile: dict[str, Any], world: str | None = None) -> tuple[str, dict[str, Any]]:
+    profiles = profile["profiles"]
+    if world is not None:
+        if world not in profiles:
+            raise ValidationFailure("enrollment_world_unknown", "Enrollment world must name a Matrix profile", world=world)
+        name, settings = world, profiles[world]
+    else:
+        required_map = profile["package"]["required_map"]
+        matches = [(name, settings) for name, settings in profiles.items() if settings["map_package"] == required_map]
+        if len(matches) != 1:
+            raise ValidationFailure(
+                "required_map_unknown",
+                "Enrollment required_map must identify exactly one Matrix profile",
+            )
+        name, settings = matches[0]
     if not settings.get("canonical_authority") or not settings.get("realization_profile"):
         raise ValidationFailure(
             "enrollment_profile_not_durable",
@@ -215,14 +218,14 @@ def _validate_post_enrollment(
     return sorted(scope["scope_id"] for scope in territory)
 
 
-def enroll(run_id: str, profile_value: str) -> dict[str, Any]:
+def enroll(run_id: str, profile_value: str, world: str | None = None) -> dict[str, Any]:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     operation_id = f"enroll-{stamp}"
     evidence_root = ENROLLMENT_ROOT / operation_id
     receipt_path = evidence_root / "result.json"
     resolved_profile = profile_path(profile_value)
     profile = load_profile(resolved_profile)
-    world_name, settings = _required_profile(profile)
+    world_name, settings = _required_profile(profile, world)
     document: dict[str, Any] = {
         "$schema": "https://alis.world/schemas/world-validation/enrollment-result-v1.json",
         "schema_version": 1,
@@ -260,6 +263,10 @@ def enroll(run_id: str, profile_value: str) -> dict[str, Any]:
         presentation = _presentation_profile_contract(
             settings["presentation_profile"], settings["world_data_plugin"]
         )
+        runtime = (
+            _runtime_profile_contract(settings["runtime_profile"], settings["world_data_plugin"])
+            if settings.get("runtime_profile") else None
+        )
         authored = _authored_overlay_profile_contract(
             settings["authored_overlay_profile"], settings["world_data_plugin"]
         )
@@ -274,6 +281,7 @@ def enroll(run_id: str, profile_value: str) -> dict[str, Any]:
             file_hash(first_path) != record["unreal_first_sha256"]
             or first.get("map_package") != settings["map_package"]
             or first.get("input_sha256") != file_hash(materialized)
+            or (runtime is not None and first.get("runtime_profile_sha256") != runtime["sha256"])
             or first.get("realization_profile_sha256") != realization["sha256"]
         ):
             raise ValidationFailure(
@@ -322,6 +330,8 @@ def enroll(run_id: str, profile_value: str) -> dict[str, Any]:
                 # grant production authority by itself.
                 "-EnrollManifests", "-NonInteractive", "-DurableEnrollmentAuthorized",
             ]
+            if runtime is not None:
+                command.extend(["-RuntimeProfile", str(REPO_ROOT / runtime["path"])])
             _run("enrollment_apply", command, logs, timeout=7200)
             shutil.copy2(emitted_wrapper_receipt, wrapper_receipt)
             shutil.copy2(

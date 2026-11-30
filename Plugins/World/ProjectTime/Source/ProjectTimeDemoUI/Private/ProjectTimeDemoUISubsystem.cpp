@@ -13,7 +13,7 @@
 namespace
 {
 	const FName PanelId(TEXT("ProjectTime.Demo"));
-	const FName HintId(TEXT("ProjectTime.Hint"));
+	const FName ReadoutId(TEXT("ProjectTime.Hint"));
 }
 
 void UProjectTimeDemoUISubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -48,48 +48,67 @@ bool UProjectTimeDemoUISubsystem::Refresh(float)
 			Input->BindKey(EKeys::F6, IE_Pressed, this, &UProjectTimeDemoUISubsystem::Toggle);
 		}
 	}
-	if (Model.IsValid())
+	if (Model && (!bAllowed || Model->GetBoundWorld() != World)) ClearPresentation();
+	if (!bAllowed) return true;
+	if (!Model)
 	{
-		if (!bAllowed || Model->GetBoundWorld() != World) Close();
-		else Model->Refresh();
+		Model = NewObject<UProjectTimeDemoViewModel>(this);
+		Model->Initialize(World);
+		Model->CloseRequested.AddUObject(this, &UProjectTimeDemoUISubsystem::Close);
 	}
+	else Model->Refresh();
 	if (auto* Host = GetLocalPlayer()->GetGameInstance()->GetSubsystem<UProjectUILayerHostSubsystem>())
 	{
-		const bool bHint = bAllowed && !Model.IsValid();
-		if (bHint && !Host->IsDefinitionVisible(HintId)) Host->ShowDefinition(HintId);
-		else if (!bHint && Host->IsDefinitionVisible(HintId)) Host->HideDefinition(HintId);
+		if (!Host->IsDefinitionVisible(PanelId) && !Host->IsDefinitionVisible(ReadoutId))
+		{
+			if (auto* Widget = Cast<UProjectUserWidget>(Host->ShowDefinition(ReadoutId)))
+			{
+				Widget->SetViewModel(Model);
+				Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
+			}
+		}
 	}
 	return true;
 }
 
 void UProjectTimeDemoUISubsystem::Toggle()
 {
-	if (Model.IsValid()) { Close(); return; }
-	auto* World = GetWorld();
-	auto* Time = World ? World->GetSubsystem<UProjectTimeSubsystem>() : nullptr;
-	if (!Time || !Time->CanControlTime()) return;
 	auto* Host = GetLocalPlayer()->GetGameInstance()->GetSubsystem<UProjectUILayerHostSubsystem>();
 	if (!Host) return;
-	Host->HideDefinition(HintId);
+	if (Host->IsDefinitionVisible(PanelId)) { Close(); return; }
+	Refresh(0);
+	if (!Model) return;
 	if (auto* Widget = Cast<UProjectUserWidget>(Host->ShowDefinition(PanelId)))
 	{
-		Model = Cast<UProjectTimeDemoViewModel>(Widget->GetViewModel());
-		if (Model.IsValid()) Model->CloseRequested.AddUObject(this, &UProjectTimeDemoUISubsystem::Close);
+		Widget->SetViewModel(Model);
+		if (Host->IsDefinitionVisible(ReadoutId)) Host->HideDefinition(ReadoutId);
+		if (auto* Controller = GetLocalPlayer()->GetPlayerController(GetWorld())) Widget->SetUserFocus(Controller);
 	}
 }
 
 void UProjectTimeDemoUISubsystem::Close()
 {
-	if (Model.IsValid()) Model->CloseRequested.RemoveAll(this);
-	Model.Reset();
-	if (auto* Host = GetLocalPlayer()->GetGameInstance()->GetSubsystem<UProjectUILayerHostSubsystem>()) Host->HideDefinition(PanelId);
+	if (Model) Model->EndScrub();
+	if (auto* Host = GetLocalPlayer()->GetGameInstance()->GetSubsystem<UProjectUILayerHostSubsystem>();
+		Host && Host->IsDefinitionVisible(PanelId)) Host->HideDefinition(PanelId);
+	Refresh(0);
+}
+
+void UProjectTimeDemoUISubsystem::ClearPresentation()
+{
+	if (auto* Host = GetLocalPlayer()->GetGameInstance()->GetSubsystem<UProjectUILayerHostSubsystem>())
+	{
+		if (Host->IsDefinitionVisible(PanelId)) Host->HideDefinition(PanelId);
+		if (Host->IsDefinitionVisible(ReadoutId)) Host->HideDefinition(ReadoutId);
+	}
+	if (Model) Model->Shutdown();
+	Model = nullptr;
 }
 
 void UProjectTimeDemoUISubsystem::Deinitialize()
 {
 	FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
 	UnbindInput();
-	Close();
-	if (auto* Host = GetLocalPlayer()->GetGameInstance()->GetSubsystem<UProjectUILayerHostSubsystem>()) Host->HideDefinition(HintId);
+	ClearPresentation();
 	Super::Deinitialize();
 }

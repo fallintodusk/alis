@@ -27,6 +27,7 @@ param(
     [switch]$SkipShipping,
     [switch]$DescribeOperation,
     [switch]$AcceptInconclusivePerformance,
+    [switch]$ReportPerformanceMiss,
     [string]$ExistingDevelopmentPackageRoot,
     [string]$ExistingShippingPackageRoot,
     [string]$ExpectedPackagePayloadSha256,
@@ -509,7 +510,7 @@ function Invoke-ManhattanExistingPackagePerformance {
         [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 14) + "`n",
             [Text.UTF8Encoding]::new($false))
     }
-    Assert-ManhattanShowcase ($AcceptInconclusivePerformance -or [string]$aggregate.status -ceq 'accepted') `
+    Assert-ManhattanShowcase ($ReportPerformanceMiss -or $AcceptInconclusivePerformance -or [string]$aggregate.status -ceq 'accepted') `
         "Manhattan pooled performance rejected: $($aggregate.acceptance_reason)"
     Write-Host "Manhattan existing-package decision $($receipt.status): $receiptPath"
     return $receiptPath
@@ -523,6 +524,9 @@ if ($DescribeOperation) {
     }
 }
 
+Assert-ManhattanShowcase (-not $ReportPerformanceMiss -or
+    ($ExistingDevelopmentPackageRoot -and -not $ExistingShippingPackageRoot -and -not $AcceptInconclusivePerformance)) `
+    'Reporting a performance miss requires an existing Development package and no performance waiver.'
 if ($PSBoundParameters.ContainsKey('ExistingShippingPackageRoot')) {
     Assert-ManhattanShowcase (-not $ExistingDevelopmentPackageRoot -and -not $SkipShipping -and
         -not $AcceptInconclusivePerformance -and $ExpectedPackagePayloadSha256 -and $ExpectedExecutableSha256) `

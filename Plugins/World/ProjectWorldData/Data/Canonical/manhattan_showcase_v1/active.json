@@ -44,5 +44,22 @@
     "path": "bundles/22db753ab53d21e6355633bc3e0b4d1424549a87e50736b2a6bacd0988b98c40.zip",
     "byte_size": 32725605,
     "sha256": "84b0b6be76427baf31b0087d91e5f88c66cf9237a776acbf59cb92587e032067"
+  },
+  "selected_refinement": {
+    "kind": "surface_relationships_v1",
+    "base_result_sha256": "56dc08d67179f6644f1e7f8ab96953bb8bac92841ddc44108fec89e693b1bcb6",
+    "inputs_hash": "2ed39c9c791f9e38050f0c256356a0b244acab27fbfcd6f5cd200484a76c9130",
+    "result_sha256": "f082b27f781b01100700d97af555b843f0d6c779ae86f0e3e204944acd56751c",
+    "output_count": 647,
+    "implementation_sha256": "f1774a64aff7e4b5e0d140e9682395e7e1aaef1e2257a1fa99393a8fc3177a62",
+    "source_context_identity": "0232093a1681dc0f015b1fab8b7b777841e3985faae872df8c11cb814538e92d",
+    "execution_identity": "5961394c7283424c4f1cb31a349ce11072b5422a493c8d354a36b54d86c012b7",
+    "bundle": {
+      "format": "deterministic_zip_v1",
+      "path": "refinements/c0beb1315f99bc7e321f206fbc17ccc92f7c5d9623d584df4d7a1d79ff3b1987.zip",
+      "byte_size": 34220200,
+      "sha256": "7849e74ef323478b4f3539203cb2f79b98ded6195ac387045408e98759361bae"
+    },
+    "effective_identity": "a8211428df99e420a44dc9f0da549519ce4f71e3b505d92021cc17b366bbb0d9"
   }
 }

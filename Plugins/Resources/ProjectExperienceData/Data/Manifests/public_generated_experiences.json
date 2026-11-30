@@ -22,8 +22,8 @@
       "source_sha256": "8051f3d0bd190a4292e6506ffafbb630be2e637c127b39af44a3e6a3b523efb6"
     }
   ],
+  "authority_selection_sha256": "d4caa455640367526a17b429213658c610ddef415f89f90c62fe6a1556aafd8a",
   "manifest_id": "project_experience_data_public_generated_experiences_v1",
   "owner": "ProjectExperienceData",
-  "release_contract_sha256": "0036840c753d8b6dbf8c54c006ed97534e0c47e658f2eb95505fe1a3ac491504",
-  "schema_version": 1
+  "schema_version": 2
 }

@@ -9,6 +9,7 @@ param(
     [ValidateSet("All", "Game")][string]$Target = "All",
     [switch]$SkipSigning,
     [switch]$AcceptInconclusivePerformance,
+    [switch]$RetainDevelopmentPreviewOnPerformanceMiss,
     [string]$SourceCommit,
     [string]$InputRoot,
     [string]$ReleaseDir,
@@ -200,14 +201,32 @@ $UsesExplicitInputs = -not [string]::IsNullOrWhiteSpace($PublicSourceRoot) -or
     -not [string]::IsNullOrWhiteSpace($DependencyReport) -or
     -not [string]::IsNullOrWhiteSpace($PrivacyReport) -or
     -not [string]::IsNullOrWhiteSpace($MapLoadReport)
+$DevelopmentPreviewRoot = $null
+if ($RetainDevelopmentPreviewOnPerformanceMiss) {
+    if (-not $SkipSigning -or $Target -ne 'All' -or $AcceptInconclusivePerformance -or $UsesExplicitInputs -or
+        [version]$ReleaseVersion -lt [version]'3.0.0') {
+        throw 'Development preview retention requires a new unsigned release rehearsal without a performance waiver.'
+    }
+    $DevelopmentPreviewRoot = Join-Path $ProjectRoot 'tmp\release\development-preview'
+    if (Test-Path -LiteralPath $DevelopmentPreviewRoot) {
+        throw 'Development preview destination already exists.'
+    }
+}
 if ([version]$ReleaseVersion -ge [version]'3.0.0' -and
     -not $UsesExplicitInputs -and $Target -ne 'Game' -and
     -not (Test-Path -LiteralPath $ExistingWorkspaceStatePath -PathType Leaf)) {
-    if ($SourceCommit -cnotmatch '^[0-9a-f]{40}$') {
+    $FullCommitPattern = '^[0-9a-f]{40}$'
+    $SourceHead = [string](& git -C $ProjectRoot rev-parse --quiet --verify 'HEAD^{commit}')
+    if ($LASTEXITCODE -ne 0 -or $SourceHead -cnotmatch $FullCommitPattern) {
+        throw 'Automatic release preparation could not resolve HEAD to a full commit ID.'
+    }
+    if ($SkipSigning -and -not $SourceCommit) {
+        $SourceCommit = $SourceHead
+    }
+    if ($SourceCommit -cnotmatch $FullCommitPattern) {
         throw 'Automatic release preparation requires SOURCE_COMMIT as one full 40-digit commit ID.'
     }
-    $SourceHead = (& git -C $ProjectRoot rev-parse --verify HEAD).Trim()
-    if ($LASTEXITCODE -ne 0 -or $SourceHead -cne $SourceCommit) {
+    if ($SourceHead -cne $SourceCommit) {
         throw 'SOURCE_COMMIT does not match the current release checkout HEAD.'
     }
     $SourceStatus = @(& git -C $ProjectRoot status --porcelain=v1 --untracked-files=all)
@@ -216,6 +235,7 @@ if ([version]$ReleaseVersion -ge [version]'3.0.0' -and
         }).Count -ne 0) {
         throw 'Automatic release preparation requires a clean frozen source checkout.'
     }
+    Write-Host "[Release] Frozen source commit: $SourceCommit"
 }
 $SigningManifest = Join-Path $ResolvedGitHubDir "SHA256SUMS.txt"
 $Signature = Join-Path $ResolvedGitHubDir "SHA256SUMS.txt.asc"
@@ -332,10 +352,16 @@ if (-not (Test-Path -LiteralPath $ResolvedReleaseDir -PathType Container)) {
         $AcceptanceStatus = $StatusJson[0] | ConvertFrom-Json
         if ($AcceptanceStatus.state -in @("candidate_missing", "candidate_stale")) {
             Write-Host "[Release] Building and machine-verifying the exact player Candidate."
+            $PreviewArguments = @{}
+            if ($DevelopmentPreviewRoot) { $PreviewArguments.DevelopmentPreviewRoot = $DevelopmentPreviewRoot }
             & (Join-Path $ProjectRoot "scripts\ue\world\test\performance\run_kazan_playable_tour.ps1") `
-                -AcceptInconclusivePerformance:$AcceptInconclusivePerformance
+                -AcceptInconclusivePerformance:$AcceptInconclusivePerformance @PreviewArguments
             if ($LASTEXITCODE -ne 0) {
                 throw "Player Candidate machine acceptance failed."
+            }
+            if ($DevelopmentPreviewRoot -and
+                (Test-Path -LiteralPath (Join-Path $DevelopmentPreviewRoot 'performance-aggregate.json') -PathType Leaf)) {
+                return
             }
             $StatusJson = @(& $AcceptanceScript -Mode Status -ReleaseVersion $ReleaseVersion `
                     -AcceptInconclusivePerformance:$AcceptInconclusivePerformance)

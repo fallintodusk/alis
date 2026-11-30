@@ -150,7 +150,7 @@ class ComponentManifestTests(unittest.TestCase):
         source = "Plugins/UI/Test/Content/definition.json"
         manifest_path = "Plugins/UI/Test/Data/manifest.json"
         contract_path = "scripts/git/mirror/developer_asset_release.json"
-        contract = json.dumps({"asset_authorities": [{
+        authority = {
             "authority_kind": "generated_definition_manifest",
             "owner": "Test", "license_id": "MPL-2.0",
             "manifest_id": "test_definitions",
@@ -158,13 +158,15 @@ class ComponentManifestTests(unittest.TestCase):
                              "source_root": "Plugins/UI/Test/Content",
                              "schema_path": "Plugins/UI/Test/Data/object.schema.json"}],
             "manifest_path": manifest_path,
-        }]})
+        }
+        contract = {"schema_version": 2, "asset_authorities": [authority]}
         self._write(source, "{}")
-        self._write(contract_path, contract)
+        self._write(contract_path, json.dumps(contract))
         self._write(manifest_path, json.dumps({
             "owner": "Test",
             "manifest_id": "test_definitions",
-            "release_contract_sha256": hashlib.sha256(contract.encode()).hexdigest(),
+            "schema_version": generate_component_manifest.GENERATED_DEFINITION_MANIFEST_VERSION,
+            "authority_selection_sha256": generate_component_manifest.authority_selection_sha256(contract, authority),
             "assets": [{"source_path": source,
                         "asset_class": "ObjectDefinition",
                         "schema_path": "Plugins/UI/Test/Data/object.schema.json",
@@ -175,6 +177,20 @@ class ComponentManifestTests(unittest.TestCase):
         entry = next(item for item in self._generate()["entries"] if item["path"] == source)
         self.assertEqual("ue-in-process", entry["component_class"])
         self.assertEqual(manifest_path, entry["evidence"])
+        contract["world_authorities"] = [{"owner": "ProjectWorldData", "canonical_profiles": ["new_world"]}]
+        self._write(contract_path, json.dumps(contract, sort_keys=True))
+        self._commit("unrelated World selection")
+        self._retag()
+        self.assertIn(entry, self._generate()["entries"])
+
+        authority["distribution_class"] = "changed_selection"
+        self._write(contract_path, json.dumps(contract))
+        self._commit("owner selection drift")
+        self._retag()
+        with self.assertRaisesRegex(generate_component_manifest.ManifestError, "Invalid definition source authority"):
+            self._generate()
+        del authority["distribution_class"]
+        self._write(contract_path, json.dumps(contract))
         accepted = (self.repo_root / manifest_path).read_text()
         for mutation in ("root", "class", "schema", "duplicate", "identity"):
             invalid = json.loads(accepted)

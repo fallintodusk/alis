@@ -19,7 +19,7 @@ def validate_contracts(root: Path = REPO_ROOT) -> tuple[int, list[SchemaError]]:
     errors = []
     schemas = []
     for data in sorted((root / "Plugins/World").glob("*/Data")):
-        for directory in ("Profiles", "Runtime", "Presentation", "Authored"):
+        for directory in ("Profiles", "Runtime", "Presentation", "Authored", "ActorPlacement", "Effects"):
             files.extend(sorted((data / directory).rglob("*.json")))
         schemas.extend(sorted((data / "Schemas").rglob("*.json")))
     for contracts in sorted((root / "tools/World").glob("*/contracts")):

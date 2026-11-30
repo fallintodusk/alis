@@ -13,10 +13,8 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
-#include "HAL/FileManager.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
-#include "Misc/Paths.h"
 #include "RenderingThread.h"
 #include "UnrealClient.h"
 
@@ -171,7 +169,8 @@ bool ProjectWorldRuntimeScreenshotCapture::FCaptureSession::CaptureDepth(
 
 bool ProjectWorldRuntimeScreenshotCapture::FCaptureSession::Capture(
 	const FString& Path,
-	FString& OutError)
+	FString& OutError,
+	const FString& RejectedPath)
 {
 	if (!IsInitialized() || Path.IsEmpty())
 	{
@@ -183,23 +182,10 @@ bool ProjectWorldRuntimeScreenshotCapture::FCaptureSession::Capture(
 	FlushRenderingCommands();
 
 	FImage Image;
-	bool bSucceeded = FImageUtils::GetRenderTargetImage(State->RenderTarget, Image);
-	if (bSucceeded)
-	{
-		Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
-		bSucceeded = ProjectWorldScreenshotValidation::ValidatePixels(
-			Image.SizeX, Image.SizeY, Image.AsBGRA8(), OutError);
-	}
-	if (bSucceeded)
-	{
-		IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path), true);
-		bSucceeded = FImageUtils::SaveImageByExtension(*Path, Image);
-		if (!bSucceeded)
-		{
-			OutError = TEXT("The validated product-view capture could not be written.");
-		}
-	}
-	else if (OutError.IsEmpty())
+	const bool bReadImage = FImageUtils::GetRenderTargetImage(State->RenderTarget, Image);
+	const bool bSucceeded = bReadImage &&
+		ProjectWorldScreenshotValidation::ValidateAndSaveImage(Image, Path, RejectedPath, OutError);
+	if (!bReadImage && OutError.IsEmpty())
 	{
 		OutError = TEXT("The product-view render target could not be read.");
 	}
@@ -252,11 +238,22 @@ bool ProjectWorldRuntimeScreenshotCapture::FCaptureSession::IsInitialized() cons
 		State->RenderTarget != nullptr && State->CaptureActor->GetCaptureComponent2D() != nullptr;
 }
 
+ProjectWorldRuntimeScreenshotCapture::FCaptureSpec ProjectWorldRuntimeScreenshotCapture::MakePlayerContextSpec(const APawn& Pawn)
+{
+	const FVector TargetLocation = Pawn.GetActorLocation();
+	FCaptureSpec Spec;
+	Spec.CameraLocation = TargetLocation + FVector(-20000.0f, -20000.0f, 15000.0f);
+	Spec.CameraRotation = (TargetLocation - Spec.CameraLocation).Rotation();
+	Spec.SourceIdentity = TEXT("production_pawn_context");
+	return Spec;
+}
+
 bool ProjectWorldRuntimeScreenshotCapture::CapturePlayerContext(
 	UWorld& World,
 	APlayerController& PlayerController,
 	const FString& Path,
-	FString& OutError)
+	FString& OutError,
+	const FString& RejectedPath)
 {
 	const APawn* Pawn = PlayerController.GetPawn();
 	if (Pawn == nullptr)
@@ -264,13 +261,8 @@ bool ProjectWorldRuntimeScreenshotCapture::CapturePlayerContext(
 		OutError = TEXT("The product context has no production pawn.");
 		return false;
 	}
-	const FVector TargetLocation = Pawn->GetActorLocation();
-	FCaptureSpec Spec;
-	Spec.CameraLocation = TargetLocation + FVector(-20000.0f, -20000.0f, 15000.0f);
-	Spec.CameraRotation = (TargetLocation - Spec.CameraLocation).Rotation();
-	Spec.SourceIdentity = TEXT("production_pawn_context");
 	FCaptureSession Session;
-	return Session.Initialize(World, Spec, OutError) &&
+	return Session.Initialize(World, MakePlayerContextSpec(*Pawn), OutError) &&
 		Session.WarmUp(3, OutError) &&
-		Session.Capture(Path, OutError);
+		Session.Capture(Path, OutError, RejectedPath);
 }

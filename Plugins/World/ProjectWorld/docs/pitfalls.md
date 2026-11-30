@@ -5,6 +5,104 @@ the area; add an entry after fixing a non-trivial bug.
 
 Format: Symptom / Root cause / Fix / File / Regression test.
 
+## A height fog cutoff can split a volumetric cloud into gray patches
+
+**Symptom.** Portions of a cloud develop hard gray contours as the player
+turns or the cloud moves. Turning height fog off removes the hard contours.
+
+**Root cause.** In Unreal's `HeightFogCommon.ush`, `GetExponentialHeightFog`
+sets transmittance to one and directional inscattering to zero when the
+sample is beyond `FogCutoffDistance`. Adjacent cloud samples can fall on
+opposite sides of this hard switch. The cutoff can split the same cloud in
+both early and late fog composition.
+
+**Fix.** Disable the hard distance cutoff. Use the native
+[height fog end distance](../../ProjectLight/docs/architecture/structure.md#composition-and-contracts)
+to cap accumulated haze and height falloff to taper density upward. Check
+foreground clarity, the distant skyline, and cloud contrast at several angles.
+
+**File.** The shared `ProjectLight.Haze` preset in
+[DefaultGame.ini](../../../../Config/DefaultGame.ini).
+
+**Regression check.** Compare the same cloud field from several flight
+angles with the cutoff changed, disabled, and with fog fully off. A changed
+cutoff can move the seam. The continuous haze should preserve the skyline
+without a hard boundary across clouds. Check the effective startup values
+and capture day and night views after exposure settles.
+
+## A map census can miss a deleted placement package
+
+**Symptom.** Geometry Apply reports success while an accepted placement
+anchor package is missing.
+
+**Root cause.** The map census checks files it can find against global
+ownership. Placement has its own manifest, so the map's list of required
+files never includes the missing anchor.
+
+**Fix.** Follow the [placement authority checks](../../../../scripts/ue/world/README.md#actor-placement).
+
+**File.** [Carried placement check](../../../../scripts/ue/world/realization_candidate_manifests.ps1).
+
+**Regression test.** The [native placement fixture](../../../../scripts/ue/world/test/integration/actor_placement.ps1)
+refuses missing and modified anchors and audits the restored two-stage world.
+
+## A gameplay haze preset can republish geometry manifests
+
+**Symptom.** A fog-only change through full World Apply rewrote 22 saved actor
+packages and republished 12 generated layer manifests across Kazan and
+Manhattan. The geometry artifact digests stayed identical.
+
+**Root cause.** Presentation actors carry the entire presentation profile
+hash. The Apply path also includes that hash in layer input identities, even
+for layers that consume no fog settings.
+
+**Fix.** Use the [runtime presentation decision guide](daylight_composition.md#choosing-where-to-store-a-presentation-setting)
+to select the smallest owning path. The shared gameplay haze is applied at
+startup through ProjectLight. Fog-only tuning can then be verified without
+republishing saved World authority.
+
+**File.** [Presentation realization](../Source/ProjectWorldEditor/Private/ProjectWorldPresentationRealization.cpp)
+and [layer input identity](../../../../scripts/ue/world/realization_layer_operation.ps1).
+
+**Regression test.** `Project.World.Realization.Presentation.DaylightLifecycle`
+checks valid and invalid runtime haze on a saved fixture. The both-city
+`Project.World.Diagnostics.Presentation.DaylightPlayer` readback and the
+generated authority audit cover the player effect and saved artifact digests.
+
+## A rejected tour frame can be mistaken for an earlier screenshot
+
+**Symptom.** A performance receipt rejects a dark frame while a screenshot
+from the same run looks bright.
+
+**Root cause.** Correctness and performance capture separate frames. Discarding
+the rejected pixels leaves only the earlier correctness image to inspect.
+
+**Fix.** Retain the rejected PNG beside the requested tour screenshot and bind
+its SHA-256, camera, capture frame and sampled environment UTC to the rejection.
+The accepted screenshot path remains reserved for validated frames.
+
+**File.** [Screenshot validation](../Source/ProjectWorld/Private/Presentation/ProjectWorldScreenshotValidation.cpp).
+
+**Regression test.** `Project.World.Presentation.ScreenshotValidation` verifies
+that a retained near-black PNG reproduces the rejection and that a valid image
+writes only the accepted output.
+
+## A saved comparison report can hide a rejected diagnostic image
+
+**Symptom.** The elevated night proof reports `accepted=0` for its image
+alongside a successful overall receipt.
+
+**Root cause.** Writing the comparison report succeeds even when the pixel
+validator rejects the image.
+
+**Fix.** Propagate the validator verdict into the overall receipt and exit
+status. Keep the image and its comparison report for inspection.
+
+**File.** [Grounded night proof](../Source/ProjectWorld/Private/Presentation/ProjectWorldGroundedNightProof.cpp).
+
+**Regression test.** `Project.World.Presentation.ElevatedNightProofReceipt`
+checks blank and valid PNGs and an unwritable report destination.
+
 ## Identical daylight data can hide unregistered components
 
 **Symptom.** Reapplying the same profile reports no work, but Time refuses its

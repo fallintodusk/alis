@@ -193,6 +193,9 @@ struct PROJECTDEFINITIONGENERATOR_API FDefinitionTypeInfo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString SourcePathPropertyName = TEXT("SourceJsonPath");
 
+	// Top-level schema requirements for types that enforce them during import.
+	TArray<FString> RequiredJsonFields;
+
 	/** Generator version - increment when schema changes */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 GeneratorVersion = 1;
