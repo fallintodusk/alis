@@ -105,27 +105,20 @@ function Get-ProjectReleasePreflightCommands {
             $kind = if ($path.EndsWith('.Tests.ps1')) { 'Pester' } elseif ($path.EndsWith('.py')) {
                 'Python'
             } else { 'PowerShell' }
-            $commands.Add([pscustomobject]@{ Kind = $kind; Path = $path })
+            $parallelSafe = $path -cin @(
+                'scripts/ue/package/tests/test_prepare_release.py'
+                'scripts/ue/package/tests/test_prepare_release_v4.py'
+            )
+            $commands.Add([pscustomobject]@{ Kind = $kind; Path = $path; ParallelSafe = $parallelSafe })
         }
     }
     return @($commands)
 }
-$plan = Get-ProjectReleasePreflightPlan -RepositoryRoot $repoRoot -Base $Base -Owner $Owner
-$paths = $plan.changed_paths
-$owners = $plan.owners
-$commands = $plan.commands
-if ($PlanOnly) {
-    $plan | ConvertTo-Json -Depth 12
-    return
-}
-$outputRoot = Join-Path $repoRoot ('tmp/release/preflight/' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
-$results = [Collections.Generic.List[object]]::new()
-foreach ($command in $commands) {
-    $path = Join-Path $repoRoot $command.Path
-    $log = Join-Path $outputRoot (([IO.Path]::GetFileName($path)) + '.log')
-    Write-Host "Release preflight: $($command.Kind) $($command.Path)"
-    switch ($command.Kind) {
+function Invoke-ProjectReleasePreflightCommand {
+    param([string]$Kind, [string]$Path, [string]$Log)
+
+    $ErrorActionPreference = 'Stop'
+    switch ($Kind) {
         'Pester' {
             $previousTestPath = $env:PROJECT_RELEASE_PREFLIGHT_TEST_PATH
             $env:PROJECT_RELEASE_PREFLIGHT_TEST_PATH = $path
@@ -152,10 +145,83 @@ foreach ($command in $commands) {
                 -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError ($log + '.stderr')
         }
     }
-    $code = $process.ExitCode
-    $results.Add([pscustomobject]@{ command = $command; exit_code = $code; log = $log; stderr = $log + '.stderr' })
-    if ($code -ne 0) { throw "Focused preflight failed at $($command.Path). See $log" }
+    return $process.ExitCode
 }
+
+function Invoke-ProjectReleasePreflightBatch {
+    param([object[]]$Commands, [string]$RepositoryRoot, [string]$OutputRoot)
+
+    $results = [Collections.Generic.List[object]]::new()
+    $workers = [Collections.Generic.List[object]]::new()
+    try {
+        foreach ($command in $Commands) {
+            $path = Join-Path $RepositoryRoot $command.Path
+            $log = Join-Path $OutputRoot (([IO.Path]::GetFileName($path)) + '.log')
+            Write-Host "Release preflight $($command.Kind) $($command.Path)"
+            $result = [pscustomobject]@{ command = $command; exit_code = $null; log = $log; stderr = $log + '.stderr' }
+            $results.Add($result)
+            if ($Commands.Count -eq 1) {
+                $result.exit_code = Invoke-ProjectReleasePreflightCommand -Kind $command.Kind -Path $path -Log $log
+                continue
+            }
+            $shell = [PowerShell]::Create()
+            $worker = [pscustomobject]@{ Shell = $shell; Result = $result; Pending = $null }
+            $workers.Add($worker)
+            $body = (Get-Command Invoke-ProjectReleasePreflightCommand).ScriptBlock.ToString()
+            $null = $shell.AddScript($body).AddArgument($command.Kind).AddArgument($path).AddArgument($log)
+            $worker.Pending = $shell.BeginInvoke()
+        }
+        foreach ($worker in $workers) {
+            $codes = @($worker.Shell.EndInvoke($worker.Pending))
+            if ($worker.Shell.HadErrors -or $codes.Count -ne 1 -or $null -eq $codes[0]) {
+                throw "Cannot collect preflight result for $($worker.Result.command.Path). See $($worker.Result.log)"
+            }
+            $worker.Result.exit_code = [int]$codes[0]
+        }
+    }
+    finally {
+        foreach ($worker in $workers) {
+            if ($worker.Pending) { $null = $worker.Pending.AsyncWaitHandle.WaitOne() }
+            $worker.Shell.Dispose()
+        }
+    }
+    return $results
+}
+
+function Invoke-ProjectReleasePreflightChecks {
+    param([object[]]$Commands, [string]$RepositoryRoot, [string]$OutputRoot)
+
+    for ($index = 0; $index -lt $Commands.Count; $index++) {
+        $batch = @($Commands[$index])
+        $eligible = $Commands[$index].PSObject.Properties['ParallelSafe']
+        if ($eligible -and $eligible.Value -eq $true -and $index + 1 -lt $Commands.Count) {
+            $next = $Commands[$index + 1].PSObject.Properties['ParallelSafe']
+            if ($next -and $next.Value -eq $true) {
+                $index++
+                $batch += $Commands[$index]
+            }
+        }
+        foreach ($result in @(Invoke-ProjectReleasePreflightBatch -Commands $batch `
+                    -RepositoryRoot $RepositoryRoot -OutputRoot $OutputRoot)) {
+            if ($result.exit_code -ne 0) {
+                throw "Focused preflight failed at $($result.command.Path). See $($result.log)"
+            }
+            $result
+        }
+    }
+}
+
+$plan = Get-ProjectReleasePreflightPlan -RepositoryRoot $repoRoot -Base $Base -Owner $Owner
+$paths = $plan.changed_paths
+$owners = $plan.owners
+if ($PlanOnly) {
+    $plan | ConvertTo-Json -Depth 12
+    return
+}
+$outputRoot = Join-Path $repoRoot ('tmp/release/preflight/' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
+$results = @(Invoke-ProjectReleasePreflightChecks -Commands $plan.commands `
+    -RepositoryRoot $repoRoot -OutputRoot $outputRoot)
 & git -C $repoRoot diff --check
 if ($LASTEXITCODE -ne 0) { throw 'Diff hygiene failed.' }
 foreach ($relative in @($paths | Sort-Object -Unique)) {

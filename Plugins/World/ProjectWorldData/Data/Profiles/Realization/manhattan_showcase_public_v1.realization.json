@@ -5,7 +5,7 @@
   "world_data_plugin": "ProjectWorldData",
   "canonical_profile_id": "manhattan_showcase_v1",
   "map_package": "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
-  "runtime_profile_id": "manhattan_showcase_512_1536_v1",
+  "runtime_profile_id": "manhattan_showcase_public_512_1536_v1",
   "protected_authored_roots": [
     "/ProjectWorldData/Authored/"
   ],

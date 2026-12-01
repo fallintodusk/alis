@@ -7,6 +7,7 @@ Describe 'Uncooked real-map gameplay admission' {
         $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../..'))
         . (Join-Path $repoRoot 'scripts/ue/world/test/integration/uncooked_playable_tour_contract.ps1')
         . (Join-Path $repoRoot 'scripts/ue/world/test/performance/project_world_product_route_arguments.ps1')
+        . (Join-Path $PSScriptRoot 'performance/project_world_packaged_game.ps1')
         $script:operation = [pscustomobject]@{
             Map = '/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase'
             Runtime = 'manhattan_showcase_512_1536_v1'; RuntimeHash = 'a' * 64

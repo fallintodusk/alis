@@ -60,7 +60,7 @@ Causes and fixes:
 - **MRQ is writing the mp4 directly.** Switch to PNG sequence + ffmpeg. UE's built-in encoder uses very high bitrates.
 - **CRF too low.** Trailer encode at `-crf 18`. Quick share at `-crf 23`. See [ffmpeg.md](ffmpeg.md).
 - **Wrong preset.** `-preset slow` shrinks the file vs. `medium`/`fast` at no quality cost (only encode time).
-- **h264 when h265 is acceptable.** h265 saves 30-50% at the same quality. See [ffmpeg.md#smaller-file-same-quality-h265](ffmpeg.md#smaller-file-same-quality-h265).
+- **Codec choice.** For smaller review files, see the [compact HEVC recipe](ffmpeg.md#prores-mov-re-encode-nvenc-hevc-hardware-accelerated) and verify playback in the intended player.
 
 ## Output file plays in VLC but not in browser/Discord
 

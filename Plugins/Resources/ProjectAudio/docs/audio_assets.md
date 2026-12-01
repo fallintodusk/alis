@@ -25,6 +25,8 @@ normal gameplay mix at the same gain and timestamp before tuning the graph.
 Generation and playback share the recipe's parameter validation, including
 the wind filter separation and call interval ordering. An invalid import
 leaves the last accepted descriptor intact.
+The [Editor Python test](../Tests/test_project_procedural_ambience_recipe.py)
+checks that the generated asset retains its accepted values after an invalid import.
 
 ### Sound Wave (SW_)
 

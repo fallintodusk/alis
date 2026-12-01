@@ -32,7 +32,9 @@ public class ProjectCinematic : ModuleRules
 		// rationale stays readable.
 		if (Target.bBuildEditor)
 		{
+			PrivateDependencyModuleNames.Add("MovieRenderPipelineCore");
 			PrivateDependencyModuleNames.Add("MovieRenderPipelineEditor");
+			PrivateDependencyModuleNames.Add("ProjectTime");
 			PrivateDependencyModuleNames.Add("UnrealEd"); // GEditor
 		}
 	}

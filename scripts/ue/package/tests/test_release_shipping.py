@@ -123,6 +123,10 @@ class ShippingProofFixture:
                    for arm in ("reference", "repeat")}}, city)
             development = copy.deepcopy(correctness)
             development["build_configuration"] = "Development"
+            benchmark_disabled = self.machine.get("development_performance") == "off"
+            if benchmark_disabled:
+                suffix = "-development-run-01" if city == "kazan" else "-run-01"
+                development["operation_id"] = city_doc["operation_id"] + suffix
             aggregate = {"schema_version": 1, "status": "accepted", "execution_count": 3,
                 "children": [{}, {}, {}], "total_sample_count": 900, "streaming_failures": 0,
                 "base_frame_p95_budget_ms": 16.67, "frame_p95_budget_ms": 16.67, "frame_p95_ms": 10.0,
@@ -131,15 +135,23 @@ class ShippingProofFixture:
                 "development_package_sha256": self.machine["development_package_sha256"],
                 "development_executable_sha256": self.machine["development_executable_sha256"]}
             if city == "kazan":
-                self._artifact(self.machine, "development_performance_aggregate", aggregate, city)
+                if not benchmark_disabled:
+                    self._artifact(self.machine, "development_performance_aggregate", aggregate, city)
                 self._artifact(self.machine, "development_run_01_correctness", development, city)
                 self._artifact(self.machine, "development_run_01_log", self.log.encode(), city)
             else:
-                development_doc = {"runtime_profile_sha256": manhattan_runtime_hash, "performance": aggregate,
-                                   "artifacts": {}, "artifact_sha256": {}}
+                development_doc = {"runtime_profile_sha256": manhattan_runtime_hash, "artifacts": {}, "artifact_sha256": {}}
+                if benchmark_disabled:
+                    development_doc.update(status="accepted", development_performance="off", operation_id=city_doc["operation_id"],
+                        source_revision=self.machine["revision"], source_state_sha256=self.machine["source_state_sha256"],
+                        package_payload_sha256=self.machine["development_package_sha256"],
+                        executable_sha256=self.machine["development_executable_sha256"])
+                else:
+                    development_doc["performance"] = aggregate
                 self._artifact(development_doc, "run-01_correctness", development, city)
                 self._artifact(development_doc, "run-01_log", self.log.encode(), city)
-                self._artifact(self.machine, "manhattan_development_performance", development_doc, city)
+                name = "manhattan_development_correctness" if benchmark_disabled else "manhattan_development_performance"
+                self._artifact(self.machine, name, development_doc, city)
                 self._artifact(self.machine, "manhattan_shipping_proof", city_doc, city)
 
     def _artifact(self, document: dict, key: str, value: dict | bytes, city: str) -> None:
@@ -200,6 +212,24 @@ class ReleaseShippingTests(unittest.TestCase):
         result = self.module.validate_shipping_cities(self.machine, self.root)
         self.assertEqual({"kazan", "manhattan"}, set(result))
         self.assertEqual(5.228, result["manhattan"]["maximum_source_error_cm"])
+
+    def test_correctness_only_requires_cache_proof_and_records_unmeasured_review(self) -> None:
+        from release_performance import validate_machine_performance, validate_release_performance
+
+        root = self.root / "correctness-only"
+        fixture = ShippingProofFixture(root, {"development_performance": "off"})
+        self.module.validate_shipping_cities(fixture.machine, root)
+        review = validate_machine_performance(fixture.machine, source_root=root, require_recorded=False)
+        self.assertEqual("not_run", review["status"])
+        manifest = {"player_source": {**fixture.machine, "package_tree_sha256": fixture.machine["shipping_package_sha256"]},
+                    "performance_review": review}
+        validate_release_performance(manifest)
+        review["shipping_package_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "Unmeasured release performance review changed"):
+            validate_release_performance(manifest)
+        fixture._artifact(fixture.machine, "development_run_01_log", b"no cache evidence", "kazan")
+        with self.assertRaisesRegex(ValueError, "cache"):
+            self.module.validate_shipping_cities(fixture.machine, root)
 
     def test_accepted_machine_cannot_omit_manhattan_shipping(self) -> None:
         del self.machine["artifacts"]["manhattan_shipping_proof"]

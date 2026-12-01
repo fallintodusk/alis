@@ -13,7 +13,8 @@ Sequencer / Take Recorder
         -> trailer / web upload / archive
 ```
 
-UE handles capture and per-frame rendering. ffmpeg handles container, codec, size, and trim/concat. Do not try to do encoding inside UE - MRQ's built-in mp4 path is fragile compared to a clean image sequence + ffmpeg.
+UE handles capture and produces the master. FFmpeg encodes the
+[delivery file](ffmpeg.md#delivery-targets) and handles trim and concat.
 
 The unattended Kazan route is:
 
@@ -46,8 +47,8 @@ launcher Editor, binds the receipt to the accepted packaged release, and promote
 ## Conventions
 
 - **Default trailer master: Apple ProRes 422 HQ .mov.** Short stable shots (5-30 s) under a clean editor render directly to ProRes 422 HQ via the production preset. One self-contained file, then ffmpeg post-encodes to delivery mp4.
-- **PNG sequence** for long takes, resumable renders that may fail mid-way, or any shot that will be hand-graded in DaVinci/After Effects.
-- **EXR sequence** only when linear scene-referred colour, deep AOVs, or multi-channel compositing is needed.
+- **Frame sequence** for long or fragile captures and compositing. See
+  [sequence vs. ProRes](render_setup.md#sequence-vs-prores) for format and recovery choices.
 - **Final delivery mp4 is produced by ffmpeg, not MRQ.** UE's built-in mp4 path is fragile compared to a clean ProRes/sequence master + ffmpeg pass.
 - One MRQ preset per delivery target. The current source-controlled recipes own
   `Content/Cinematics/MP_Config_Dev.uasset` and `MP_Config_Prod.uasset`.

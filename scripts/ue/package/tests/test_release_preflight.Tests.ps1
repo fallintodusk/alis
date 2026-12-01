@@ -19,7 +19,9 @@ Describe 'Focused release preflight owner routing' {
                 $node.Name -ceq 'Get-ProjectReleasePesterCommand'
             }, $true)
         Set-Item Function:Get-ProjectReleasePesterCommand -Value $definition.Body.GetScriptBlock()
-        foreach ($name in @('Get-ProjectReleasePreflightPlan', 'Get-ProjectReleasePreflightCommands')) {
+        foreach ($name in @('Get-ProjectReleasePreflightPlan', 'Get-ProjectReleasePreflightCommands',
+                'Invoke-ProjectReleasePreflightCommand', 'Invoke-ProjectReleasePreflightBatch',
+                'Invoke-ProjectReleasePreflightChecks')) {
             $definition = $ast.Find({ param($node)
                     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
                     $node.Name -ceq $name
@@ -75,6 +77,51 @@ Describe 'Focused release preflight owner routing' {
         $plan = ($json -join "`n") | ConvertFrom-Json
         @($plan.commands | Where-Object { $_.Path -match '(package_release|realize_canonical|prepare_release_inputs|run_kazan_playable_tour|run_manhattan_showcase_prototype)' }).Count | Should -Be 0
         @($plan.commands | Where-Object { $_.Path.EndsWith('run_uncooked_playable_tour.ps1') }).Count | Should -Be 1
+    }
+    It 'allows only isolated assembly fixtures to overlap' {
+        $commands = @(Get-ProjectReleasePreflightCommands -Owners WorldRuntime,Projection,ReleaseAssembly)
+        @($commands | Where-Object ParallelSafe | ForEach-Object Path) | Should -Be @(
+            'scripts/ue/package/tests/test_prepare_release.py'
+            'scripts/ue/package/tests/test_prepare_release_v4.py'
+        )
+    }
+    It 'overlaps the approved pair and waits before running a serial command' {
+        $fixture = Join-Path $repoRoot ('tmp/release/preflight-tests/' + [Guid]::NewGuid().ToString('N'))
+        $fixtureRepositories.Add($fixture)
+        New-Item -ItemType Directory -Path $fixture | Out-Null
+        $body = @'
+$name = [IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
+$other = if ($name -eq 'first') { 'second' } else { 'first' }
+New-Item -ItemType File -Path (Join-Path $PSScriptRoot "$name.started") | Out-Null
+$deadline = [DateTime]::UtcNow.AddSeconds(5)
+while (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "$other.started"))) {
+    if ([DateTime]::UtcNow -gt $deadline) { exit 7 }
+    Start-Sleep -Milliseconds 50
+}
+New-Item -ItemType File -Path (Join-Path $PSScriptRoot "$name.finished") | Out-Null
+exit 0
+'@
+        foreach ($name in 'first', 'second') {
+            $body | Set-Content -LiteralPath (Join-Path $fixture "$name.ps1") -Encoding Ascii
+        }
+        @'
+foreach ($name in 'first', 'second') {
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "$name.finished"))) { exit 8 }
+}
+exit 0
+'@ | Set-Content -LiteralPath (Join-Path $fixture 'serial.ps1') -Encoding Ascii
+        $commands = @(
+            [pscustomobject]@{ Kind = 'PowerShell'; Path = 'first.ps1'; ParallelSafe = $true }
+            [pscustomobject]@{ Kind = 'PowerShell'; Path = 'second.ps1'; ParallelSafe = $true }
+            [pscustomobject]@{ Kind = 'PowerShell'; Path = 'serial.ps1' }
+        )
+        $results = @(Invoke-ProjectReleasePreflightChecks -Commands $commands -RepositoryRoot $fixture -OutputRoot $fixture)
+        @($results | ForEach-Object { $_.command.Path }) | Should -Be @('first.ps1', 'second.ps1', 'serial.ps1')
+        @($results | ForEach-Object exit_code) | Should -Be @(0, 0, 0)
+        'exit 9' | Set-Content -LiteralPath (Join-Path $fixture 'first.ps1') -Encoding Ascii
+        { Invoke-ProjectReleasePreflightChecks -Commands $commands -RepositoryRoot $fixture -OutputRoot $fixture } |
+            Should -Throw '*Focused preflight failed at first.ps1*'
+        (Test-Path -LiteralPath (Join-Path $fixture 'second.ps1.log')) | Should -BeTrue
     }
     It 'keeps both rename endpoints, untracked paths and additive owners through the executed plan' {
         $fixture = Join-Path $repoRoot ('tmp/release/preflight-tests/' + [Guid]::NewGuid().ToString('N'))

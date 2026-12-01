@@ -22,10 +22,13 @@ matching filtered public source and developer payload, verifies an isolated
 payload install/build and both public maps, composes the combined release, and
 resumes the same bytes for signing. It performs no GitHub write.
 
-Unsigned mode runs the machine-owned gates and prepares one complete review
-directory without approval, GPG, or a GitHub write. For a fresh 3.0.0 or later
-candidate, it pins the clean checkout's HEAD. An optional
-`SOURCE_COMMIT=<40-digit-commit>` explicitly asserts the expected HEAD.
+For a fresh 3.0.0 or later candidate, `make release` pins the clean checkout's
+HEAD. Use `SOURCE_COMMIT=<40-digit-commit>` to assert the expected HEAD.
+Fresh preparation runs the machine-owned gates and stops at the unsigned
+review directory in either signing mode.
+Fresh 3.0.0 or later releases check the pinned World Python immediately after
+source admission. A host failure stops before candidate validation or input
+replacement.
 After human review, explicit `RTAG` selects the mirror-owned reviewed publication
 route; bare `make mirror` remains generic. The final signed invocation is the
 explicit Product/terms/rights approval action: it refuses a changed public Git
@@ -46,18 +49,9 @@ temporary detached checkout at HEAD or the full SHA specified by
 `SOURCE_COMMIT`. Each run retains its logs under
 `tmp/release/commit-check/vX.Y.Z/<commit>-<run>/`. A passing run places the
 verified unsigned workspace in the `vX.Y.Z/` subdirectory of that run.
-If Kazan or Manhattan finishes its Development checks with a pooled frame
-p95 over budget, the local Make target prints `RELEASE REJECTED` and keeps the exact
-Development package and aggregate in `development-preview/` under that run.
-Launch `development-preview/package/Windows/Alis.exe` for local playtesting.
-The local command can exit successfully after retaining that package. The
-aggregate retains its rejected status, and only the verified unsigned workspace
-can go to review, signing, or publication. The selected commit must include
-preview retention support.
-
-For automation that requires an unsigned release workspace, call the same
-rehearsal directly. It exits nonzero on rejection after retaining any eligible
-Development preview and printing its path.
+The detached release runs the selected commit's coordinator and follows that
+revision's policy. Review its warnings in `stdout.log`. The check succeeds when
+the coordinator produces a verified unsigned release workspace.
 
 ```powershell
 powershell.exe -NoProfile -File scripts/ue/package/check_committed_release.ps1 -ReleaseVersion 3.0.0
@@ -303,10 +297,12 @@ checkout. This materialization is local to the disposable release worktree;
 the public source and developer payload still use their own allowlists.
 
 It generates public Kazan and Manhattan there from canonical authority and the
-declared public profiles. These reduced developer profiles omit vegetation but
-retain their pinned runtime profiles; the packaged player uses its separate
-full-layer territory profiles. Preparation validates and passes each matching
-runtime file before the World snapshot. The existing World
+declared public profiles using the pinned
+[World Python host](../../../tools/World/ExecutionEnvironment/README.md#commands).
+These reduced developer profiles omit vegetation and pin developer runtime
+profiles that keep environmental time enabled and omit the cosmetic stars.
+The sky material and texture lack developer payload approval. Preparation
+validates and passes each matching runtime file before the World snapshot. The existing World
 snapshot and transaction operate only inside that disposable checkout; the
 operator's ProjectWorldData is never their mutation target. No old projection
 under `tmp/release` is selected.
@@ -328,27 +324,64 @@ the World and source-to-canonical test route.
 
 ### Preparation preflight and failure triage
 
+For fresh automatic release preparation, `RELEASE_CHECKS` accepts comma-separated
+`check=mode` entries. Omitted checks use `run`. The selected options apply to a
+clean checkout. Detached committed checks use the selected revision's defaults.
+
+| Check | Additional modes |
+|---|---|
+| `performance` | `off` runs one Development correctness and material-cache route per city without frame-time sampling. The manifest records `not_run`. `reuse` requires a current, fully measured candidate and fails early if none matches. |
+| `reinstall` | `off` skips the repeat installation. The initial authenticated clean install is still required. |
+| `license`, `dependency`, `map-load`, `public-build` | `off` runs public input diagnostics only. Use `RELEASE_SIGN=0`. Omit both dependency and map-load checks when omitting the public build. |
+| `privacy` | `run` is required for public source projection. |
+
+```powershell
+make release 3.0.0 'RELEASE_CHECKS=performance=off,reinstall=off'
+make release 3.0.0 RELEASE_SIGN=0 'RELEASE_CHECKS=map-load=off'
+```
+
+Public diagnostics retain inputs under `tmp/release/diagnostic/` outside the
+release workspace. They stop before player validation and assembly. A fresh
+release verifies public inputs before building the player candidate. Resume a
+reviewed workspace from its recorded evidence. On resume, an explicit performance
+mode must match the manifest before the workspace adopts the game.
+
+The local release prints stage starts, outcomes, and durations. Packaged game
+waits report elapsed time every 30 seconds and show the live Development log
+path. Each attempt appends progress to `tmp/release/logs/vX.Y.Z/<run>/progress.jsonl`
+as it runs. The terminal attempt event records total elapsed time and the
+outcome, including a successful pause for review or a retained rejected
+preview. Informational milestones use `INFO`. Failed stages record a bounded
+error message. Public World compiler,
+realization, actor-placement, and installed verification failures can retain
+redacted evidence and log excerpts with paths relative to the journal. Rollback
+uses the original worktree cleanup path.
+
+The detached committed-source check opens its journal before workspace checkout
+and LFS materialization. It prints its own wait progress and keeps the child
+console output, journal, and retained excerpts under its run directory.
+
+Automatic public-input preparation materializes the committed asset inventory
+as one batch. Each explicit required path and the declared definition hashes
+are still checked before the isolated Editor build.
+
+Focused preflight overlaps at most two explicitly approved independent
+fixtures. Each child keeps its own stdout and stderr logs. Other commands run
+serially, and the next batch starts only after the current children finish.
+
 Packaged performance measurement belongs only to explicitly requested release
 acceptance. Architectural review and focused preflight use fixtures and report
 the remaining release gate without running its benchmark.
 
-On an operator-declared unqualified busy host, the release command supports
-`RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE=1` (PowerShell:
-`-AcceptInconclusivePerformance`). The default is off. This explicitly accepts
-residual performance risk; it does not change the performance calculator or its
-target. Both cities still run their authenticated native gameplay and streaming
-routes. Only a valid aggregate's budget rejection can become an INCONCLUSIVE
-release decision. Missing evidence, abnormal exits and other correctness failures
-remain refusals. The native rejected receipts and reasons remain unchanged; the
-composite and release manifest retain the decision, candidate identities and
-receipt hashes. Resuming such a workspace also requires the explicit flag.
-
-```powershell
-make release X.Y.Z RELEASE_SIGN=0 SOURCE_COMMIT=<40-digit-commit> RELEASE_ACCEPT_INCONCLUSIVE_PERFORMANCE=1
-```
-
-This operation accepts an inconclusive absolute benchmark, never a performance
-PASS. The acceptance policy is owned by [release performance acceptance](release_performance.py).
+Performance budget misses are advisory for release preparation, unsigned
+rehearsals, and signing the reviewed workspace. After verifying the manifest,
+the release coordinator reports the observed frame p95 and budget once per city
+that missed in the console and progress journal. The native receipt keeps its
+rejected measurement. The release manifest retains each city's decision,
+candidate identity, and receipt hash. Advisory performance requires no separate
+operator authorization. Gameplay, streaming, abnormal exits, and incomplete or
+invalid evidence still block release. The evidence
+contract is owned by [release performance acceptance](release_performance.py).
 
 ```powershell
 .\scripts\ue\package\run_release_preflight.ps1 -PlanOnly
@@ -377,7 +410,7 @@ checkout. After a failure, read the first failed stage and use its row:
 |---|---|---|
 | Product gameplay, movement, collision and streaming | [Uncooked World gameplay admission](../world/README.md#uncooked-gameplay-admission) and directly affected policy/receipt fixtures | First native product or traversal error; source/module identity and no-mutation receipt |
 | World profiles and schemas | [World release impact routing](../world/README.md#release-impact-routing) | Inline-schema or affected-consumer validation failure; World plan requirements |
-| Committed inputs and World projection | `test_public_world_projection.ps1` and `test_isolated_source_workspace.ps1` under `scripts/ue/package/tests/` | Isolated LFS/build output or the terminal's structured realizer code and detail; the disposable checkout removes its local receipt and log |
+| Committed inputs and World projection | `test_public_world_projection.ps1` and `test_isolated_source_workspace.ps1` under `scripts/ue/package/tests/` | Attempt journal, retained compiler or realizer excerpts, and isolated LFS/build console output |
 | Public manifest and source selection | `test_stage_public_world_manifests.py` and `test_public_source_projection.py` under `scripts/git/mirror/tests/` | Manifest hash or public-source privacy report |
 | Windows/WSL mirror handoff | `test_mirror_linked_worktree.ps1` under `scripts/git/mirror/tests/`; source-only dry run when the adapter changes | Mirror report and Git handoff error |
 | Developer payload, installation, and dependency rules | `test_developer_payload.py` and `test_developer_dependency_audit.py` under `scripts/git/mirror/tests/` | Projected manifest SHA-256, installer output, or rejected package/code/reason in the retained release log |
@@ -389,8 +422,8 @@ checkout must build and load both generated maps; fixtures cannot establish that
 
 #### Triage a packaged performance miss
 
-For a performance-only rejection, preserve the receipt and playable build and
-report the affected city, measured p95, and budget. Authenticate the retained
+When investigating a measured budget miss, preserve the receipt and playable
+build and report the affected city, measured p95, and budget. Authenticate the retained
 payload and use at most one comparable replay, counting evidence already
 available. Match the route, settings, effective clock mode, and host conditions.
 Before/after CPU and GPU samples describe those windows. Use in-run samples
@@ -400,9 +433,8 @@ If the replay passes or the comparison is inconclusive, record the result and
 hand the build back for operator review. Profile a focused section only when
 the slowdown repeats under comparable conditions or the operator supplies a
 specific player repro. State which decision the capture can change before
-running it. Preserve the measured acceptance verdict and use the existing
-release policy for any operator decision on residual risk. Correctness or
-evidence failures follow their own triage.
+running it. Preserve the measured verdict in the release evidence. Correctness
+or evidence failures follow their own triage.
 
 Before requesting a frozen commit after a late failure, explicitly authorized
 diagnostic continuation may exercise every remaining unsigned stage using the

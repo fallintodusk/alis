@@ -192,8 +192,17 @@ def validate_shipping_cities(machine: dict, source_root: Path) -> dict:
     manhattan = read_json(_path(machine, "manhattan_shipping_proof", source_root))
     authenticate_artifacts(manhattan, source_root)
     materials = read_json(source_root / MATERIAL_MANIFEST).get("records", [])
-    development = read_json(_path(machine, "manhattan_development_performance", source_root))
+    mode = machine.get("development_performance", "run")
+    _require(mode in ("run", "off"), "Unknown Development performance mode")
+    development = read_json(_path(machine, "manhattan_development_correctness" if mode == "off"
+                                  else "manhattan_development_performance", source_root))
     authenticate_artifacts(development, source_root)
+    if mode == "off":
+        _require(development.get("status") == "accepted" and development.get("development_performance") == "off" and
+                 all(development.get(key) == machine.get(machine_key) and machine.get(machine_key) is not None
+                     for key, machine_key in (("source_revision", "revision"), ("source_state_sha256", "source_state_sha256"),
+                       ("package_payload_sha256", "development_package_sha256"), ("executable_sha256", "development_executable_sha256"))),
+                 "Manhattan Development correctness belongs to another candidate or failed")
     result = {}
     for city, document in (("kazan", machine), ("manhattan", manhattan)):
         _require(all(document.get(key) == machine.get(key) and machine.get(key) is not None for key in
@@ -219,17 +228,22 @@ def validate_shipping_cities(machine: dict, source_root: Path) -> dict:
         _require(_same_path(correctness.get("screenshot"), _path(document, "shipping_product_screenshot", source_root), source_root),
                  "Shipping product viewport belongs to another process")
         dev_document = machine if city == "kazan" else development
-        aggregate = (read_json(_path(machine, "development_performance_aggregate", source_root))
-                     if city == "kazan" else development.get("performance", {}))
-        performance_decision(aggregate, machine.get("status") == "accepted_with_performance_waiver")
-        _require(all(aggregate.get(key) == machine.get(machine_key) and machine.get(machine_key) is not None
-                     for key, machine_key in (("source_revision", "revision"), ("source_state_sha256", "source_state_sha256"),
-                         ("development_package_sha256", "development_package_sha256"),
-                         ("development_executable_sha256", "development_executable_sha256"))) and
-                 aggregate.get("runtime_profile_sha256") == correctness.get("runtime_profile_sha256"),
-                 "Shipping cache generation observation belongs to another source/package candidate")
+        if mode == "run":
+            aggregate = (read_json(_path(machine, "development_performance_aggregate", source_root))
+                         if city == "kazan" else development.get("performance", {}))
+            performance_decision(aggregate, machine.get("status") == "accepted_with_performance_waiver")
+            _require(all(aggregate.get(key) == machine.get(machine_key) and machine.get(machine_key) is not None
+                         for key, machine_key in (("source_revision", "revision"), ("source_state_sha256", "source_state_sha256"),
+                             ("development_package_sha256", "development_package_sha256"),
+                             ("development_executable_sha256", "development_executable_sha256"))) and
+                     aggregate.get("runtime_profile_sha256") == correctness.get("runtime_profile_sha256"),
+                     "Shipping cache generation observation belongs to another source/package candidate")
         prefix = "development_run_01" if city == "kazan" else "run-01"
         dev_correctness = read_json(_path(dev_document, f"{prefix}_correctness", source_root))
+        if mode == "off":
+            operation = dev_document["operation_id"] + ("-development-run-01" if city == "kazan" else "-run-01")
+            _require(dev_correctness.get("status") == "accepted" and dev_correctness.get("operation_id") == operation,
+                     f"Development correctness proof failed: {city}")
         _require(dev_correctness.get("build_configuration") == "Development" and
                  all(dev_correctness.get(key) == correctness.get(key) for key in
                      ("map_package", "runtime_profile", "runtime_profile_sha256")), "Shipping cache observation belongs to another city")

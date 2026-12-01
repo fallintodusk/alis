@@ -84,6 +84,14 @@ That single fact decides the whole visual language.
 Motion is the argument. A static wide could be a photograph; only relative motion
 between near and far proves the depth is real.
 
+For a street-to-river reveal, scout an eye-height gap that opens onto the bank.
+Keep the far shore readable as the camera turns and the reflection opens up.
+See [packaged-game scouting](raw_capture.md#packaged-game-footage) for pose proof.
+
+In a daylight timelapse, keep a block, tower or shoreline readable while the
+light moves. A settled camera helps compare shadow length. A moving camera can
+follow the sun, then turn toward another part of the city as the light changes.
+
 Each move says something different, and the shot should be chosen for what it
 needs to say:
 
@@ -106,8 +114,8 @@ geometry shear against each other and the eye keeps working.
 
 ## Rhythm
 
-- Capture long, cut short. Fifteen to thirty seconds per take with a still hold at
-  each end, so an editor can trim, dissolve, retime or let a shot breathe.
+- Capture the complete move with usable framing at both ends. Give a long flight
+  distinct views that build toward its arrival.
 - Vary between takes. Different altitude, lens or direction each time. Eight
   similar drone shots are one shot repeated eight times.
 - Open on proof, not on branding.

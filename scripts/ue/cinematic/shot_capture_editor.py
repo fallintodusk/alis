@@ -8,6 +8,7 @@ binds to no Candidate, and writes to its own root.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -18,6 +19,7 @@ import unreal
 
 
 PLAN_ENV = "PROJECT_CINEMATIC_SHOT_PLAN"
+PLAN_HASH_ENV = "PROJECT_CINEMATIC_SHOT_PLAN_SHA256"
 STATUS_ENV = "PROJECT_CINEMATIC_SHOT_STATUS"
 OUTPUT_ENV = "PROJECT_CINEMATIC_SHOT_OUTPUT"
 PREVIEW_ENV = "PROJECT_CINEMATIC_SHOT_PREVIEW"
@@ -59,17 +61,10 @@ def _object_path(package_path: str) -> str:
 
 
 def _read_plan() -> dict[str, object]:
-    plan = json.loads(Path(os.environ[PLAN_ENV]).read_text(encoding="utf-8"))
-    for field in ("id", "map", "duration", "fps", "fov", "camera"):
-        if field not in plan:
-            raise ValueError(f"Shot plan is missing '{field}'")
-    keys = plan["camera"]
-    times = [float(key["t"]) for key in keys]
-    if len(keys) < 2 or times != sorted(times) or len(set(times)) != len(times):
-        raise ValueError("Camera keys must be at least two and strictly increasing")
-    if abs(times[0]) > 1e-6 or abs(times[-1] - float(plan["duration"])) > 1e-6:
-        raise ValueError("Camera keys must span exactly 0 to duration")
-    return plan
+    data = Path(os.environ[PLAN_ENV]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != os.environ[PLAN_HASH_ENV]:
+        raise ValueError("Frozen plan bytes changed before the driver read them")
+    return json.loads(data)
 
 
 def _authenticate_editor_world(expected_map: str) -> str:
@@ -164,7 +159,8 @@ def main() -> None:
     _write_status("starting", id=plan["id"])
 
     loaded_map = _authenticate_editor_world(str(plan["map"]))
-    preset_path = str(plan.get("preset", DEFAULT_PRESET))
+    preview = os.environ.get(PREVIEW_ENV) == "1"
+    preset_path = "/Game/Cinematics/MP_Config_Dev" if preview else str(plan.get("preset", DEFAULT_PRESET))
     preset = unreal.load_asset(preset_path)
     if preset is None:
         raise ValueError(f"Preset could not be loaded: {preset_path}")
@@ -210,23 +206,37 @@ def main() -> None:
         width, height = (int(value) for value in plan["resolution"])
         output.set_editor_property("output_resolution", unreal.IntPoint(width, height))
 
-    if os.environ.get(PREVIEW_ENV) == "1":
+    daylight = plan.get("daylight")
+    if daylight is not None:
+        hold = float(daylight.get("advance_start_seconds", 0))
+        advance = float(daylight.get("advance_duration_seconds", 0))
+        clock = config.find_or_add_setting_by_class(unreal.ProjectCinematicDaylightSetting)
+        clock.set_is_enabled(True)
+        clock.set_editor_property("start_utc", daylight["start_utc"])
+        clock.set_editor_property("rate", float(daylight.get("rate", 0)))
+        clock.set_editor_property("advance_start_seconds", hold)
+        clock.set_editor_property("advance_duration_seconds", advance)
+
+    include_ui = plan.get("include_ui", not daylight or float(daylight.get("rate", 0)) == 0)
+    widgets = config.find_setting_by_class(unreal.MoviePipelineWidgetRenderer)
+    if widgets is not None and not include_ui:
+        widgets.set_is_enabled(False)
+
+    anti_aliasing = config.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting)
+    if preview:
         # A preview answers "is the framing and the motion right", which survives a
         # quarter of the linear resolution and a single temporal sample. Streaming
         # and camera path are untouched, so what a preview shows about void walls
         # and composition still holds at production.
         output.set_editor_property("output_resolution", unreal.IntPoint(480, 270))
-        config.find_or_add_setting_by_class(
-            unreal.MoviePipelineAntiAliasingSetting
-        ).set_editor_property("temporal_sample_count", 1)
+        anti_aliasing.set_editor_property("temporal_sample_count", 1)
 
     # World Partition streams asynchronously, so the first rendered frame needs the
     # cells already resident. Warm-up is unconditional; there is no knob for the
     # loaded extent because none was found to work - see docs/cinematics/raw_capture.md.
-    config.find_or_add_setting_by_class(
-        unreal.MoviePipelineAntiAliasingSetting
-    ).set_editor_property("engine_warm_up_count", WARM_UP_TICKS)
+    anti_aliasing.set_editor_property("engine_warm_up_count", WARM_UP_TICKS)
 
+    resolution = output.get_editor_property("output_resolution")
     _write_status(
         "queued",
         map=loaded_map,
@@ -234,6 +244,12 @@ def main() -> None:
         camera_binding=camera_binding,
         preset=preset_path,
         frames=total_frames,
+        width=resolution.x,
+        height=resolution.y,
+        plan_sha256=os.environ[PLAN_HASH_ENV],
+        include_ui=include_ui,
+        widget_renderer_enabled=widgets is not None and widgets.is_enabled(),
+        temporal_samples=anti_aliasing.get_editor_property("temporal_sample_count"),
         scalability=CAPTURE_SCALABILITY,
         engine_version=unreal.SystemLibrary.get_engine_version(),
     )

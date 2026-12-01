@@ -49,9 +49,10 @@ if ($ReleaseSource -notmatch '(?s)if \(\$HasSigningManifest\).*Consumer-side rel
     throw "Verified signed releases must remove their superseded automatic inputs."
 }
 $InputsCleanupIndex = $ReleaseSource.IndexOf('$InputsToReplace')
-$PlayerGateIndex = $ReleaseSource.IndexOf('$AcceptanceScript')
-if ($InputsCleanupIndex -lt 0 -or $PlayerGateIndex -lt 0 -or $InputsCleanupIndex -gt $PlayerGateIndex) {
-    throw "Fresh automatic preparation must remove stale inputs before the player gate can fail."
+$PublicGateIndex = $ReleaseSource.IndexOf("-Stage 'Public release inputs'")
+$PlayerGateIndex = $ReleaseSource.IndexOf("-Stage 'Player candidate validation'")
+if ($InputsCleanupIndex -lt 0 -or $PublicGateIndex -le $InputsCleanupIndex -or $PlayerGateIndex -le $PublicGateIndex) {
+    throw "Fresh automatic preparation must replace stale public inputs before the player build."
 }
 
 function Write-PendingRelease {
@@ -159,41 +160,71 @@ if (Test-Path -LiteralPath $WorkspaceRoot) {
     throw "Release workspace fixture already exists: $WorkspaceRoot"
 }
 try {
+    $GuardConfigDir = Join-Path $GuardCheckout 'scripts\config'
     $GuardWorldDir = Join-Path $GuardCheckout 'scripts\ue\world'
     $GuardPerformanceDir = Join-Path $GuardWorldDir 'test\performance'
-    New-Item -ItemType Directory -Path $GuardPackageDir, $GuardPerformanceDir | Out-Null
-    Copy-Item -LiteralPath $ReleaseScript, (Join-Path $PackageDir 'release_platforms.py') -Destination $GuardPackageDir
-    foreach ($Helper in 'project_world_performance_evidence.ps1', 'project_world_development_preview.ps1') {
-        Copy-Item -LiteralPath (Join-Path $PackageDir "..\world\test\performance\$Helper") -Destination $GuardPerformanceDir
-    }
+    $GuardEnvironment = Join-Path $GuardCheckout 'tools\World\ExecutionEnvironment'
+    New-Item -ItemType Directory -Path $GuardConfigDir, $GuardPackageDir, $GuardPerformanceDir, $GuardEnvironment | Out-Null
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot 'Makefile') -Destination $GuardCheckout
+    '# Fixture' | Set-Content -LiteralPath (Join-Path $GuardConfigDir 'ue_env.mk') -Encoding Ascii
+    Copy-Item -LiteralPath $ReleaseScript, (Join-Path $PackageDir 'release_platforms.py'), `
+        (Join-Path $PackageDir 'release_check_policy.ps1'), `
+        (Join-Path $PackageDir 'release_progress.ps1'), (Join-Path $PackageDir 'prepare_release.py'), `
+        (Join-Path $PackageDir 'release_workspace.py'), (Join-Path $PackageDir 'release_performance.py') `
+        -Destination $GuardPackageDir
+    'fixture terms' | Set-Content -LiteralPath (Join-Path $GuardCheckout 'PRODUCT_TERMS.txt') -Encoding Ascii
+    '{}' | Set-Content -LiteralPath (Join-Path $GuardCheckout 'fixture.json') -Encoding Ascii
+    @'
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+if (Test-Path -LiteralPath (Join-Path $root 'tmp\deny-python')) { throw 'Fixture pinned Python unavailable.' }
+(Get-Command python).Source
+exit 0
+'@ | Set-Content -LiteralPath (Join-Path $GuardEnvironment 'resolve_python_host.ps1') -Encoding Ascii
     '/tmp/' | Set-Content -LiteralPath (Join-Path $GuardCheckout '.gitignore') -Encoding Ascii
     @'
-param($Mode, $ReleaseVersion, [switch]$AcceptInconclusivePerformance)
+param($Mode, $ReleaseVersion, [switch]$AcceptInconclusivePerformance, [switch]$SkipPerformanceBenchmark, [switch]$RequireMeasuredPerformance)
 if ($ReleaseVersion -eq '3.0.2') { return '{"state":"candidate_missing"}' }
 '{"state":"accepted","composite":"fixture.json"}'
 '@ | Set-Content -LiteralPath (Join-Path $GuardWorldDir 'accept_playable_tour_candidate.ps1') -Encoding Ascii
     @'
-param([switch]$AcceptInconclusivePerformance, [string]$DevelopmentPreviewRoot)
-if (!$DevelopmentPreviewRoot) { throw 'Fixture pooled performance rejected.' }
-. (Join-Path $PSScriptRoot 'project_world_performance_evidence.ps1')
-. (Join-Path $PSScriptRoot 'project_world_development_preview.ps1')
-$Root = (& git -C $PSScriptRoot rev-parse --show-toplevel).Replace('/', '\')
-$Candidate = Join-Path $Root 'tmp\fixtures\Candidate'
-New-Item -ItemType Directory -Path "$Candidate\Windows" | Out-Null
-'package bytes' | Set-Content -LiteralPath "$Candidate\Windows\Alis.exe" -Encoding Ascii
-$Digest = Get-ProjectWorldPackagePayloadDigest -Path $Candidate
-$Performance = [pscustomobject]@{
-    status = 'rejected'; streaming_failures = 0; frame_p95_budget_ms = 16.67; frame_p95_ms = 21.936
-    development_package = $Candidate; development_package_sha256 = $Digest
-}
-Save-ProjectWorldDevelopmentPreview -ProjectRoot $Root -PreviewRoot $DevelopmentPreviewRoot `
-    -PackageRoot $Candidate -Performance $Performance -City 'Manhattan'
-exit 0
+param([switch]$AcceptInconclusivePerformance, [switch]$SkipPerformanceBenchmark)
+if ($SkipPerformanceBenchmark) { throw 'Fixture started correctness-only player validation.' }
+if (!$AcceptInconclusivePerformance) { throw 'Fixture pooled performance rejected.' }
+throw 'Fixture continued after the performance budget miss.'
 '@ | Set-Content -LiteralPath (Join-Path $GuardPerformanceDir 'run_kazan_playable_tour.ps1') -Encoding Ascii
+    $PublicInputScript = Join-Path $PackageDir 'prepare_release_inputs.ps1'
+    $PublicInputAst = [System.Management.Automation.Language.Parser]::ParseFile($PublicInputScript, [ref]$null, [ref]$null)
+    $PublicInputBody = @'
+$root = (& git -C $PSScriptRoot rev-parse --show-toplevel).Replace('/', '\')
+if ($env:RELEASE_CHECKS -ceq 'performance=off,reinstall=off' -and ($DisabledChecks -join ',') -cne 'reinstall') {
+    throw 'Fixture did not receive the requested reinstall omission.'
+}
+if ($ReleaseVersion -ne '3.0.2' -and -not (Test-Path -LiteralPath (Join-Path $root 'tmp\enable-checkpoint'))) {
+    throw "Fixture received source commit: $SourceCommit"
+}
+if ($SourceCommit -cne (& git -C $root rev-parse HEAD)) { throw 'Fixture received wrong source commit.' }
+foreach ($directory in 'public-source', 'developer', 'reports') {
+    New-Item -ItemType Directory -Path (Join-Path $InputRoot $directory) -Force | Out-Null
+}
+foreach ($file in 'developer/fixture.developer-payload.json', 'developer/fixture.notices.json',
+        'reports/effective-component-manifest.json', 'reports/developer-dependency-report.json',
+        'reports/public-source-privacy.json', 'reports/public-world-map-load.json') {
+    '{}' | Set-Content -LiteralPath (Join-Path $InputRoot $file) -Encoding Ascii
+}
+New-Item -ItemType Directory -Path (Join-Path $root 'Saved\PackageRelease\KazanPlayableTour\Candidate') -Force | Out-Null
+exit 0
+'@
+    ($PublicInputAst.ParamBlock.Extent.Text + "`n" + $PublicInputBody) |
+        Set-Content -LiteralPath (Join-Path $GuardPackageDir 'prepare_release_inputs.ps1') -Encoding Ascii
     @'
-param($ReleaseVersion, $InputRoot, $SourceCommit)
-throw "Fixture received source commit: $SourceCommit"
-'@ | Set-Content -LiteralPath (Join-Path $GuardPackageDir 'prepare_release_inputs.ps1') -Encoding Ascii
+param($ReleaseDir)
+$root = (& git -C $PSScriptRoot rev-parse --show-toplevel).Replace('/', '\')
+Move-Item -LiteralPath (Join-Path $root 'tmp\assembled-fixture') -Destination $ReleaseDir
+exit 0
+'@ | Set-Content -LiteralPath (Join-Path $GuardPackageDir 'prepare_release.ps1') -Encoding Ascii
+    'throw "Signing was reached before review."' |
+        Set-Content -LiteralPath (Join-Path $GuardPackageDir 'sign_release.ps1') -Encoding Ascii
+    '/Saved/' | Add-Content -LiteralPath (Join-Path $GuardCheckout '.gitignore') -Encoding Ascii
     & git -C $GuardCheckout init -q
     if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the release source fixture.' }
     New-Item -ItemType Directory -Path $GuardInputRoot -Force | Out-Null
@@ -202,18 +233,15 @@ throw "Fixture received source commit: $SourceCommit"
     Assert-Fails -MessagePattern '*resolve*HEAD*' -Action {
         & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning
     }
-    & git -C $GuardCheckout add -- .gitignore scripts
+    & git -C $GuardCheckout add -- .gitignore Makefile scripts tools PRODUCT_TERMS.txt fixture.json
     & git -C $GuardCheckout -c user.name=release-test -c user.email=release-test@localhost commit -q -m 'fixture'
     if ($LASTEXITCODE -ne 0) { throw 'Could not commit the release source fixture.' }
     $GuardHead = & git -C $GuardCheckout rev-parse HEAD
     Assert-Fails -MessagePattern '*requires SOURCE_COMMIT*' -Action {
-        & $GuardScript -ReleaseVersion '3.0.0'
-    }
-    Assert-Fails -MessagePattern '*requires SOURCE_COMMIT*' -Action {
-        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning -SourceCommit 'HEAD'
+        & $GuardScript -ReleaseVersion '3.0.0' -SourceCommit 'HEAD'
     }
     Assert-Fails -MessagePattern '*does not match*HEAD*' -Action {
-        & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning -SourceCommit ('a' * 40)
+        & $GuardScript -ReleaseVersion '3.0.0' -SourceCommit ('a' * 40)
     }
     $GuardDirtyFile = Join-Path $GuardCheckout 'untracked.txt'
     'uncommitted' | Set-Content -LiteralPath $GuardDirtyFile -Encoding Ascii
@@ -225,26 +253,122 @@ throw "Fixture received source commit: $SourceCommit"
         throw 'Rejected frozen source changed the existing release state.'
     }
     Remove-Item -LiteralPath $GuardDirtyFile
+    $DenyPython = Join-Path $GuardCheckout 'tmp\deny-python'
+    New-Item -ItemType File -Path $DenyPython | Out-Null
+    Assert-Fails -MessagePattern '*Fixture pinned Python unavailable*' -Action {
+        & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning
+    }
+    $FailureLog = Get-ChildItem -LiteralPath (Join-Path $GuardCheckout 'tmp\release\logs\v3.0.2') `
+        -Recurse -File -Filter 'progress.jsonl' | Select-Object -First 1
+    $FailureEvents = @(Get-Content -LiteralPath $FailureLog.FullName | ForEach-Object { $_ | ConvertFrom-Json })
+    if ($FailureEvents[-1].stage -ne 'Release 3.0.2' -or $FailureEvents[-1].status -ne 'FAIL' -or
+        $FailureEvents[-1].error -notlike '*Fixture pinned Python unavailable*' -or
+        $null -eq $FailureEvents[-1].elapsed_seconds) {
+        throw 'The journal did not close the failed attempt with its original error and total time.'
+    }
+    if (-not (Test-Path -LiteralPath $GuardSentinel)) {
+        throw 'A missing prerequisite changed release inputs before source admission.'
+    }
+    Remove-Item -LiteralPath $DenyPython
+    & {
+        $ErrorActionPreference = 'Continue'
+        $MakeOutput = (& make -C $GuardCheckout release 3.0.0 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
+        if ($LASTEXITCODE -eq 0 -or -not $MakeOutput.Contains("Fixture received source commit: $GuardHead")) {
+            throw "Default make release did not pass HEAD to release preparation: $MakeOutput"
+        }
+    }
     Assert-Fails -MessagePattern "Fixture received source commit: $GuardHead" -Action {
         & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning
     }
     Assert-Fails -MessagePattern "Fixture received source commit: $GuardHead" -Action {
         & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning -SourceCommit $GuardHead
     }
-    Assert-Fails -MessagePattern '*requires a new unsigned release rehearsal*' -Action {
-        & $GuardScript -ReleaseVersion '3.0.2' -RetainDevelopmentPreviewOnPerformanceMiss
-    }
-    Assert-Fails -MessagePattern 'Fixture pooled performance rejected.' -Action {
+    Assert-Fails -MessagePattern 'Fixture continued after the performance budget miss.' -Action {
         & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning
     }
-    & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning -RetainDevelopmentPreviewOnPerformanceMiss
-    $GuardPreview = Join-Path $GuardCheckout 'tmp\release\development-preview'
-    $PreviewEvidence = Get-Content -LiteralPath "$GuardPreview\performance-aggregate.json" -Raw | ConvertFrom-Json
-    if ($PreviewEvidence.playtest_city -cne 'Manhattan' -or $PreviewEvidence.status -cne 'rejected' -or
-        (Get-Content -LiteralPath "$GuardPreview\package\Windows\Alis.exe" -Raw).Trim() -cne 'package bytes' -or
-        (Test-Path -LiteralPath (Join-Path $GuardCheckout 'tmp\release\v3.0.2')) -or
-        (Test-Path -LiteralPath $PreviewEvidence.development_package)) {
-        throw 'Release coordinator did not preserve the exact rejected preview separately from machine acceptance.'
+    & {
+        $ErrorActionPreference = 'Continue'
+        $Fast = (& make -C $GuardCheckout release 3.0.2 'RELEASE_CHECKS=performance=off,reinstall=off' 2>&1) -join "`n"
+        if ($LASTEXITCODE -eq 0 -or $Fast -notmatch 'Fixture started correctness-only player validation') {
+            throw "Make did not select correctness-only player validation. $Fast"
+        }
+        $Reuse = (& make -C $GuardCheckout release 3.0.2 'RELEASE_CHECKS=performance=reuse' 2>&1) -join "`n"
+        if ($LASTEXITCODE -eq 0 -or $Reuse -notmatch 'Performance reuse requires a current candidate' -or
+                $Reuse -match '\[RUN\] Public release inputs') {
+            throw "Performance reuse started work without compatible measured evidence. $Reuse"
+        }
+        $Diagnostic = (& make -C $GuardCheckout release 3.0.2 RELEASE_SIGN=0 'RELEASE_CHECKS=dependency=off') -join "`n"
+        if ($LASTEXITCODE -ne 0 -or $Diagnostic -notmatch 'diagnostic_only' -or
+                $Diagnostic -match '\[RUN\] Player candidate validation|\[CHECKPOINT\]' -or
+                (Test-Path -LiteralPath (Join-Path $GuardCheckout 'tmp\release\v3.0.2'))) {
+            throw "Public diagnostics produced a release candidate or ran player validation. $Diagnostic"
+        }
+    }
+    Write-PendingRelease -Directory (Join-Path $GuardCheckout 'tmp\assembled-fixture') -ReleaseVersion '3.0.0'
+    New-Item -ItemType File -Path (Join-Path $GuardCheckout 'tmp\enable-checkpoint') | Out-Null
+    $Checkpoint = (& make -C $GuardCheckout release 3.0.0) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or $Checkpoint -notmatch '\[CHECKPOINT\]' -or
+        $Checkpoint -notmatch [regex]::Escape("Source admission $GuardHead") -or
+        (Test-Path -LiteralPath (Join-Path $GuardReleaseRoot 'github\SHA256SUMS.txt.asc'))) {
+        throw "Plain Make did not pin HEAD and stop at the unsigned checkpoint: $Checkpoint"
+    }
+    $ProgressLog = ($Checkpoint -split "`n" | Where-Object { $_ -match '^\[Release\] Progress log ' }) `
+        -replace '^\[Release\] Progress log ', ''
+    $Stages = @(Get-Content -LiteralPath $ProgressLog | ForEach-Object { $_ | ConvertFrom-Json })
+    if (-not ($Stages | Where-Object { $_.stage -eq 'Release workspace assembly' -and $_.status -eq 'PASS' }) -or
+        -not ($Stages | Where-Object { $_.stage -eq 'Release review' -and $_.status -eq 'WAIT' }) -or
+        $Stages[-1].stage -ne 'Release 3.0.0' -or $Stages[-1].status -ne 'PASS' -or
+        $Stages[-1].outcome -ne 'review_pending' -or $null -eq $Stages[-1].elapsed_seconds) {
+        throw 'The journal did not retain the observed assembly and review stages.'
+    }
+    $BeforeResume = Get-InventoryDigest -Directory $GuardReleaseRoot
+    $Resume = (& make -C $GuardCheckout release 3.0.0 RELEASE_SIGN=0) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or (Get-InventoryDigest -Directory $GuardReleaseRoot) -cne $BeforeResume) {
+        throw 'Resuming the 3.0.0 checkpoint changed the retained candidate.'
+    }
+    $ResumeLog = ($Resume -split "`n" | Where-Object { $_ -match '^\[Release\] Progress log ' }) `
+        -replace '^\[Release\] Progress log ', ''
+    $ResumeEvents = @(Get-Content -LiteralPath $ResumeLog | ForEach-Object { $_ | ConvertFrom-Json })
+    if (-not ($ResumeEvents | Where-Object {
+            $_.stage -eq 'Release workspace recovery and verification' -and $_.status -eq 'PASS'
+        }) -or $ResumeEvents[-1].outcome -ne 'unsigned_release_verified') {
+        throw 'The journal did not close the recovery and unsigned resume stages.'
+    }
+    $InterruptedManifestPath = Join-Path $GuardReleaseRoot 'github\release_manifest.json'
+    $InterruptedManifest = Get-Content -LiteralPath $InterruptedManifestPath -Raw | ConvertFrom-Json
+    $InterruptedManifest.player_source | Add-Member -NotePropertyName revision -NotePropertyValue $GuardHead
+    $InterruptedManifest.player_source | Add-Member -NotePropertyName source_state_sha256 -NotePropertyValue ('a' * 64)
+    $InterruptedManifest | Add-Member -NotePropertyName performance_review -NotePropertyValue @{
+        status = 'not_run'; operator_decision = 'not_required'; source_revision = $GuardHead
+        source_state_sha256 = $InterruptedManifest.player_source.source_state_sha256
+        shipping_executable_sha256 = $InterruptedManifest.player_source.shipping_executable_sha256
+        shipping_package_sha256 = $InterruptedManifest.player_source.package_tree_sha256
+    }
+    $InterruptedManifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $InterruptedManifestPath -Encoding Ascii
+    $InterruptedStatePath = Join-Path $GuardReleaseRoot 'release-workspace.json'
+    $InterruptedState = Get-Content -LiteralPath $InterruptedStatePath -Raw | ConvertFrom-Json
+    $InterruptedState.status = 'awaiting_game_adoption'
+    $InterruptedState | ConvertTo-Json | Set-Content -LiteralPath $InterruptedStatePath -Encoding Ascii
+    $Candidate = Join-Path $GuardCheckout 'Saved\PackageRelease\KazanPlayableTour\Candidate'
+    Move-Item -LiteralPath (Join-Path $GuardReleaseRoot 'game') -Destination (Join-Path $Candidate 'Windows')
+    Move-Item -LiteralPath (Join-Path $GuardReleaseRoot 'package_summary.txt') -Destination $Candidate
+    $WorkspaceBeforeConflict = Get-InventoryDigest -Directory $GuardReleaseRoot
+    $CandidateBeforeConflict = Get-InventoryDigest -Directory $Candidate
+    & {
+        $ErrorActionPreference = 'Continue'
+        $Conflict = (& make -C $GuardCheckout release 3.0.0 RELEASE_SIGN=0 'RELEASE_CHECKS=performance=run' 2>&1) -join "`n"
+        if ($LASTEXITCODE -eq 0 -or $Conflict -notmatch 'performance evidence differs from RELEASE_CHECKS') {
+            throw "Conflicting performance mode did not refuse the interrupted release. $Conflict"
+        }
+    }
+    if (!(Test-Path -LiteralPath $Candidate -PathType Container) -or
+        (Get-InventoryDigest -Directory $Candidate) -cne $CandidateBeforeConflict -or
+        (Get-InventoryDigest -Directory $GuardReleaseRoot) -cne $WorkspaceBeforeConflict) {
+        throw 'A conflicting performance mode changed the interrupted workspace or moved its Candidate.'
+    }
+    & make -C $GuardCheckout release 3.0.0 RELEASE_SIGN=0 'RELEASE_CHECKS=performance=off'
+    if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath (Join-Path $Candidate 'Windows'))) {
+        throw 'The matching performance mode did not complete game adoption.'
     }
     Write-PendingRelease -Directory $SchemaMismatchRoot -ReleaseVersion "3.0.0"
     & $ReleaseScript -ReleaseVersion "3.0.0" -ReleaseDir $SchemaMismatchRoot -SkipSigning

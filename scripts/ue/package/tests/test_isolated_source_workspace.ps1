@@ -179,7 +179,7 @@ try {
             -SourceCommit 'HEAD' -RequiredPaths @('payload') | Out-Null
     } '*full 40-digit commit*' 'A symbolic release source identity was accepted.'
     $CommittedWorkspace = New-ProjectIsolatedCommittedWorkspace -ProjectRoot $LfsRepo `
-        -SourceCommit $lfsBase -RequiredPaths @('payload')
+        -SourceCommit $lfsBase -RequiredPaths @('payload', 'payload/candidate.lfsbin')
     $committedCheckout = [string]$CommittedWorkspace.checkout_root
     Assert-True ((Get-ProjectIsolatedFileSha256 -Path (Join-Path $committedCheckout 'payload\candidate.lfsbin')) -ceq `
         (Get-ProjectIsolatedFileSha256 -Path (Join-Path $committedCheckout 'payload\retired.lfsbin'))) `
@@ -187,12 +187,16 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $committedCheckout 'payload\candidate.lfsbin'), [byte[]](1, 2, 3))
     Assert-ThrowsLike {
         Assert-ProjectIsolatedRequiredLfsObjects -WorkspaceRoot $committedCheckout `
-            -RequiredPaths @('payload')
+            -RequiredPaths @('payload', 'payload/candidate.lfsbin')
     } '*wrong object identity*' 'A corrupted committed LFS payload was accepted.'
     Remove-Item -LiteralPath (Join-Path $committedCheckout 'payload\candidate.lfsbin') -Force
     & git -C $committedCheckout lfs checkout -- payload | Out-Null
     Assert-ProjectIsolatedRequiredLfsObjects -WorkspaceRoot $committedCheckout `
         -RequiredPaths @('payload')
+    Assert-ThrowsLike {
+        Initialize-ProjectIsolatedCommittedFiles -CheckoutRoot $committedCheckout -SourceCommit $lfsBase `
+            -RequiredPaths @('payload', 'payload/missing.lfsbin')
+    } '*no tracked files*' 'A broad LFS root masked a missing explicit requirement.'
     $ownerFile = Join-Path ([string]$CommittedWorkspace.workspace_root) 'workspace-owner.json'
     $ownerOriginal = Get-Content -LiteralPath $ownerFile -Raw
     $tampered = $ownerOriginal | ConvertFrom-Json

@@ -9,20 +9,34 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$InputRoot,
     [string]$SourceCommit,
-    [string]$PublicAssetRoot
+    [string]$PublicAssetRoot,
+    [ValidateSet('reinstall', 'license', 'public-build', 'dependency', 'map-load')]
+    [string[]]$DisabledChecks = @()
 )
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $ScriptDir))
 $PrivateProjectRoot = $ProjectRoot
+. (Join-Path $ScriptDir 'release_progress.ps1')
 $IsolatedWorkspace = $null
 $ReleaseTag = "v$ReleaseVersion"
+if (!(Get-Variable ProjectReleaseProgressPath -ValueOnly -ErrorAction SilentlyContinue)) {
+    $ProjectReleaseProgressPath = New-ProjectReleaseJournal -ProjectRoot $PrivateProjectRoot -ReleaseTag $ReleaseTag
+}
 $InputRoot = [IO.Path]::GetFullPath($InputRoot)
 $TmpRoot = [IO.Path]::GetFullPath((Join-Path $ProjectRoot "tmp")).TrimEnd('\', '/')
 $TmpPrefix = $TmpRoot + [IO.Path]::DirectorySeparatorChar
 if (-not $InputRoot.StartsWith($TmpPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw "InputRoot must remain under $TmpRoot`: $InputRoot"
+}
+$DiagnosticPrefix = (Join-Path $TmpRoot 'release\diagnostic') + [IO.Path]::DirectorySeparatorChar
+$DiagnosticOnly = @($DisabledChecks | Where-Object { $_ -ne 'reinstall' }).Count -gt 0
+if ($DiagnosticOnly -and !$InputRoot.StartsWith($DiagnosticPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Required public checks can only be omitted for diagnostic inputs.'
+}
+if ('public-build' -in $DisabledChecks -and ('dependency' -notin $DisabledChecks -or 'map-load' -notin $DisabledChecks)) {
+    throw 'Dependency and map-load checks require the public build.'
 }
 if (Test-Path -LiteralPath $InputRoot) {
     throw "Automatic release InputRoot must not exist: $InputRoot"
@@ -37,15 +51,26 @@ $ManifestProjection = $null
 $CleanCheckout = Join-Path (Join-Path $PrivateProjectRoot "tmp\release\c") `
     ([guid]::NewGuid().ToString("N"))
 $InputsPromoted = $false
+$MapReceipt = $null
+$MapLog = $null
+$DependencyReport = $null
+$PreparationFailure = $null
 
 function Invoke-Checked {
     param(
         [Parameter(Mandatory = $true)][string]$Description,
-        [Parameter(Mandatory = $true)][scriptblock]$Action
+        [Parameter(Mandatory = $true)][scriptblock]$Action,
+        [string]$Check
     )
-    & $Action
-    if ($LASTEXITCODE -ne 0) {
-        throw "$Description failed with exit code $LASTEXITCODE."
+    if ($Check -and $Check -in $DisabledChecks) {
+        Write-ProjectReleaseProgress -Status SKIP -Stage $Description -Outcome 'not_run'
+        return
+    }
+    Invoke-ProjectReleaseStage -Stage $Description -Operation {
+        & $Action
+        if ($LASTEXITCODE -ne 0) {
+            throw "$Description failed with exit code $LASTEXITCODE."
+        }
     }
 }
 
@@ -84,29 +109,31 @@ try {
         }
         . (Join-Path $ScriptDir 'isolated_source_workspace.ps1')
         . (Join-Path $ScriptDir 'release_definition_assets.ps1')
-        $IsolatedWorkspace = New-ProjectIsolatedCommittedWorkspace `
-            -ProjectRoot $PrivateProjectRoot -SourceCommit $SourceCommit `
-            -RequiredPaths @(
-                'Plugins/World/ProjectWorldData/Data/Canonical',
-                'Plugins/World/ProjectWorldData/Data/Profiles',
-                'Plugins/World/ProjectWorldData/Content',
-                'Plugins/World/ProjectWorldMeshTerrain/Content',
-                'Plugins/Resources/ProjectMaterial/Content',
-                'Plugins/Resources/ProjectTexture/Content'
-            )
+        $SeedPaths = @(
+            'Plugins/World/ProjectWorldData/Data/Canonical',
+            'Plugins/World/ProjectWorldData/Data/Profiles',
+            'Plugins/World/ProjectWorldData/Content',
+            'Plugins/World/ProjectWorldMeshTerrain/Content',
+            'Plugins/Resources/ProjectMaterial/Content',
+            'Plugins/Resources/ProjectTexture/Content'
+        )
+        $IsolatedWorkspace = Invoke-ProjectReleaseStage -Stage 'Detached source checkout' -Operation {
+            New-ProjectIsolatedCommittedWorkspace -ProjectRoot $PrivateProjectRoot -SourceCommit $SourceCommit
+        }
         $ProjectRoot = [string]$IsolatedWorkspace.checkout_root
         $ScriptDir = Join-Path $ProjectRoot 'scripts\ue\package'
         $DefinitionAssets = @(Get-ProjectReleaseDefinitionAssets -Root $ProjectRoot)
         . (Join-Path $ScriptDir 'public_world_projection.ps1')
         $ProducerInputs = @(Get-ProjectWorldPublicProducerInputs -ProjectRoot $ProjectRoot)
         $RequiredReleaseAssets = @(
-            @($DefinitionAssets | ForEach-Object path) + $ProducerInputs | Sort-Object -Unique)
-        Initialize-ProjectIsolatedCommittedFiles -CheckoutRoot $ProjectRoot `
-            -SourceCommit $SourceCommit -RequiredPaths $RequiredReleaseAssets
+            $SeedPaths + @($DefinitionAssets | ForEach-Object path) + $ProducerInputs +
+            @('Content', 'Plugins') | Sort-Object -Unique)
         # Unreal scans every mounted asset package, including assets outside the
         # public payload. Verify their exact committed LFS bytes before launch.
-        Initialize-ProjectIsolatedCommittedFiles -CheckoutRoot $ProjectRoot `
-            -SourceCommit $SourceCommit -RequiredPaths @('Content', 'Plugins')
+        Invoke-ProjectReleaseStage -Stage 'Committed asset materialization and verification' -Operation {
+            Initialize-ProjectIsolatedCommittedFiles -CheckoutRoot $ProjectRoot `
+                -SourceCommit $SourceCommit -RequiredPaths $RequiredReleaseAssets
+        }
         Assert-ProjectReleaseDefinitionAssets -Root $ProjectRoot -Assets $DefinitionAssets
         Invoke-Checked "Isolated World projection Editor build" {
             & (Join-Path $ProjectRoot 'scripts\ue\standalone\build.ps1')
@@ -128,18 +155,27 @@ try {
     }
     else {
         . (Join-Path $ScriptDir 'public_world_projection.ps1')
-        Invoke-WithProjectWorldPublicProjection -ProjectRoot $ProjectRoot -WorkRoot $WorkRoot `
-            -Action {
-                param($PublicManifestRoot, $LiveProjectRoot)
-                Invoke-PublicReleaseComposition -ManifestRoot $PublicManifestRoot `
-                    -AssetRoot $LiveProjectRoot
-            }
+        Invoke-ProjectReleaseStage -Stage 'Public World projection' -Operation {
+            Invoke-WithProjectWorldPublicProjection -ProjectRoot $ProjectRoot -WorkRoot $WorkRoot `
+                -Action {
+                    param($PublicManifestRoot, $LiveProjectRoot)
+                    Invoke-PublicReleaseComposition -ManifestRoot $PublicManifestRoot `
+                        -AssetRoot $LiveProjectRoot
+                }
+        }
     }
 
     $ComponentReport = Join-Path $Reports "effective-component-manifest.json"
-    Invoke-Checked "Component-license manifest" {
-        & python (Join-Path $PublicSource "scripts\ue\check\governance\generate_component_manifest.py") `
-            --repo-root $PublicSource --tag $ReleaseTag --output $ComponentReport
+    Invoke-Checked "Component-license manifest" -Check 'license' -Action {
+        $Python = Get-Command python -ErrorAction Stop
+        $ErrorActionPreference = 'Continue'
+        $ComponentOutput = @(& $Python (Join-Path $PublicSource "scripts\ue\check\governance\generate_component_manifest.py") `
+            --repo-root $PublicSource --tag $ReleaseTag --output $ComponentReport 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            $Detail = Protect-ProjectReleaseDiagnosticText -Text ($ComponentOutput -join "`n")
+            throw "Component-license manifest failed with exit code ${LASTEXITCODE}. $Detail"
+        }
+        $ComponentOutput | ForEach-Object { Write-Host $_ }
     }
 
     Invoke-Checked "Isolated public checkout" {
@@ -153,7 +189,7 @@ try {
     Invoke-Checked "Developer payload installation" {
         & $Installer -ProjectRoot $CleanCheckout -ReleaseDir $Developer
     }
-    Invoke-Checked "Developer payload no-op reinstall" {
+    Invoke-Checked "Developer payload no-op reinstall" -Check 'reinstall' -Action {
         & $Installer -ProjectRoot $CleanCheckout -ReleaseDir $Developer
     }
 
@@ -161,7 +197,7 @@ try {
     $PrivateConfig = Resolve-UEConfig -ConfigDir (Join-Path $PrivateProjectRoot "scripts\config")
     $LocalConfig = Join-Path $CleanCheckout "scripts\config\ue_path.local.conf"
     "UE_PATH=$($PrivateConfig.UE_PATH.Replace('\', '/'))" | Set-Content -LiteralPath $LocalConfig -Encoding Ascii
-    Invoke-Checked "Public developer build" {
+    Invoke-Checked "Public developer build" -Check 'public-build' -Action {
         & (Join-Path $CleanCheckout "scripts\ue\standalone\build.ps1")
     }
     Invoke-Checked "Public skill projection" {
@@ -170,33 +206,37 @@ try {
     }
 
     $DependencyReport = Join-Path $Reports "developer-dependency-report.json"
-    Invoke-Checked "Developer dependency audit" {
+    Invoke-Checked "Developer dependency audit" -Check 'dependency' -Action {
         & (Join-Path $CleanCheckout "scripts\git\mirror\audit_developer_payload.ps1") `
             -OutputPath $DependencyReport
     }
     $MapReceipt = Join-Path $Reports "public-world-map-load.json"
+    $MapLog = Join-Path $CleanCheckout 'Saved\Logs\release-map-load.log'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $MapLog) -Force | Out-Null
     $env:ALIS_PUBLIC_MAP_RECEIPT = $MapReceipt
     try {
         $Editor = Join-Path $PrivateConfig.UE_PATH "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
         $MapVerifier = Join-Path $CleanCheckout "scripts\ue\editor\level\verify_public_world_maps.py"
-        Invoke-Checked "Kazan/Manhattan map load" {
+        Invoke-Checked "Kazan/Manhattan map load" -Check 'map-load' -Action {
             & $Editor (Join-Path $CleanCheckout "Alis.uproject") -run=pythonscript `
-                "-script=$MapVerifier" -unattended -nop4 -NoSound -NullRHI
+                "-script=$MapVerifier" -unattended -nop4 -NoSound -NullRHI "-abslog=$MapLog"
         }
     }
     finally {
         Remove-Item Env:ALIS_PUBLIC_MAP_RECEIPT -ErrorAction SilentlyContinue
     }
-    $MapResult = Get-Content -LiteralPath $MapReceipt -Raw | ConvertFrom-Json
-    if ($MapResult.status -cne "accepted" -or @($MapResult.maps).Count -ne 2) {
-        throw "Public map-load receipt was not accepted."
+    if ('map-load' -notin $DisabledChecks) {
+        $MapResult = Get-Content -LiteralPath $MapReceipt -Raw | ConvertFrom-Json
+        if ($MapResult.status -cne "accepted" -or @($MapResult.maps).Count -ne 2) {
+            throw "Public map-load receipt was not accepted."
+        }
     }
     $Status = @(& git -C $CleanCheckout status --porcelain=v1 --untracked-files=all)
     if ($LASTEXITCODE -ne 0 -or ($Status | Where-Object { $_ -notmatch '^!!' -and -not [string]::IsNullOrWhiteSpace($_) })) {
         throw "Public verification checkout did not remain clean."
     }
 
-    if ($IsolatedWorkspace) {
+    if ($IsolatedWorkspace -and !$DiagnosticOnly) {
         [ordered]@{
             schema = 'project-release-input-source:v1'
             source_commit = [string]$IsolatedWorkspace.source_commit
@@ -210,21 +250,46 @@ try {
     New-Item -ItemType Directory -Path (Split-Path -Parent $InputRoot) -Force | Out-Null
     [IO.Directory]::Move($WorkRoot, $InputRoot)
     $InputsPromoted = $true
-    Write-Host "[OK] Release inputs prepared automatically: $InputRoot" -ForegroundColor Green
+    $InputDescription = if ($DiagnosticOnly) { 'Public diagnostic inputs' } else { 'Release inputs' }
+    Write-Host "[OK] $InputDescription prepared: $InputRoot" -ForegroundColor Green
+}
+catch {
+    $PreparationFailure = $_
+    try {
+        $auditRoot = Join-Path $CleanCheckout 'tmp\release\developer\dependency-audit'
+        $auditLog = Get-ChildItem -LiteralPath $auditRoot -Filter 'unreal.log' -File -Recurse `
+            -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $paths = @($MapReceipt, $MapLog, $DependencyReport)
+        if ($auditLog) { $paths += $auditLog.FullName }
+        $retained = @(Save-ProjectReleaseDiagnostics -Paths $paths)
+        if ($retained.Count) {
+            Write-ProjectReleaseProgress -Status INFO -Stage 'Retained public verification diagnostics' -Diagnostics $retained
+        }
+    }
+    catch {
+        Write-Warning 'Public release verification diagnostics could not be collected.' -WarningAction Continue
+    }
+    throw
 }
 finally {
-    if (Test-Path -LiteralPath $CleanCheckout) {
-        Remove-Item -LiteralPath $CleanCheckout -Recurse -Force
+    try {
+        if (Test-Path -LiteralPath $CleanCheckout) {
+            Remove-Item -LiteralPath $CleanCheckout -Recurse -Force
+        }
+        if (-not $InputsPromoted -and $WorkRoot -and (Test-Path -LiteralPath $WorkRoot)) {
+            Remove-Item -LiteralPath $WorkRoot -Recurse -Force
+        }
+        if ($WorkParent -and (Test-Path -LiteralPath $WorkParent) -and
+            @(Get-ChildItem -LiteralPath $WorkParent -Force).Count -eq 0) {
+            Remove-Item -LiteralPath $WorkParent -Force
+        }
+        if ($IsolatedWorkspace) {
+            Remove-ProjectIsolatedSourceWorkspace -ProjectRoot $PrivateProjectRoot `
+                -WorkspaceRoot ([string]$IsolatedWorkspace.workspace_root)
+        }
     }
-    if (-not $InputsPromoted -and $WorkRoot -and (Test-Path -LiteralPath $WorkRoot)) {
-        Remove-Item -LiteralPath $WorkRoot -Recurse -Force
-    }
-    if ($WorkParent -and (Test-Path -LiteralPath $WorkParent) -and
-        @(Get-ChildItem -LiteralPath $WorkParent -Force).Count -eq 0) {
-        Remove-Item -LiteralPath $WorkParent -Force
-    }
-    if ($IsolatedWorkspace) {
-        Remove-ProjectIsolatedSourceWorkspace -ProjectRoot $PrivateProjectRoot `
-            -WorkspaceRoot ([string]$IsolatedWorkspace.workspace_root)
+    catch {
+        if (!$PreparationFailure) { throw }
+        Write-ProjectReleaseProgress -Status FAIL -Stage 'Public preparation cleanup' -ErrorMessage $_.Exception.Message
     }
 }

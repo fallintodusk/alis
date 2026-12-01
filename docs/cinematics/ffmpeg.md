@@ -15,9 +15,32 @@ C:\Program Files\Kdenlive\bin\ffprobe.exe
 
 Both fallback paths are always resolvable.
 
+## Delivery targets
+
+- **Master:** use ProRes 422 HQ as the source for edits and delivery encodes.
+  Follow [raw-shot master retention](raw_capture.md#master-retention).
+- **YouTube SDR:** use [H.264 MP4](#youtube-sdr-mp4-from-prores) at the source frame rate.
+- **Compact editor handoff and review:** use [HEVC Main 10](#prores-mov-re-encode-nvenc-hevc-hardware-accelerated)
+  where the editing app or player supports it. Encode from the master.
+
+## YouTube SDR MP4 from ProRes
+
+For a silent 1440p30 BT.709 master, use H.264 High Profile with a 16 Mbps VBR
+target. The source supplies the resolution and frame rate.
+[YouTube encoding guidance](https://support.google.com/youtube/answer/1722171?hl=en).
+
+```powershell
+ffmpeg -i "MyShot.mov" -map 0:v:0 -map_metadata -1 -an `
+  -c:v h264_nvenc -preset p7 -tune hq -rc vbr -multipass fullres `
+  -b:v 16M -maxrate 28M -bufsize 32M -rc-lookahead 20 -spatial-aq 1 -temporal-aq 1 `
+  -profile:v high -g 15 -bf 2 -pix_fmt yuv420p -color_range tv `
+  -color_primaries bt709 -color_trc bt709 -colorspace bt709 `
+  -movflags +faststart+negative_cts_offsets -use_editlist 0 -write_tmcd 0 "MyShot_youtube.mp4"
+```
+
 ## Image sequence -> mp4 (h264, web-friendly)
 
-The default trailer encode. Input PNGs are named `{sequence_name}.{frame_number}.png` (MRQ default).
+Use this software encode for a numbered SDR PNG sequence.
 
 ```powershell
 & "C:\Program Files\Kdenlive\bin\ffmpeg.exe" `
@@ -31,14 +54,15 @@ The default trailer encode. Input PNGs are named `{sequence_name}.{frame_number}
 
 Key flags:
 - `-framerate 60` (input rate) **must come before -i**. Output rate matches by default.
-- `-crf 18` for trailers (visually lossless). `-crf 23` for quick shares. Lower = bigger.
+- `-crf 18` targets higher quality. `-crf 23` targets a smaller quick-share file.
 - `-preset slow` trades encode time for compression efficiency. Use `medium` if iterating.
 - `-pix_fmt yuv420p` for max compatibility (browsers, Discord, YouTube).
 - `-movflags +faststart` puts the index at the front so the file streams while downloading.
 
-## Smaller file, same quality (h265)
+## Compact H.265 MP4 (software encode)
 
-Roughly 30-50% smaller than h264 at the same visual quality. Supported by modern browsers and players; not universal in older tooling.
+File size and visible quality depend on the source and encoder settings. Confirm
+playback on the intended player.
 
 ```powershell
 & "C:\Program Files\Kdenlive\bin\ffmpeg.exe" `
@@ -51,15 +75,16 @@ Roughly 30-50% smaller than h264 at the same visual quality. Supported by modern
   "Saved\MovieRenders\MyShot\MyShot_h265.mp4"
 ```
 
-`-tag:v hvc1` makes the file playable in QuickTime / Apple ecosystems. Without it, only ffplay/VLC will recognise the codec.
+`-tag:v hvc1` improves compatibility with QuickTime.
 
-CRF mapping vs h264:
+Starting points for comparing software encodes:
 - h264 crf 18 -> h265 crf 22
 - h264 crf 23 -> h265 crf 26
 
 ## ProRes .mov re-encode (NVENC HEVC, hardware-accelerated)
 
-The production MRQ preset outputs **Apple ProRes 422 HQ 10-bit** directly as a self-contained `.mov` (see [render_setup.md](render_setup.md)). ProRes is a mastering codec - ~432 Mbps for 1080p60 - so even short clips run hundreds of MB. Re-encode with NVIDIA's HEVC hardware encoder for ~30x smaller files with no visible loss.
+Use this hardware encode for compact 10-bit review copies from a
+[ProRes master](render_setup.md#sequence-vs-prores).
 
 ```powershell
 & "C:\Program Files\Kdenlive\bin\ffmpeg.exe" -hide_banner -y `
@@ -72,11 +97,11 @@ The production MRQ preset outputs **Apple ProRes 422 HQ 10-bit** directly as a s
 
 Flag notes:
 - `-preset p7 -tune hq` - slowest NVENC preset, quality-tuned. Still encodes faster than realtime on a modern NVIDIA GPU.
-- `-rc vbr -cq 19 -b:v 0` - constant-quality VBR. CQ 19 is the NVENC analog of libx265 CRF 18 (visually lossless from a clean master). Bump to CQ 22-24 for smaller files.
-- `-spatial_aq 1 -temporal_aq 1` - adaptive quantization. Protects gradients (skies, fog) against banding.
-- `-pix_fmt p010le` - keeps 10-bit colour. UE ProRes is 10-bit 4:2:2; this preserves bit depth and accepts 4:2:0 chroma subsampling (invisible for delivery, lossy if you re-grade downstream).
-- `-tag:v hvc1` - required for QuickTime and Google Drive web preview compatibility.
-- `-an` - strips audio. UE Take Recorder shots don't carry an audio track.
+- `-rc vbr -cq 19 -b:v 0` - quality-targeted VBR. Try CQ 22-24 for smaller files and compare fine motion and gradients.
+- `-spatial_aq 1 -temporal_aq 1` - adaptive quantization.
+- `-pix_fmt p010le` - 10-bit 4:2:0 output. Use the 4:2:2 master for grading.
+- `-tag:v hvc1` - improves player compatibility.
+- `-an` - produces a silent copy.
 
 Verified results (1920x1080 @ 60 fps ProRes 422 HQ inputs, NVIDIA hardware, 2026-05-17/18):
 
@@ -88,7 +113,11 @@ Verified results (1920x1080 @ 60 fps ProRes 422 HQ inputs, NVIDIA hardware, 2026
 | Kitchen | 29.53 s | 1437.2 MB | 41.4 MB | 34.7x | 10 s |
 | **Totals** | **70.25 s** | **3544.2 MB** | **110.3 MB** | **32.1x** | **43 s** |
 
-Output bitrate is ~12-17 Mbps depending on motion content. Comfortably visually lossless for review, Drive upload, or YouTube (which will re-encode regardless).
+These are ProRes-to-HEVC size ratios for the listed clips. Against the 16 Mbps
+H.264 upload encode, three 6-second Manhattan samples at 1440p30 gave different
+results at CQ 19. HEVC video used 39% fewer bytes in the flyover and 74% fewer
+at night, but 21% more over the dawn river. Compare representative motion and
+gradients from the master before choosing a compact encode.
 
 ### Batch via Makefile
 
@@ -173,19 +202,21 @@ If clips differ (resolution, fps, codec), use the concat filter and re-encode:
   -map "[v]" -c:v libx264 -crf 18 "trailer.mp4"
 ```
 
-## EXR sequence -> mp4 (with tone-map)
+## EXR color handling
 
-EXRs are linear; encoding them as-is gives crushed blacks. Apply a Rec.709 tone map:
+MRQ EXRs with the SDR tone curve enabled already contain the tone-mapped image
+in linear RGB. For ProRes assembly, apply the display transfer and BT.709 matrix.
+Use the sequence's actual frame rate and first frame number.
 
 ```powershell
-& "C:\Program Files\Kdenlive\bin\ffmpeg.exe" `
-  -framerate 60 -i "MyShot.%04d.exr" `
-  -vf "zscale=transfer=linear:primaries=bt709:matrix=bt709,tonemap=hable,zscale=transfer=bt709,format=yuv420p" `
-  -c:v libx264 -crf 18 -preset slow `
-  "MyShot_from_exr.mp4"
+ffmpeg -framerate 30 -start_number 0 -apply_trc iec61966_2_4 -i "MyShot.%04d.exr" `
+  -vf "format=gbrp16le,scale=out_color_matrix=bt709:in_range=pc:out_range=tv,format=yuv422p10le" `
+  -c:v prores_ks -profile:v 3 -color_range tv `
+  -color_primaries bt709 -color_trc bt709 -colorspace bt709 "MyShot.mov"
 ```
 
-For colour-managed work, grade in DaVinci/AE and export from there - do not tone-map twice.
+For scene-linear EXRs with the tone curve disabled, use a color-managed grade
+and the intended delivery transform.
 
 ## Encoding tradeoff cheat sheet
 
@@ -196,7 +227,8 @@ For colour-managed work, grade in DaVinci/AE and export from there - do not tone
 | codec | `libx264` | `libx265` | `libx265` or ProRes |
 | `-pix_fmt` | `yuv420p` | `yuv420p` | `yuv444p` (compat suffers) |
 
-With an NVIDIA GPU, `hevc_nvenc -preset p7 -cq 19` matches the size/quality of `libx265 -slow -crf 18` at 5-10x the speed. See the [ProRes re-encode section](#prores-mov-re-encode-nvenc-hevc-hardware-accelerated) for the production-tested command.
+See the [hardware HEVC recipe](#prores-mov-re-encode-nvenc-hevc-hardware-accelerated)
+for the tested compact default on NVIDIA GPUs.
 
 ## Audio (when needed)
 

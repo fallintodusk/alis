@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://alis.world/schemas/cinematic/shot-plan-v1.json",
   "title": "Raw cinematic shot plan",
-  "description": "Everything needed to reproduce one camera move, and nothing else. Why the shot exists belongs in the shot board, not here.",
+  "description": "Reproduces one shot, including its camera, daylight, and capture settings. Editorial intent belongs in the shot board.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,11 +20,11 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9_]+$"
+      "pattern": "^[a-z0-9][a-z0-9_]+$(?![\\s\\S])"
     },
     "map": {
       "type": "string",
-      "pattern": "^/[A-Za-z0-9_/-]+$"
+      "pattern": "^/[A-Za-z0-9_/-]+$(?![\\s\\S])"
     },
     "duration": {
       "type": "number",
@@ -100,7 +100,27 @@
     },
     "preset": {
       "type": "string",
-      "pattern": "^/[A-Za-z0-9_/-]+$"
+      "pattern": "^/[A-Za-z0-9_/-]+$(?![\\s\\S])"
+    },
+    "daylight": {
+      "type": "object",
+      "description": "Optional MRQ-only city clock. The start instant holds during warm-up and outside the authored advance interval.",
+      "additionalProperties": false,
+      "required": ["start_utc"],
+      "properties": {
+        "start_utc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,18})?Z$(?![\\s\\S])"
+        },
+        "rate": {"type": "number", "minimum": 0, "maximum": 4320, "default": 0},
+        "advance_start_seconds": {"type": "number", "minimum": 0, "default": 0},
+        "advance_duration_seconds": {"type": "number", "minimum": 0, "default": 0}
+      }
+    },
+    "include_ui": {
+      "type": "boolean",
+      "description": "Allow the preset's native widget render pass. Advancing daylight defaults to a clean view."
     },
     "timeout_seconds": {
       "type": "integer",

@@ -314,6 +314,7 @@ def prepare(
                     "revision": validated["private_revision"],
                     "source_state_sha256": validated["private_state"],
                     "operation_id": validated["player"]["operation_id"],
+                    "package_tree_sha256": validated["player"]["package_tree_sha256"],
                     "runtime_payload_tree_sha256": windows_report["game_tree_sha256"],
                     "shipping_executable": "Alis/Binaries/Win64/Alis-Win64-Shipping.exe",
                     "shipping_executable_sha256": validated["player"]["shipping_executable_sha256"],

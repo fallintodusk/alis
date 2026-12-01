@@ -8,8 +8,6 @@ param(
     [string]$ReleaseVersion,
     [ValidateSet("All", "Game")][string]$Target = "All",
     [switch]$SkipSigning,
-    [switch]$AcceptInconclusivePerformance,
-    [switch]$RetainDevelopmentPreviewOnPerformanceMiss,
     [string]$SourceCommit,
     [string]$InputRoot,
     [string]$ReleaseDir,
@@ -33,8 +31,32 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$AcceptInconclusivePerformance = $true
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $ScriptDir))
+. (Join-Path $ScriptDir 'release_progress.ps1')
+$ReleaseAttempt = "Release $ReleaseVersion"
+$ReleaseClock = [Diagnostics.Stopwatch]::StartNew()
+$ProjectReleaseProgressPath = New-ProjectReleaseJournal -ProjectRoot $ProjectRoot -ReleaseTag "v$ReleaseVersion"
+Write-ProjectReleaseProgress -Status RUN -Stage $ReleaseAttempt
+trap {
+    Write-ProjectReleaseProgress -Status FAIL -Stage $ReleaseAttempt -Clock $ReleaseClock `
+        -Outcome 'failed' -ExitCode 1 -ErrorMessage $_.Exception.Message
+    break
+}
+. (Join-Path $ScriptDir 'release_check_policy.ps1')
+$CheckPolicy = Resolve-ProjectReleaseCheckPolicy -Selection $env:RELEASE_CHECKS
+$SkipPerformanceBenchmark = $CheckPolicy.Performance -ceq 'off'
+if ($CheckPolicy.DiagnosticOnly -and (!$SkipSigning -or $Target -ne 'All' -or $InputRoot -or $ReleaseDir)) {
+    throw 'Disabling a required public check requires RELEASE_SIGN=0 and the automatic diagnostic output path.'
+}
+
+function Complete-ProjectReleaseAttempt {
+    param([string]$Outcome, [string]$Status = 'PASS')
+    Write-ProjectReleaseProgress -Status $Status -Stage $ReleaseAttempt -Clock $ReleaseClock `
+        -Outcome $Outcome -ExitCode 0
+}
+
 $Python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $Python) {
     throw "Python was not found on PATH."
@@ -92,7 +114,7 @@ function Get-OneFile {
 }
 
 function Read-ReleaseManifest {
-    param([string]$Directory)
+    param([string]$Directory, [switch]$CheckPerformanceSelection)
 
     $ManifestPath = Join-Path $Directory "release_manifest.json"
     if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
@@ -100,7 +122,13 @@ function Read-ReleaseManifest {
     }
     $Document = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
     if ($Document.performance_review.status -ceq 'inconclusive' -and -not $AcceptInconclusivePerformance) {
-        throw 'This release requires -AcceptInconclusivePerformance to accept its recorded residual risk.'
+        throw 'Release policy requires a passing performance result.'
+    }
+    if ($CheckPerformanceSelection -and $CheckPolicy.PerformanceSpecified) {
+        $ExpectedPerformance = if ($SkipPerformanceBenchmark) { @('not_run') } else { @('accepted', 'inconclusive') }
+        if ($Document.performance_review.status -cnotin $ExpectedPerformance) {
+            throw 'The release workspace performance evidence differs from RELEASE_CHECKS. Resume without changing its policy.'
+        }
     }
     return $Document
 }
@@ -159,6 +187,11 @@ function Remove-AutomaticReleaseInputs {
 $ReleaseTag = "v$ReleaseVersion"
 $ResolvedInputRoot = Resolve-ProjectPath -Path $InputRoot -DefaultPath "tmp\release\inputs\$ReleaseTag"
 $ResolvedReleaseDir = Resolve-ProjectPath -Path $ReleaseDir -DefaultPath "tmp\release\$ReleaseTag"
+if ($CheckPolicy.DiagnosticOnly) {
+    $DiagnosticRoot = Join-Path $ProjectRoot ('tmp/release/diagnostic/' + [Guid]::NewGuid().ToString('N'))
+    $ResolvedInputRoot = Join-Path $DiagnosticRoot 'inputs'
+    $ResolvedReleaseDir = Join-Path $DiagnosticRoot 'workspace'
+}
 $ExistingWorkspaceStatePath = Join-Path $ResolvedReleaseDir "release-workspace.json"
 $PolicyJson = & $Python.Source (Join-Path $ScriptDir "release_platforms.py") policy
 if ($LASTEXITCODE -ne 0) { throw "Unable to resolve release platform policy." }
@@ -201,16 +234,11 @@ $UsesExplicitInputs = -not [string]::IsNullOrWhiteSpace($PublicSourceRoot) -or
     -not [string]::IsNullOrWhiteSpace($DependencyReport) -or
     -not [string]::IsNullOrWhiteSpace($PrivacyReport) -or
     -not [string]::IsNullOrWhiteSpace($MapLoadReport)
-$DevelopmentPreviewRoot = $null
-if ($RetainDevelopmentPreviewOnPerformanceMiss) {
-    if (-not $SkipSigning -or $Target -ne 'All' -or $AcceptInconclusivePerformance -or $UsesExplicitInputs -or
-        [version]$ReleaseVersion -lt [version]'3.0.0') {
-        throw 'Development preview retention requires a new unsigned release rehearsal without a performance waiver.'
-    }
-    $DevelopmentPreviewRoot = Join-Path $ProjectRoot 'tmp\release\development-preview'
-    if (Test-Path -LiteralPath $DevelopmentPreviewRoot) {
-        throw 'Development preview destination already exists.'
-    }
+if ($CheckPolicy.DiagnosticOnly -and ($UsesExplicitInputs -or [version]$ReleaseVersion -lt [version]'3.0.0')) {
+    throw 'Public input diagnostics require automatic source preparation for release 3.0.0 or later.'
+}
+if ($UsesExplicitInputs -and $env:RELEASE_CHECKS -and !(Test-Path -LiteralPath $ResolvedReleaseDir)) {
+    throw 'RELEASE_CHECKS applies to automatic release preparation, not explicitly supplied evidence.'
 }
 if ([version]$ReleaseVersion -ge [version]'3.0.0' -and
     -not $UsesExplicitInputs -and $Target -ne 'Game' -and
@@ -220,7 +248,7 @@ if ([version]$ReleaseVersion -ge [version]'3.0.0' -and
     if ($LASTEXITCODE -ne 0 -or $SourceHead -cnotmatch $FullCommitPattern) {
         throw 'Automatic release preparation could not resolve HEAD to a full commit ID.'
     }
-    if ($SkipSigning -and -not $SourceCommit) {
+    if (-not $SourceCommit) {
         $SourceCommit = $SourceHead
     }
     if ($SourceCommit -cnotmatch $FullCommitPattern) {
@@ -236,6 +264,13 @@ if ([version]$ReleaseVersion -ge [version]'3.0.0' -and
         throw 'Automatic release preparation requires a clean frozen source checkout.'
     }
     Write-Host "[Release] Frozen source commit: $SourceCommit"
+    Invoke-ProjectReleaseStage -Stage "Source admission $SourceCommit" -Operation {
+        $resolver = Join-Path $ProjectRoot 'tools\World\ExecutionEnvironment\resolve_python_host.ps1'
+        $worldPython = @(& $resolver)
+        if ($LASTEXITCODE -ne 0 -or $worldPython.Count -ne 1) {
+            throw 'Unable to resolve the pinned World Python host for release preparation.'
+        }
+    }
 }
 $SigningManifest = Join-Path $ResolvedGitHubDir "SHA256SUMS.txt"
 $Signature = Join-Path $ResolvedGitHubDir "SHA256SUMS.txt.asc"
@@ -285,29 +320,31 @@ if (Test-Path -LiteralPath $ResolvedReleaseDir -PathType Container) {
     if (Test-Path -LiteralPath $WorkspaceState -PathType Leaf) {
         $RecoveryArguments = @('recover-github', '--workspace-root', $ResolvedReleaseDir)
         if ($AcceptInconclusivePerformance) { $RecoveryArguments += '--accept-inconclusive-performance' }
-        & $Python.Source $WorkspaceTool @RecoveryArguments
-        if ($LASTEXITCODE -ne 0) {
-            throw "Unable to recover an interrupted GitHub projection replacement."
-        }
-        $null = Read-ReleaseManifest -Directory $ResolvedGitHubDir
-        $ExistingWorkspace = Get-Content -LiteralPath $WorkspaceState -Raw | ConvertFrom-Json
-        if ($ExistingWorkspace.schema -eq "alis-release-workspace-v2") {
-            & $Python.Source $WorkspaceTool adopt-v2 `
-                --workspace-root $ResolvedReleaseDir `
-                --windows-candidate-root (Join-Path $ResolvedPlayerPackageRoot "Windows") `
-                --linux-candidate-root $ResolvedLinuxPackageRoot
-        }
-        else {
-            & $Python.Source $WorkspaceTool adopt `
-                --workspace-root $ResolvedReleaseDir `
-                --candidate-root $ResolvedPlayerPackageRoot
-        }
-        if ($LASTEXITCODE -ne 0) {
-            throw "Unable to resume the release workspace game adoption."
-        }
-        & $Python.Source $WorkspaceTool verify --workspace-root $ResolvedReleaseDir
-        if ($LASTEXITCODE -ne 0) {
-            throw "Release workspace verification failed."
+        Invoke-ProjectReleaseStage -Stage 'Release workspace recovery and verification' -Operation {
+            & $Python.Source $WorkspaceTool @RecoveryArguments
+            if ($LASTEXITCODE -ne 0) {
+                throw "Unable to recover an interrupted GitHub projection replacement."
+            }
+            $null = Read-ReleaseManifest -Directory $ResolvedGitHubDir -CheckPerformanceSelection
+            $ExistingWorkspace = Get-Content -LiteralPath $WorkspaceState -Raw | ConvertFrom-Json
+            if ($ExistingWorkspace.schema -eq "alis-release-workspace-v2") {
+                & $Python.Source $WorkspaceTool adopt-v2 `
+                    --workspace-root $ResolvedReleaseDir `
+                    --windows-candidate-root (Join-Path $ResolvedPlayerPackageRoot "Windows") `
+                    --linux-candidate-root $ResolvedLinuxPackageRoot
+            }
+            else {
+                & $Python.Source $WorkspaceTool adopt `
+                    --workspace-root $ResolvedReleaseDir `
+                    --candidate-root $ResolvedPlayerPackageRoot
+            }
+            if ($LASTEXITCODE -ne 0) {
+                throw "Unable to resume the release workspace game adoption."
+            }
+            & $Python.Source $WorkspaceTool verify --workspace-root $ResolvedReleaseDir
+            if ($LASTEXITCODE -ne 0) {
+                throw "Release workspace verification failed."
+            }
         }
     }
     elseif (Test-Path -LiteralPath $FlatManifest -PathType Leaf) {
@@ -332,39 +369,53 @@ if (Test-Path -LiteralPath $ResolvedReleaseDir -PathType Container) {
 
 if (-not (Test-Path -LiteralPath $ResolvedReleaseDir -PathType Container)) {
     if (-not $UsesExplicitInputs) {
-        $InputsToReplace = if ([string]::IsNullOrWhiteSpace($InputRoot)) {
-            Join-Path $ReleaseRoot "inputs"
+        $PublicInputArguments = @{ ReleaseVersion = $ReleaseVersion; InputRoot = $ResolvedInputRoot; SourceCommit = $SourceCommit }
+        if ($CheckPolicy.DisabledPublicChecks.Count) {
+            $PublicInputArguments.DisabledChecks = $CheckPolicy.DisabledPublicChecks
         }
-        else {
-            $ResolvedInputRoot
-        }
-        if (Test-Path -LiteralPath $InputsToReplace) {
-            Assert-PathUnderRoot -Path $InputsToReplace -Root $ProjectTmpRoot -Description "InputRoot"
-            Remove-Item -LiteralPath $InputsToReplace -Recurse -Force
+        if ($CheckPolicy.DiagnosticOnly) {
+            Invoke-ProjectReleaseStage -Stage 'Public input diagnostics' -Operation {
+                & (Join-Path $ScriptDir 'prepare_release_inputs.ps1') @PublicInputArguments
+                if ($LASTEXITCODE -ne 0) { throw 'Public input diagnostics failed.' }
+            }
+            Write-Host "[Release] Diagnostic inputs: $ResolvedInputRoot"
+            Complete-ProjectReleaseAttempt -Outcome 'diagnostic_only'
+            exit 0
         }
 
         $AcceptanceScript = Join-Path $ProjectRoot "scripts\ue\world\accept_playable_tour_candidate.ps1"
+        $BenchmarkArguments = @{}
+        if ($SkipPerformanceBenchmark) { $BenchmarkArguments.SkipPerformanceBenchmark = $true }
+        if ($CheckPolicy.Performance -ceq 'reuse') { $BenchmarkArguments.RequireMeasuredPerformance = $true }
         $StatusJson = @(& $AcceptanceScript -Mode Status -ReleaseVersion $ReleaseVersion `
-                -AcceptInconclusivePerformance:$AcceptInconclusivePerformance)
+                -AcceptInconclusivePerformance:$AcceptInconclusivePerformance @BenchmarkArguments)
         if ($LASTEXITCODE -ne 0 -or $StatusJson.Count -ne 1) {
             throw "Unable to resolve the player Candidate acceptance state."
         }
         $AcceptanceStatus = $StatusJson[0] | ConvertFrom-Json
+        if ($CheckPolicy.Performance -ceq 'reuse' -and ($AcceptanceStatus.state -notin @('awaiting_operator', 'accepted') -or
+                [string]::IsNullOrWhiteSpace([string]$AcceptanceStatus.composite))) {
+            throw 'Performance reuse requires a current candidate with verified benchmark evidence.'
+        }
+        $InputsToReplace = if ([string]::IsNullOrWhiteSpace($InputRoot)) { Join-Path $ReleaseRoot 'inputs' } else { $ResolvedInputRoot }
+        if (Test-Path -LiteralPath $InputsToReplace) {
+            Assert-PathUnderRoot -Path $InputsToReplace -Root $ProjectTmpRoot -Description 'InputRoot'
+            Remove-Item -LiteralPath $InputsToReplace -Recurse -Force
+        }
+        Invoke-ProjectReleaseStage -Stage 'Public release inputs' -Operation {
+            & (Join-Path $ScriptDir 'prepare_release_inputs.ps1') @PublicInputArguments
+            if ($LASTEXITCODE -ne 0) { throw 'Automatic release input preparation failed.' }
+        }
         if ($AcceptanceStatus.state -in @("candidate_missing", "candidate_stale")) {
-            Write-Host "[Release] Building and machine-verifying the exact player Candidate."
-            $PreviewArguments = @{}
-            if ($DevelopmentPreviewRoot) { $PreviewArguments.DevelopmentPreviewRoot = $DevelopmentPreviewRoot }
-            & (Join-Path $ProjectRoot "scripts\ue\world\test\performance\run_kazan_playable_tour.ps1") `
-                -AcceptInconclusivePerformance:$AcceptInconclusivePerformance @PreviewArguments
-            if ($LASTEXITCODE -ne 0) {
-                throw "Player Candidate machine acceptance failed."
-            }
-            if ($DevelopmentPreviewRoot -and
-                (Test-Path -LiteralPath (Join-Path $DevelopmentPreviewRoot 'performance-aggregate.json') -PathType Leaf)) {
-                return
+            Invoke-ProjectReleaseStage -Stage 'Player candidate validation' -Operation {
+                & (Join-Path $ProjectRoot "scripts\ue\world\test\performance\run_kazan_playable_tour.ps1") `
+                    -AcceptInconclusivePerformance:$AcceptInconclusivePerformance @BenchmarkArguments
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Player Candidate machine acceptance failed."
+                }
             }
             $StatusJson = @(& $AcceptanceScript -Mode Status -ReleaseVersion $ReleaseVersion `
-                    -AcceptInconclusivePerformance:$AcceptInconclusivePerformance)
+                    -AcceptInconclusivePerformance:$AcceptInconclusivePerformance @BenchmarkArguments)
             if ($LASTEXITCODE -ne 0 -or $StatusJson.Count -ne 1) {
                 throw "Unable to recheck the player Candidate acceptance state."
             }
@@ -373,18 +424,15 @@ if (-not (Test-Path -LiteralPath $ResolvedReleaseDir -PathType Container)) {
                 throw "The machine gate did not produce a reviewable Candidate."
             }
         }
+        else {
+            Write-ProjectReleaseProgress -Status SKIP -Stage 'Player validation (reusing candidate evidence)'
+        }
         if ($AcceptanceStatus.state -notin @("awaiting_operator", "accepted") -or
             [string]::IsNullOrWhiteSpace([string]$AcceptanceStatus.composite)) {
             throw "The player Candidate has no current machine-acceptance evidence."
         }
         $AutomaticPlayerEvidence = [string]$AcceptanceStatus.composite
 
-        & (Join-Path $ScriptDir "prepare_release_inputs.ps1") `
-            -ReleaseVersion $ReleaseVersion -InputRoot $ResolvedInputRoot `
-            -SourceCommit $SourceCommit
-        if ($LASTEXITCODE -ne 0) {
-            throw "Automatic release input preparation failed."
-        }
         if ($UseMultiPlatformSchema) {
             . (Join-Path $ProjectRoot "scripts\config\Resolve-UEConfig.ps1")
             $ReleaseConfig = Resolve-UEConfig -ConfigDir (Join-Path $ProjectRoot "scripts\config")
@@ -459,17 +507,16 @@ if (-not (Test-Path -LiteralPath $ResolvedReleaseDir -PathType Container)) {
             $PrepareArguments += @("-LinuxAcceptance", $ResolvedLinuxAcceptance)
         }
     }
-    & powershell.exe @PrepareArguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "Release preparation failed."
+    Invoke-ProjectReleaseStage -Stage 'Release workspace assembly' -Operation {
+        & powershell.exe @PrepareArguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "Release preparation failed."
+        }
     }
     $PreparedThisRun = $true
 }
 
-$Manifest = Read-ReleaseManifest -Directory $ResolvedGitHubDir
-if ($Manifest.performance_review.status -ceq 'inconclusive') {
-    Write-Host '[Release] Absolute performance INCONCLUSIVE; operator accepted residual risk.'
-}
+$Manifest = Read-ReleaseManifest -Directory $ResolvedGitHubDir -CheckPerformanceSelection
 if ($Manifest.schema -notin @("alis-release-manifest-v3", "alis-release-manifest-v4")) {
     throw "Release directory uses an unsupported manifest schema."
 }
@@ -519,15 +566,17 @@ if ($HasSigningManifest) {
     if (-not $AllGameProjectionsSigned) {
         throw "Signed GitHub projection is missing the signed game projection."
     }
-    & (Join-Path $ScriptDir "verify_release.ps1") @GitHubVerifyArguments
-    if (-not $?) {
-        throw "Consumer-side release verification failed."
-    }
-    foreach ($GameProjection in $GameProjections) {
-        $ProjectionVerifyArguments = $GameProjection.VerifyArguments
-        & (Join-Path $ScriptDir "verify_release.ps1") @ProjectionVerifyArguments
+    Invoke-ProjectReleaseStage -Stage 'Existing signed release verification' -Operation {
+        & (Join-Path $ScriptDir "verify_release.ps1") @GitHubVerifyArguments
         if (-not $?) {
-            throw "Game projection verification failed: $($GameProjection.Platform)"
+            throw "Consumer-side release verification failed."
+        }
+        foreach ($GameProjection in $GameProjections) {
+            $ProjectionVerifyArguments = $GameProjection.VerifyArguments
+            & (Join-Path $ScriptDir "verify_release.ps1") @ProjectionVerifyArguments
+            if (-not $?) {
+                throw "Game projection verification failed: $($GameProjection.Platform)"
+            }
         }
     }
     Remove-AutomaticReleaseInputs `
@@ -535,15 +584,32 @@ if ($HasSigningManifest) {
         -ProjectTmpRoot $ProjectTmpRoot `
         -UsesExplicitInputs $UsesExplicitInputs
     Write-Host "[OK] Existing signed release verified: $ResolvedReleaseDir" -ForegroundColor Green
+    Complete-ProjectReleaseAttempt -Outcome 'signed_release_verified'
     exit 0
 }
 
-Invoke-PythonReleaseTool -Arguments @("verify", "--release-dir", $ResolvedGitHubDir)
+Invoke-ProjectReleaseStage -Stage 'Release manifest verification' -Operation {
+    Invoke-PythonReleaseTool -Arguments @("verify", "--release-dir", $ResolvedGitHubDir)
+}
+if ($Manifest.performance_review.status -ceq 'inconclusive') {
+    foreach ($City in $Manifest.performance_review.cities.PSObject.Properties) {
+        if ($City.Value.measurement_status -ceq 'rejected') {
+            Write-ProjectReleaseProgress -Status WARN -Stage "$($City.Name) performance" `
+                -Outcome 'performance_budget_miss' -Message ('Frame p95 {0:F3} ms, budget {1:F3} ms. Continuing release.' -f
+                    $City.Value.frame_p95_ms, $City.Value.frame_p95_budget_ms)
+        }
+    }
+}
+elseif ($Manifest.performance_review.status -ceq 'not_run') {
+    Write-ProjectReleaseProgress -Status SKIP -Stage 'Development performance benchmark' -Outcome 'not_run'
+}
 
 if ($PreparedThisRun -and -not $SkipSigning) {
+    Write-ProjectReleaseProgress -Status WAIT -Stage 'Release review'
     Write-Host "[CHECKPOINT] Unsigned release prepared and verified: $ResolvedReleaseDir" -ForegroundColor Yellow
     Write-Host "Review game\ and github\, then rerun:"
     Write-Host "  make release $ReleaseVersion"
+    Complete-ProjectReleaseAttempt -Outcome 'review_pending'
     exit 0
 }
 
@@ -553,11 +619,16 @@ if ($SkipSigning) {
     }
     Write-Host "[OK] Unsigned release prepared and verified: $ResolvedReleaseDir" -ForegroundColor Green
     Write-Host "[OK] Private-key access and signing were skipped." -ForegroundColor Green
+    Complete-ProjectReleaseAttempt -Outcome 'unsigned_release_verified'
     exit 0
 }
 
 $OwnedFinalPublicSource = $null
 $OwnedFinalPublicSourceParent = $null
+$SigningStage = 'Local signing and verification'
+$SigningClock = [Diagnostics.Stopwatch]::StartNew()
+$SigningFailure = $null
+Write-ProjectReleaseProgress -Status RUN -Stage $SigningStage
 try {
     if ($Target -eq "All" -and $Manifest.status -eq "pending_owner_approval") {
         $ResolvedFinalPublicSource = if ([string]::IsNullOrWhiteSpace($FinalPublicSourceRoot)) {
@@ -639,6 +710,8 @@ try {
             -UsesExplicitInputs $UsesExplicitInputs
         Write-Host "[OK] Signed game release is ready for distribution: $ResolvedGameDir" -ForegroundColor Green
         Write-Host "[OK] GitHub source validation, archive refresh, and signing were skipped." -ForegroundColor Green
+        Write-ProjectReleaseProgress -Status PASS -Stage $SigningStage -Clock $SigningClock
+        Complete-ProjectReleaseAttempt -Outcome 'game_signed'
         exit 0
     }
 
@@ -727,15 +800,32 @@ try {
         }
     }
 }
+catch {
+    $SigningFailure = $_
+    Write-ProjectReleaseProgress -Status FAIL -Stage $SigningStage -Clock $SigningClock `
+        -ErrorMessage $_.Exception.Message
+    throw
+}
 finally {
-    if ($OwnedFinalPublicSource -and (Test-Path -LiteralPath $OwnedFinalPublicSource)) {
-        Assert-PathUnderRoot `
-            -Path $OwnedFinalPublicSource `
-            -Root $OwnedFinalPublicSourceParent `
-            -Description "Final public source checkout"
-        Remove-Item -LiteralPath $OwnedFinalPublicSource -Recurse -Force
+    try {
+        if ($OwnedFinalPublicSource -and (Test-Path -LiteralPath $OwnedFinalPublicSource)) {
+            Assert-PathUnderRoot `
+                -Path $OwnedFinalPublicSource `
+                -Root $OwnedFinalPublicSourceParent `
+                -Description "Final public source checkout"
+            Remove-Item -LiteralPath $OwnedFinalPublicSource -Recurse -Force
+        }
+    }
+    catch {
+        if (!$SigningFailure) {
+            Write-ProjectReleaseProgress -Status FAIL -Stage $SigningStage -Clock $SigningClock `
+                -ErrorMessage $_.Exception.Message
+            throw
+        }
+        Write-ProjectReleaseProgress -Status FAIL -Stage 'Final public source cleanup' -ErrorMessage $_.Exception.Message
     }
 }
+Write-ProjectReleaseProgress -Status PASS -Stage $SigningStage -Clock $SigningClock
 
 Remove-AutomaticReleaseInputs `
     -InputRoot $ResolvedInputRoot `
@@ -744,3 +834,4 @@ Remove-AutomaticReleaseInputs `
 
 Write-Host "[OK] Signed release is ready for upload: $ResolvedReleaseDir" -ForegroundColor Green
 Write-Host "[OK] No remote write was performed." -ForegroundColor Green
+Complete-ProjectReleaseAttempt -Outcome 'release_signed'

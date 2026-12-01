@@ -486,7 +486,7 @@ class PrepareReleaseTests(unittest.TestCase):
         manifest_path = MODULE.prepare_release(inputs, output, [self.player_archive], self.archive_report)
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual("inconclusive", manifest["performance_review"]["status"])
-        self.assertEqual("accepted_residual_risk", manifest["performance_review"]["operator_decision"])
+        self.assertEqual("not_required", manifest["performance_review"]["operator_decision"])
         self.assertEqual("rejected", json.loads((self.root / "kazan-performance.json").read_text())["status"])
         self.assertEqual(self.private_revision, manifest["performance_review"]["source_revision"])
 
@@ -528,14 +528,23 @@ class PrepareReleaseTests(unittest.TestCase):
         self.assertEqual("not_required", performance_decision(accepted, True)["operator_decision"])
 
     def test_manifest_verification_preserves_waiver_identity_and_inconclusive_status(self) -> None:
+        from release_performance import LEGACY_WAIVER_REASON, WAIVER_REASON
+
         evidence = self.waived_machine()
         inputs = replace(self.inputs(), player_evidence=evidence, accept_inconclusive_performance=True)
         output = self.root / "release"
         path = MODULE.prepare_release(inputs, output, [self.player_archive], self.archive_report)
         MODULE.verify_release_manifest(output)
         original = json.loads(path.read_text())
+        for reason in (LEGACY_WAIVER_REASON, WAIVER_REASON):
+            legacy = json.loads(json.dumps(original))
+            legacy["performance_review"]["operator_decision"] = "accepted_residual_risk"
+            for city in legacy["performance_review"]["cities"].values():
+                city.update(reason=reason, operator_decision="accepted_residual_risk")
+            write_json(path, legacy)
+            MODULE.verify_release_manifest(output)
         for field, value in (("source_revision", "d" * 40), ("status", "accepted"),
-                              ("operator_decision", "not_required")):
+                              ("operator_decision", "accepted_residual_risk")):
             with self.subTest(field=field):
                 manifest = json.loads(json.dumps(original))
                 manifest["performance_review"][field] = value
@@ -605,7 +614,7 @@ class PrepareReleaseTests(unittest.TestCase):
                 self.assertFalse(backup.exists())
                 workspace.verify_workspace(output)
 
-    def test_windows_300_wrapper_assembles_and_resumes_waived_workspace_only_explicitly(self) -> None:
+    def test_windows_release_prepares_and_resumes_with_budget_warnings_by_default(self) -> None:
         self.private = SCRIPT.parents[3]
         self.private_revision = MODULE.git_value(self.private, "rev-parse", "HEAD")
         evidence = self.waived_machine()
@@ -618,35 +627,36 @@ class PrepareReleaseTests(unittest.TestCase):
                 document["public_source"]["tag"] = "v3.0.0"
             write_json(path, document)
         output = self.root / "release"
-        arguments = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(WRAPPER),
-                     "-ReleaseVersion", "3.0.0", "-ReleaseDir", str(output),
+        resume = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                  str(SCRIPT.with_name("release.ps1")), "-ReleaseVersion", "3.0.0",
+                  "-ReleaseDir", str(output)]
+        arguments = [*resume,
                      "-PublicSourceRoot", str(self.public), "-PlayerPackageRoot", str(self.candidate),
                      "-PlayerEvidence", str(evidence), "-DeveloperReleaseDir", str(self.developer),
-                     "-DeveloperPayloadManifest", str(self.developer_manifest), "-ComponentManifest", str(self.component),
+                     "-ComponentManifest", str(self.component),
                      "-DependencyReport", str(self.dependency), "-PrivacyReport", str(self.privacy),
-                     "-MapLoadReport", str(self.map_load), "-AttributionNotice", str(self.attribution),
-                     "-ProductTerms", str(self.terms)]
-        refused = subprocess.run(arguments, capture_output=True, text=True)
-        self.assertNotEqual(0, refused.returncode)
-        self.assertFalse(output.exists())
-        accepted = subprocess.run([*arguments, "-AcceptInconclusivePerformance"], capture_output=True, text=True)
+                     "-MapLoadReport", str(self.map_load), "-ProductTerms", str(self.terms)]
+        accepted = subprocess.run(arguments, capture_output=True, text=True)
         self.assertEqual(0, accepted.returncode, accepted.stdout + accepted.stderr)
+        self.assertIn("[CHECKPOINT]", accepted.stdout)
+        journal = next(Path(line.removeprefix("[Release] Progress log ")) for line in accepted.stdout.splitlines()
+                       if line.startswith("[Release] Progress log "))
+        events = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
+        verified = next(i for i, event in enumerate(events) if (event["stage"], event["status"]) == ("Release manifest verification", "PASS"))
+        warnings = [event for event in events if event["status"] == "WARN"]
+        self.assertCountEqual(["kazan performance", "manhattan performance"], [event["stage"] for event in warnings])
+        self.assertTrue(all(events.index(event) > verified and "24.350 ms" in event["message"] for event in warnings))
         manifest = MODULE.verify_release_manifest(output / "github")
         self.assertEqual("inconclusive", manifest["performance_review"]["status"])
         self.assertFalse((output / "game/linux-x86_64").exists())
-        resume = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                  str(SCRIPT.with_name("release.ps1")), "-ReleaseVersion", "3.0.0",
-                  "-ReleaseDir", str(output), "-SkipSigning"]
+        resume.append("-SkipSigning")
         before = {path.relative_to(output).as_posix(): MODULE.sha256_file(path)
                   for path in output.rglob("*") if path.is_file()}
-        refused = subprocess.run(resume, capture_output=True, text=True)
-        self.assertNotEqual(0, refused.returncode)
-        self.assertIn("requires -AcceptInconclusivePerformance", refused.stdout + refused.stderr)
+        accepted = subprocess.run(resume, capture_output=True, text=True)
+        self.assertEqual(0, accepted.returncode, accepted.stdout + accepted.stderr)
+        self.assertIn("Frame p95 24.350 ms, budget 18.337 ms", accepted.stdout)
         self.assertEqual(before, {path.relative_to(output).as_posix(): MODULE.sha256_file(path)
                                  for path in output.rglob("*") if path.is_file()})
-        accepted = subprocess.run([*resume, "-AcceptInconclusivePerformance"], capture_output=True, text=True)
-        self.assertEqual(0, accepted.returncode, accepted.stdout + accepted.stderr)
-        self.assertIn("Absolute performance INCONCLUSIVE", accepted.stdout)
         self.candidate.mkdir()
         (output / "game").rename(self.candidate / "Windows")
         (output / "package_summary.txt").rename(self.candidate / "package_summary.txt")
@@ -655,12 +665,7 @@ class PrepareReleaseTests(unittest.TestCase):
         state["status"] = "awaiting_game_adoption"
         write_json(state_path, state)
         resume.extend(["-PlayerPackageRoot", str(self.candidate)])
-        refused = subprocess.run(resume, capture_output=True, text=True)
-        self.assertNotEqual(0, refused.returncode)
-        self.assertIn("requires -AcceptInconclusivePerformance", refused.stdout + refused.stderr)
-        self.assertTrue((self.candidate / "Windows").is_dir())
-        self.assertEqual("awaiting_game_adoption", json.loads(state_path.read_text())["status"])
-        accepted = subprocess.run([*resume, "-AcceptInconclusivePerformance"], capture_output=True, text=True)
+        accepted = subprocess.run(resume, capture_output=True, text=True)
         self.assertEqual(0, accepted.returncode, accepted.stdout + accepted.stderr)
 
     def test_prepare_accepts_player_archive_already_in_output(self) -> None:

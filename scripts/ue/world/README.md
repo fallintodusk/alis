@@ -376,7 +376,8 @@ use `test/capture_packaged_fixed_view.ps1`. It enters the requested experience
 through the normal menu and ProjectLoading route, waits for World Partition,
 moves the possessed player to an explicit view, finds the expected subject,
 and emits one screenshot plus a machine-readable component receipt. The
-process runs offscreen with a hidden host window. The caller must supply every
+process runs offscreen with a hidden host window and a fresh user directory
+under the requested output directory. The caller must supply every
 map, view, subject, executable, and output identity; the script has no
 product-specific defaults.
 
@@ -446,6 +447,9 @@ screenshots, and RTX 4070 High 1440p performance. A separate
 Shipping package proves cook and product-route correctness. The operation-level
 composite under `Saved/Validation/WorldRealization/playable-tour/<run-id>/`
 authenticates the focused receipts and artifacts without replacing their owners.
+The terminal shows each Development run number and its live game log path.
+While a packaged game is running, the terminal reports elapsed time every
+30 seconds. Follow the game log from another terminal with `Get-Content -Wait`.
 Before replacing the Development package with Shipping, the runner passes the
 same package root and executable hashes to the Manhattan existing-package mode
 in `run_manhattan_showcase_prototype.ps1`. That mode runs three Development
@@ -529,14 +533,14 @@ player receives 60 FPS. The native in-game threshold remains the base target;
 its separate evidence contract is owned by
 [World Partition](../../../Plugins/World/ProjectWorld/docs/world_partition.md#automated-design-and-performance-gate).
 An unavailable, incomplete, or invalid load measurement fails closed. Child p95 values are
-reported, never averaged or selected. A fixed count of three is release
-evidence, not the separate runtime-profile tournament.
+reported, never averaged or selected. The measured release benchmark uses a
+fixed count of three per city, separate from the runtime-profile tournament.
 An individual child whose only rejection is the Frame p95 gate remains part of
 the aggregate. UE requests process status 10 for that case, but packaged Windows
 may report normal exit 0; the authenticated rejection receipt and normal-exit
 log own the performance decision, while every abnormal process exit still fails.
 
-Explicit inconclusive performance acceptance is owned by
+Release handling of performance misses is documented in
 [release preparation](../package/README.md#preparation-preflight-and-failure-triage).
 The release runners preserve the native measurement and apply that decision
 only after its authenticated correctness and envelope checks.

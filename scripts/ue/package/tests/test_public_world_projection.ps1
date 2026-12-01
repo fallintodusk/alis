@@ -7,14 +7,113 @@ $PackageRoot = Split-Path -Parent $ScriptDir
 . (Join-Path $PackageRoot 'public_world_projection.ps1')
 . (Join-Path $PackageRoot 'isolated_source_workspace.ps1')
 . (Join-Path $PackageRoot 'release_definition_assets.ps1')
+. (Join-Path $PackageRoot 'release_progress.ps1')
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PackageRoot))
 . (Join-Path $ProjectRoot 'scripts\ue\world\generated_content_transaction.ps1')
 $TestParent = Join-Path $ProjectRoot 'tmp\release\tests\public-world-projection'
 $TestRoot = Join-Path $TestParent ([Guid]::NewGuid().ToString('N'))
 $CleanupWorkParent = $null
 
+function Test-PublicProjectionPythonHost {
+    param([string]$Fixture)
+
+    $files = @(
+        'scripts/ue/world/generated_content_transaction.ps1'
+        'scripts/ue/world/canonical_selection_transition.ps1'
+        'tools/World/ExecutionEnvironment/resolve_python_host.ps1'
+        'tools/World/ExecutionEnvironment/requirements.lock.txt'
+    )
+    $worldData = 'Plugins/World/ProjectWorldData/Data'
+    foreach ($city in 'kazan_territory', 'manhattan_showcase') {
+        $files += "$worldData/Profiles/Realization/${city}_v1.realization.json"
+        $files += "$worldData/Profiles/Realization/${city}_public_v1.realization.json"
+        $files += "$worldData/Runtime/${city}_public_512_1536_v1.json"
+    }
+    foreach ($file in $files) {
+        $destination = Join-Path $Fixture $file
+        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $ProjectRoot $file) -Destination $destination
+    }
+    $compiler = Join-Path $Fixture 'tools/World/CanonicalCompilation/bootstrap.py'
+    $fakeBin = Join-Path $Fixture 'wrong-python'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $compiler), $fakeBin -Force | Out-Null
+    @'
+import json
+import sys
+from pathlib import Path
+
+lock = Path(__file__).parents[1] / "ExecutionEnvironment/requirements.lock.txt"
+version = next(line.split(":", 1)[1].strip() for line in lock.read_text().splitlines()
+               if line.startswith("# python-version:"))
+assert f"{sys.version_info.major}.{sys.version_info.minor}" == version
+assert sys.flags.no_site and sys.argv[1:3] == ["materialize", "--profile"]
+print(json.dumps({"status": "accepted", "result_path": Path(sys.argv[3]).name}))
+'@ | Set-Content -LiteralPath $compiler -Encoding Ascii
+    @'
+param([string]$CompileResult, [string]$EvidencePath, [switch]$ActorPlacementOnly)
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+if (Test-Path -LiteralPath (Join-Path $root 'tmp/fail-realization')) {
+    [IO.File]::WriteAllText($EvidencePath, '{"status":"rejected","errors":[{"code":"fixture-failure","message":"Fixture render failed.","detail":"bounds mismatch"}]}')
+    [IO.File]::WriteAllText([IO.Path]::ChangeExtension($EvidencePath, '.log'),
+        "Fixture engine evidence`npassword=fixture-sensitive-value")
+    exit 7
+}
+if (!$ActorPlacementOnly) {
+    [IO.File]::WriteAllText($EvidencePath, '{"status":"accepted"}')
+    Split-Path -Leaf $CompileResult
+}
+exit 0
+'@ | Set-Content -LiteralPath (Join-Path $Fixture 'scripts/ue/world/realize_canonical_world.ps1') -Encoding Ascii
+    '@echo off', 'echo Python 3.11.4', 'exit /b 7' |
+        Set-Content -LiteralPath (Join-Path $fakeBin 'python.cmd') -Encoding Ascii
+
+    $originalPath = $env:PATH
+    try {
+        $env:PATH = "$fakeBin;$originalPath"
+        if ((Get-Command python).Source -cne (Join-Path $fakeBin 'python.cmd')) {
+            throw 'The projection fixture did not put incompatible Python first on PATH.'
+        }
+        $results = @(Invoke-WithProjectWorldPublicProjection -ProjectRoot $Fixture `
+            -WorkRoot (Join-Path $Fixture 'tmp/release/work/test') -Action { 'action reached' })
+        if (($results -join '|') -cne
+            'kazan_territory_v1.compile.json|manhattan_showcase_v1.compile.json|action reached') {
+            throw "Unexpected projection output: $($results -join ', ')"
+        }
+        $ProjectReleaseProgressPath = New-ProjectReleaseJournal -ProjectRoot $Fixture -ReleaseTag 'v3.0.0'
+        $map = Join-Path $Fixture 'Plugins/World/ProjectWorldData/Content/Generated/Territory/L_ProjectWorldKazanTerritory.umap'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $map) -Force | Out-Null
+        [IO.File]::WriteAllText($map, 'private fixture map')
+        New-Item -ItemType File -Path (Join-Path $Fixture 'tmp/fail-realization') | Out-Null
+        $failure = $null
+        try {
+            Invoke-ProjectReleaseStage -Stage 'Public World projection' -Operation {
+                Invoke-WithProjectWorldPublicProjection -ProjectRoot $Fixture `
+                    -WorkRoot (Join-Path $Fixture 'tmp/release/work/test') -Action { throw 'Failed projection reached composition.' }
+            }
+        }
+        catch { $failure = $_.Exception.Message }
+        $events = @(Get-Content -LiteralPath $ProjectReleaseProgressPath | ForEach-Object { $_ | ConvertFrom-Json })
+        $references = @($events | ForEach-Object diagnostics | Where-Object { $_ })
+        $retained = ($references | ForEach-Object {
+            Get-Content -LiteralPath (Join-Path (Split-Path -Parent $ProjectReleaseProgressPath) $_) -Raw
+        }) -join "`n"
+        $evidenceRoot = Join-Path $Fixture 'Saved/Validation/WorldRealization/public-release'
+        if ($failure -notlike '*fixture-failure*' -or $events[-1].error -cne $failure -or
+            $events[-1].status -ne 'FAIL' -or $retained -notlike '*Fixture engine evidence*' -or
+            $retained -notlike '*bounds mismatch*' -or $retained -like '*fixture-sensitive-value*' -or
+            @(Get-ChildItem -LiteralPath $evidenceRoot).Count -ne 0 -or
+            [IO.File]::ReadAllText($map) -cne 'private fixture map') {
+            throw 'Projection failure did not retain bounded, redacted evidence through rollback.'
+        }
+    }
+    finally {
+        $env:PATH = $originalPath
+    }
+}
+
 try {
     New-Item -ItemType Directory -Path $TestRoot -Force | Out-Null
+    Test-PublicProjectionPythonHost -Fixture (Join-Path $TestRoot 'python-host')
     $tokens = $null
     $parseErrors = $null
     $projectionAst = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -46,43 +145,59 @@ try {
             $node.CommandElements.Count -gt 0 -and
             $node.CommandElements[0].Extent.Text -ceq '$realizer'
     }, $true))
-    if ($realizerCalls.Count -ne 1) {
-        throw "Expected one public World realizer call; found $($realizerCalls.Count)."
+    $fullRealizerCalls = @($realizerCalls | Where-Object {
+        @($_.CommandElements | Where-Object { $_.Extent.Text -ceq '-ActorPlacementOnly' }).Count -eq 0
+    })
+    if ($realizerCalls.Count -ne 2 -or $fullRealizerCalls.Count -ne 1) {
+        throw 'Expected one full public World realization and one actor-placement call.'
     }
     $realizerParameters = (Get-Command (Join-Path $ProjectRoot `
         'scripts\ue\world\realize_canonical_world.ps1')).Parameters
-    foreach ($argument in @($realizerCalls[0].CommandElements | Where-Object {
-                $_ -is [System.Management.Automation.Language.CommandParameterAst]
-            })) {
-        if (-not $realizerParameters.ContainsKey($argument.ParameterName)) {
-            throw "Public World projection passes unknown realizer parameter: $($argument.ParameterName)"
+    foreach ($call in $realizerCalls) {
+        foreach ($argument in @($call.CommandElements | Where-Object {
+                    $_ -is [System.Management.Automation.Language.CommandParameterAst]
+                })) {
+            if (-not $realizerParameters.ContainsKey($argument.ParameterName)) {
+                throw "Public World projection passes unknown realizer parameter: $($argument.ParameterName)"
+            }
         }
     }
-    $runtimeArguments = @($realizerCalls[0].CommandElements | Where-Object {
+    $fullRealizerCall = $fullRealizerCalls[0]
+    $runtimeArguments = @($fullRealizerCall.CommandElements | Where-Object {
             $_ -is [System.Management.Automation.Language.CommandParameterAst] -and
             $_.ParameterName -ceq 'RuntimeProfile'
         })
     if ($runtimeArguments.Count -ne 1 -or
-        $realizerCalls[0].CommandElements[$realizerCalls[0].CommandElements.IndexOf($runtimeArguments[0]) + 1].Extent.Text -cne '$world.Runtime') {
+        $fullRealizerCall.CommandElements[$fullRealizerCall.CommandElements.IndexOf($runtimeArguments[0]) + 1].Extent.Text -cne '$world.Runtime') {
         throw 'Public World realization does not pass the pinned runtime profile.'
     }
     $dataRoot = Join-Path $ProjectRoot 'Plugins\World\ProjectWorldData\Data'
     $publicRuntimeIds = [ordered]@{
-        kazan_territory_public_v1 = 'kazan_territory_512_1536_v1'
-        manhattan_showcase_public_v1 = 'manhattan_showcase_512_1536_v1'
+        kazan_territory_public_v1 = 'kazan_territory_public_512_1536_v1'
+        manhattan_showcase_public_v1 = 'manhattan_showcase_public_512_1536_v1'
     }
     foreach ($name in $publicRuntimeIds.Keys) {
         $profile = Get-Content -LiteralPath (Join-Path $dataRoot "Profiles\Realization\$name.realization.json") `
             -Raw | ConvertFrom-Json
         $runtimePath = Resolve-ProjectWorldPublicRuntimeProfile `
             -DataRoot $dataRoot -RealizationProfile $profile
+        $runtime = Get-Content -LiteralPath $runtimePath -Raw | ConvertFrom-Json
+        if ($runtime.environment_time.enabled -ne $true -or $runtime.environment_time.cosmetic_stars -eq $true) {
+            throw "Public World must preserve the clock without depending on the cosmetic sky: $name."
+        }
+        $playerPath = Join-Path $dataRoot "Runtime\$($publicRuntimeIds[$name].Replace('_public_', '_')).json"
+        $playerRuntime = Get-Content -LiteralPath $playerPath -Raw | ConvertFrom-Json
+        $playerRuntime.profile_id = $runtime.profile_id
+        $playerRuntime.environment_time.cosmetic_stars = $false
+        if (($runtime | ConvertTo-Json -Depth 20 -Compress) -cne ($playerRuntime | ConvertTo-Json -Depth 20 -Compress)) {
+            throw "Public World runtime profile differs from its player profile beyond identity and cosmetic sky: $name."
+        }
         if (@($profile.layers | Where-Object { $_.layer_id -ceq 'vegetation' }).Count -ne 0) {
             throw "Reduced public World profile unexpectedly includes vegetation: $name."
         }
         if ([string]$profile.runtime_profile_id -cne $publicRuntimeIds[$name] -or
             $runtimePath -ceq '' -or
-            [string](Get-Content -LiteralPath $runtimePath -Raw | ConvertFrom-Json).profile_id -cne
-                [string]$profile.runtime_profile_id) {
+            [string]$runtime.profile_id -cne [string]$profile.runtime_profile_id) {
             throw "Public World runtime profile is absent or has the wrong identity: $name."
         }
     }
@@ -158,6 +273,56 @@ try {
         throw 'Foreign public World asset owner was not rejected.'
     }
     $inputSource = Get-Content -LiteralPath (Join-Path $PackageRoot 'prepare_release_inputs.ps1') -Raw
+    $inputAst = [System.Management.Automation.Language.Parser]::ParseInput(
+        $inputSource, [ref]$tokens, [ref]$parseErrors)
+    $checked = $inputAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'Invoke-Checked'
+    }, $true)
+    Set-Item Function:Invoke-Checked -Value $checked.Body.GetScriptBlock()
+    $DisabledChecks = @()
+    $checkedOutput = @(Invoke-Checked 'Fixture tool' {
+        & $env:ComSpec /d /c 'exit 0'
+        'fixture result'
+    })
+    if ($checkedOutput.Count -ne 1 -or $checkedOutput[0] -cne 'fixture result') {
+        throw 'Timed preparation stage did not run its operation exactly once.'
+    }
+    $componentStage = $inputAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'Invoke-Checked' -and
+            $node.CommandElements[1].Value -eq 'Component-license manifest'
+    }, $true)
+    & {
+        $PublicSource = Join-Path $TestRoot 'public-source'
+        $generator = Join-Path $PublicSource 'scripts\ue\check\governance\generate_component_manifest.py'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $generator) -Force | Out-Null
+        @('import sys', 'sys.exit("fixture license rejection")') |
+            Set-Content -LiteralPath $generator -Encoding Ascii
+        $ComponentReport = Join-Path $TestRoot 'component-manifest.json'
+        $ReleaseTag = 'fixture'
+        $ProjectReleaseProgressPath = Join-Path $TestRoot 'component-progress.jsonl'
+        $failed = $false
+        try {
+            & ([scriptblock]::Create($componentStage.Extent.Text))
+        }
+        catch {
+            if (!(Test-Path -LiteralPath $ProjectReleaseProgressPath -PathType Leaf)) { throw }
+            $failed = $_.Exception.Message -like '*exit code 1. fixture license rejection*'
+        }
+        $event = Get-Content -LiteralPath $ProjectReleaseProgressPath -Tail 1 | ConvertFrom-Json
+        if (!$failed -or $event.status -cne 'FAIL' -or $event.error -notlike '*fixture license rejection*') {
+            throw 'The journal did not retain the component manifest failure detail.'
+        }
+        $DisabledChecks = @('license')
+        Invoke-Checked 'Component-license manifest' -Check 'license' -Action { throw 'Disabled check ran.' }
+        $event = Get-Content -LiteralPath $ProjectReleaseProgressPath -Tail 1 | ConvertFrom-Json
+        if ($event.status -cne 'SKIP' -or $event.outcome -cne 'not_run') {
+            throw 'The disabled check did not leave a skip receipt in the journal.'
+        }
+    }
     if ($inputSource -match 'Find-PublicAssetRoot' -or
         $inputSource -match 'Sort-Object\s+LastWriteTimeUtc') {
         throw 'Release inputs still discover a historical public World projection.'
@@ -175,7 +340,11 @@ try {
         $inputSource -notmatch '-RequiredPaths\s+\$RequiredReleaseAssets') {
         throw 'Release inputs do not materialize World producer data inputs before projection.'
     }
-    $assetMaterializationStep = $inputSource.IndexOf("-RequiredPaths @('Content', 'Plugins')", [StringComparison]::Ordinal)
+    if ($inputSource -notmatch "(?s)\`$RequiredReleaseAssets\s*=\s*@\(.*?@\('Content', 'Plugins'\)" -or
+        [regex]::Matches($inputSource, 'Initialize-ProjectIsolatedCommittedFiles').Count -ne 1) {
+        throw 'Public projection must batch the mounted asset roots with the declared inputs.'
+    }
+    $assetMaterializationStep = $inputSource.IndexOf('Initialize-ProjectIsolatedCommittedFiles', [StringComparison]::Ordinal)
     $worldBuildStep = $inputSource.IndexOf('Isolated World projection Editor build', [StringComparison]::Ordinal)
     $projectionStep = $inputSource.IndexOf('Invoke-WithProjectWorldPublicProjection', [StringComparison]::Ordinal)
     if ($assetMaterializationStep -lt 0 -or $assetMaterializationStep -gt $worldBuildStep) {
@@ -238,6 +407,23 @@ try {
     }
     if (Test-Path -LiteralPath $CleanupWorkParent) {
         throw 'Failed release input preparation left its work tree behind.'
+    }
+    $ProjectReleaseProgressPath = New-ProjectReleaseJournal -ProjectRoot $TestRoot -ReleaseTag 'v3.0.0'
+    $placementPaths = foreach ($city in 'kazan', 'manhattan') {
+        $source = Join-Path $TestRoot "placement/$city/placement.json"
+        New-Item -ItemType Directory -Path (Split-Path -Parent $source) -Force | Out-Null
+        [IO.File]::WriteAllText($source, "$city placement evidence")
+        $source
+    }
+    $placementReferences = @(Save-ProjectReleaseDiagnostics -Paths $placementPaths)
+    if (@($placementReferences | Select-Object -Unique).Count -ne 2) {
+        throw 'Same-named city diagnostics collided in the attempt journal.'
+    }
+    $placementExcerpts = @($placementReferences | ForEach-Object {
+        Get-Content -LiteralPath (Join-Path (Split-Path -Parent $ProjectReleaseProgressPath) $_) -Raw
+    })
+    if (($placementExcerpts -join '|') -cne 'kazan placement evidence|manhattan placement evidence') {
+        throw 'The journal did not preserve the separate city diagnostic contents.'
     }
     Write-Host '[OK] Public World release projection is current-owner-bound and drift-sensitive.'
 }

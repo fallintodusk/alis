@@ -28,6 +28,7 @@ Describe 'Automated UE launch ownership' {
     It 'runs packaged fixed-view evidence offscreen and hidden' {
         $fixedViewSource | Should -Match "'-RenderOffScreen'"
         $fixedViewSource | Should -Match '-WindowStyle Hidden'
+        $fixedViewSource | Should -Match '"-UserDir=\$userDir"'
     }
 
     It 'runs cold render-capable automation offscreen without a process window' {

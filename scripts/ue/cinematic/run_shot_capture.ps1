@@ -24,6 +24,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $driver = Join-Path $PSScriptRoot 'shot_capture_editor.py'
+$contract = Join-Path $PSScriptRoot 'shot_capture_contract.py'
 $runId = [Guid]::NewGuid().ToString('N')
 $workRoot = Join-Path $projectRoot "tmp\cinematic\shot_capture\$runId"
 $renderRoot = Join-Path $workRoot 'render'
@@ -35,6 +36,19 @@ function Assert-Shot {
     if (-not $Condition) { throw $Message }
 }
 
+function Assert-ShotMaster {
+    param($Stream, [int]$Frames, [int]$Width, [int]$Height, [int]$Fps)
+
+    Assert-Shot ([int]$Stream.nb_read_frames -eq $Frames) `
+        "Master carries $($Stream.nb_read_frames) frames. Expected $Frames."
+    Assert-Shot ([int]$Stream.width -eq $Width -and [int]$Stream.height -eq $Height) `
+        "Master is $($Stream.width)x$($Stream.height). Expected ${Width}x${Height}."
+    $rate = ([string]$Stream.avg_frame_rate).Split('/')
+    Assert-Shot ($rate.Count -eq 2 -and $rate[0] -match '^\d+$' -and $rate[1] -match '^[1-9]\d*$' -and
+        [long]$rate[0] -eq $Fps * [long]$rate[1]) `
+        "Master frame rate is $($Stream.avg_frame_rate). Expected $Fps fps."
+}
+
 function Get-ShotTool {
     param([string]$Name, [string]$Fallback)
     $command = Get-Command $Name -ErrorAction SilentlyContinue
@@ -44,7 +58,7 @@ function Get-ShotTool {
 }
 
 function Clear-ShotCaptureEnvironment {
-    foreach ($name in @('PROJECT_CINEMATIC_SHOT_PLAN', 'PROJECT_CINEMATIC_SHOT_STATUS',
+    foreach ($name in @('PROJECT_CINEMATIC_SHOT_PLAN', 'PROJECT_CINEMATIC_SHOT_PLAN_SHA256', 'PROJECT_CINEMATIC_SHOT_STATUS',
             'PROJECT_CINEMATIC_SHOT_PREVIEW', 'PROJECT_CINEMATIC_SHOT_OUTPUT')) {
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
@@ -68,13 +82,14 @@ try {
 $resolvedPlan = if ([IO.Path]::IsPathRooted($PlanPath)) { [IO.Path]::GetFullPath($PlanPath) }
     else { [IO.Path]::GetFullPath((Join-Path $projectRoot $PlanPath)) }
 Assert-Shot (Test-Path -LiteralPath $resolvedPlan -PathType Leaf) "Shot plan does not exist: $resolvedPlan"
-$plan = Get-Content -LiteralPath $resolvedPlan -Raw | ConvertFrom-Json
-foreach ($field in @('id', 'map', 'duration', 'fps', 'fov', 'camera')) {
-    Assert-Shot ($null -ne $plan.$field) "Shot plan is missing '$field'."
-}
-Assert-Shot ($plan.id -cmatch '^[a-z0-9][a-z0-9_]+$') 'id is not a stable lowercase identity.'
-Assert-Shot ($plan.map -cmatch '^/[A-Za-z0-9_/-]+$') 'map must be a long package name.'
-Assert-Shot (@($plan.camera).Count -ge 2) 'A shot needs at least two camera keys.'
+$python = (Get-Command python -CommandType Application -ErrorAction Stop |
+    Select-Object -First 1).Source
+$frozenPlan = Join-Path $workRoot 'plan.json'
+$preparedJson = & $python -B $contract freeze $resolvedPlan $frozenPlan
+Assert-Shot ($LASTEXITCODE -eq 0) 'Shot plan validation failed before editor launch.'
+$prepared = $preparedJson | ConvertFrom-Json
+$plan = $prepared.plan
+$planHash = [string]$prepared.sha256
 $expectedFrames = [int][Math]::Round([double]$plan.duration * [int]$plan.fps)
 
 if ($plan.map -like '/ProjectWorldData/*') {
@@ -97,17 +112,11 @@ $ffmpeg = Get-ShotTool -Name 'ffmpeg' -Fallback 'C:\Program Files\Kdenlive\bin\f
 New-Item -ItemType Directory -Path $renderRoot -Force | Out-Null
 
 if ($Preview) {
-    # The driver reads the plan from disk, so the preview preset is handed over
-    # in a scratch copy rather than by mutating the committed plan.
-    $previewPlan = Join-Path $workRoot 'plan.preview.json'
-    $plan | Add-Member -NotePropertyName preset -NotePropertyValue '/Game/Cinematics/MP_Config_Dev' -Force
-    [IO.File]::WriteAllText($previewPlan, ($plan | ConvertTo-Json -Depth 8),
-        (New-Object Text.UTF8Encoding($false)))
-    $resolvedPlan = $previewPlan
     $env:PROJECT_CINEMATIC_SHOT_PREVIEW = '1'
     Write-Host '[ShotCapture] PREVIEW: 480x270, one sample, composition only'
 }
-$env:PROJECT_CINEMATIC_SHOT_PLAN = $resolvedPlan
+$env:PROJECT_CINEMATIC_SHOT_PLAN = $frozenPlan
+$env:PROJECT_CINEMATIC_SHOT_PLAN_SHA256 = $planHash
 $env:PROJECT_CINEMATIC_SHOT_STATUS = $statusPath
 $env:PROJECT_CINEMATIC_SHOT_OUTPUT = $renderRoot
 $launchUtc = [DateTime]::UtcNow
@@ -116,7 +125,7 @@ Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -WorkingDirectory $project
     '/c', 'scripts\ue\run\run_editor.bat', $plan.map,
     ('-ExecCmds="py {0}"' -f $driver),
     '-unattended', '-RenderOffscreen', '-NoSplash', '-NoSound',
-    ('-abslog={0}' -f $logPath), '-log') | Out-Null
+    ('-abslog={0}' -f $logPath)) | Out-Null
 Clear-ShotCaptureEnvironment
 
 $timeout = if ($plan.timeout_seconds) { [int]$plan.timeout_seconds } else { 5400 }
@@ -127,7 +136,7 @@ do {
     $editorProcess = Get-CimInstance Win32_Process -Filter "Name = 'UnrealEditor.exe'" |
         Where-Object {
             $_.CreationDate.ToUniversalTime() -ge $launchUtc.AddSeconds(-2) -and
-            $_.CommandLine -match [regex]::Escape($plan.map)
+            $_.CommandLine -match [regex]::Escape($logPath)
         } | Select-Object -First 1
 } while (-not $editorProcess -and [DateTime]::UtcNow -lt $deadline)
 Assert-Shot ($null -ne $editorProcess) 'Capture editor did not start.'
@@ -166,19 +175,26 @@ Assert-Shot ($status.state -ceq 'finished' -and $status.success) `
 # renders a valid capture of the wrong place. That has happened here.
 Assert-Shot ($status.map -ceq [string]$plan.map) `
     "Requested map '$($plan.map)' but the capture recorded '$($status.map)'."
+Assert-Shot ($status.id -ceq [string]$plan.id) 'The capture status belongs to another shot.'
+Assert-Shot ($status.plan_sha256 -ceq $planHash) 'The editor did not consume the validated plan.'
 
 $rendered = @(Get-ChildItem -LiteralPath $renderRoot -Recurse -File |
     Where-Object { $_.Extension -in @('.mov', '.mp4', '.avi') })
 Assert-Shot ($rendered.Count -eq 1) "Expected one video master; got $($rendered.Count)."
 $master = $rendered[0]
 
-$probe = (& $ffprobe -v error -select_streams v:0 -count_frames `
-    -show_entries 'stream=width,height,nb_read_frames:format=duration' -of json $master.FullName |
-    Out-String) | ConvertFrom-Json
-$measuredFrames = [int]$probe.streams[0].nb_read_frames
+$probeJson = & $ffprobe -v error -select_streams v:0 -count_frames `
+    -show_entries 'stream=width,height,nb_read_frames,avg_frame_rate:format=duration' -of json $master.FullName
+Assert-Shot ($LASTEXITCODE -eq 0) 'ffprobe could not read the video master.'
+$probe = ($probeJson -join "`n") | ConvertFrom-Json
+Assert-Shot (@($probe.streams).Count -eq 1) 'ffprobe found no video stream to verify.'
+$stream = $probe.streams[0]
+$width, $height = if ($Preview) { 480, 270 }
+    elseif ($plan.resolution) { $plan.resolution }
+    else { $status.width, $status.height }
+Assert-ShotMaster $stream $expectedFrames $width $height ([int]$plan.fps)
+$measuredFrames = [int]$stream.nb_read_frames
 $measuredSeconds = [double]$probe.format.duration
-Assert-Shot ($measuredFrames -eq $expectedFrames) `
-    "Master carries $measuredFrames frames; the plan asked for $expectedFrames."
 
 $finalName = if ($Preview) { "$($plan.id)_preview" } else { [string]$plan.id }
 $finalRoot = Join-Path $projectRoot "Saved\CinematicRaw\$finalName"
@@ -186,10 +202,13 @@ $bundleRoot = Join-Path $workRoot 'bundle'
 New-Item -ItemType Directory -Path $bundleRoot -Force | Out-Null
 $promoted = Join-Path $bundleRoot ("{0}{1}" -f $finalName, $master.Extension)
 Move-Item -LiteralPath $master.FullName -Destination $promoted -Force
-Copy-Item -LiteralPath $resolvedPlan -Destination (Join-Path $bundleRoot 'plan.json') -Force
-if (Test-Path -LiteralPath $logPath -PathType Leaf) {
-    Copy-Item -LiteralPath $logPath -Destination (Join-Path $bundleRoot 'editor.log') -Force
-}
+$bundlePlan = Join-Path $bundleRoot 'plan.json'
+$bundleLog = Join-Path $bundleRoot 'editor.log'
+Copy-Item -LiteralPath $frozenPlan -Destination $bundlePlan
+Copy-Item -LiteralPath $logPath -Destination $bundleLog
+$daylightJson = & $python -B $contract verify $bundlePlan $planHash $bundleLog ([int]$status.temporal_samples)
+Assert-Shot ($LASTEXITCODE -eq 0) 'Shot evidence verification failed.'
+$daylightEvidence = $daylightJson | ConvertFrom-Json
 
 # MRQ producing bytes is not evidence that the bytes show anything, so pull three
 # frames out for a look.
@@ -225,13 +244,18 @@ foreach ($name in @('first', 'middle', 'last')) {
         preset         = [string]$status.preset
         scalability    = [int]$status.scalability
         engine_version = [string]$status.engine_version
+        daylight       = $plan.daylight
+        daylight_evidence = $daylightEvidence
+        include_ui     = $status.include_ui
+        widget_renderer_enabled = $status.widget_renderer_enabled
         seconds        = $measuredSeconds
         frames         = $measuredFrames
-        width          = [int]$probe.streams[0].width
-        height         = [int]$probe.streams[0].height
+        width          = [int]$stream.width
+        height         = [int]$stream.height
         fps            = [int]$plan.fps
         captured       = [DateTime]::UtcNow.ToString('o')
-        plan_sha256    = (Get-FileHash -LiteralPath (Join-Path $bundleRoot 'plan.json') `
+        plan_sha256    = $planHash
+        editor_log_sha256 = (Get-FileHash -LiteralPath $bundleLog `
             -Algorithm SHA256).Hash.ToLowerInvariant()
         master_path    = $relativeMaster
         master_sha256  = (Get-FileHash -LiteralPath $promoted `

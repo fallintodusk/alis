@@ -1,0 +1,3523 @@
+{
+  "$schema": "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
+  "schema_version": 1,
+  "scope_id": "layer_manhattan_showcase_public_v1_roads",
+  "generation": 1,
+  "owning_layer": "roads",
+  "accepted_operation_id": "58002f2fac5041a2abf15622d352e954",
+  "accepted_at_utc": "2026-12-01T19:32:50.3049325+00:00",
+  "generator_fingerprint": "9fe225a16fceca5b528cc282c14389b77e43c9fd4e77b81c5a37f2c278938c2a",
+  "input_identity": {
+    "map_package": "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
+    "runtime_profile_sha256": "none",
+    "authored_overlay_profile_sha256": "f853b83c79533145d5396ffe48d98de25cc67714aefa366c9012775195a1b269",
+    "compile_result_sha256": "f082b27f781b01100700d97af555b843f0d6c779ae86f0e3e204944acd56751c",
+    "presentation_profile_sha256": "db65ca4ad40ba885d7add704f91811270db7617822b9f545587337cdb1244e5f"
+  },
+  "artifacts": [
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/4D/7XGP5DHY57Q04GP3F5YMJ1.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "8050697220bcf5153a5c1e55fd59aeb4b28c4d1414b0a8f0ae2fde2f9238b447"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/32/9GABLUW256TEDXYGEKW3X3.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "1b8e42fe47f5fcb4f4f6f45adf60c7e4fb782fc9368ae7a19c8b8fe0cb59c5a9"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/B8/SVZGJRYCP3KW4NDG10QU64.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "6ddeb31e10aa2b050c869e813bebd2a3070a5506e4188486b30a1f58ade87748"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/9X/9SH9M2FDBDAWLUMTUJP1D8.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "30974858af87a023c321c403a7f254018c30ae07dc8b067c26fef84b6050eff6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/U4/9LILZMU755L6EMXF6441VK.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "db7de57a2081ebd71033ff9c9a169c72cbbda1335922141bf912612800201615"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/S2/58523X5YM32DL553ZXMZWK.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "3eb8167e6504cde90197ff55bfdaaa1eaf62b922dc7d8d845fef30a16c12b731"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/ZW/2KXHEO7I7K5S25BLFMVGJH.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "257cb80df57c8bc8cd0a4b73d47171732291f9607f586c9ca316b51370af8e93"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/WB/CZY7N1OAM6BARNOS20OCS3.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "130c248f3f32475646a7ff6103c41628a2d2ec837ac1ad16ab69feedc292cb5c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/8B/QKEQPLA07ISOX9O9LQWG3I.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "28a4e1874452736e56f25ef61b08c56dcad96f3074fef949c580f094baec07ae"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/58/CRTW2TF71Y1OQ8YYSP4DE8.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "8c971f05c5360c97fe3ed3cfe0dc6805cd4ed4df2323f4db38c13a3c07d5e0e0"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/D3/EDMKUDJ200ZXXHXUIJ7VVD.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "de860f986f96fa6161fe482fe9ff8068ace06da4376b1547251d76536f0dfb43"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/BW/0WICZ9KBE34XAG5X62LGZF.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "501b121a3480d2493fe48490dabce299c124e6700e67d9aa354cb69158479744"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/IP/SK2HJ8BCZKZUVZ2RN8WZSR.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "eb99196a6a2418c6b26c5f7318ff5de1983055b54deb31feedcfc537fdc5292a"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/FD/W1UR3IS9GHRP9DYO6XI5ED.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "19769d01b207c9ea5b22a3f7eb433a2119a0924c3db5146dcf6f4558d61f2f49"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/4V/QSC87QX7E5KKJMP0Y6ES1W.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "a723feadb9c99da3bf8300c9dc457eb0594514a60874ea16c5cfb2c471b0549e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/KV/YWYIGBU6LG8IG06HCWZWXH.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "f8eb756c6c0cbab01520bf2981e21329c3dd4fdcdbb6c0022fac873afd09ea6d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/RZ/W4CTEU9ID0API9XMHAYMF2.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "1f22eec4c7dc31330bb46f226e03dbdd871a58ad98c3b50661cfdca720fbe5f3"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/HG/DVF1CJNRGFEL1PUPX0C9M2.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "b700b8d42d14d747d32876086113463299988bac55b6bb296d2a264cee4e0f21"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/ET/8O6UYE6OI4K4E3LEUHRZ2H.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "d9124ac5a09bf05915814ec8747833cff5af8d41733316121ed9db9275e78d9c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/UE/3PZLVAIC7GFOV0DXS31N75.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "25742d702e2cc90b3f77eafe9054edb006c206d75caf4e382f0c21eeae003cac"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/L4/X6EH5LN2HH3PA6Z7KA9NV4.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "bc16ae71f1449363d0989d7beea1813348094c2dcdc7e17e2eaf3c953697937e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/6D/ERMA4892VGPZRD3WD6MJPC.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "f0b35be39832c7f531c7dad81cc3fae46bbb7d9b55d38e0bd37a7ed001b2512e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/3F/HVOV5G8HIW9C57YQ1XWJUI.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "33db8c504dd53fe20d1eaf6426385b4a86fae8aea28883eb040003ff7de895b1"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/AD/N94G6IJIA6FVUXA6F60Y0K.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "a99ac4ac10f3669482ef2a19e18809ac0dcb0c74730a0ff2c69db6f8173e26f8"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/7H/VON57M8OSV6LXDFB3NCWJC.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "d7a8617671b87a1d54cdd96af292043f1dd9037ca7eab3ea3c8fd32789810308"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/94/DVU5WR6Q1U8YE9GS4BYUK1.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "f4d5fc86137e521e60e9321dde90a892b2bbb943f053a0dfa4cc3f880292d102"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/2R/9Z6DEHKLZBGLQT1SOK0HGD.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "2266c746e81e609d47d6f4823b8b6a779351cf6e84e55ab416ee77cdb577da4c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/XL/T5F1RS7CHI0PTOLXHBM6WJ.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "820deb3fb2429c0396665f56453edce47189c25e4b04a306bce5f8bb78330c78"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/IY/GGAC9FOONEB47RZ88STZDB.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "f04481583359fbfd76afb3ff4a2450d3d45395c7b17e8e290d61bd5977c6a590"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/WZ/OSSV9XW06N2D9O8KWDHOCE.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "eeeb0f611bd398acf2e3ffff4cca768a84dd69a4da72a5e8f7d45403339fa804"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/V7/9BRYK0GDE06ZU02792X7MF.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "2d551034c40b44d59802b987c5f622826f3aef6f8c6781f6a15da6a47912c375"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/ZA/UHLUFXVY1UXR4CG9D79AZG.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "ea3bb8d6ab2ff6db4c9474110f90d2db36bbac1beba011fe30d0848a39eab968"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/Z1/RZVEX4XH9P2WSIXJZSP0OK.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "8aa13a20c3d75654e686143df2c36adbc3384405193a655a04a603c1cc0714a8"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/SY/2DDXYLDSVZ84WS16I227LB.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "e8aff25ee87f14034da7a97076b6405cbfe418749f1eb7f36683e3552ac4ea20"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/QA/50SP5A06B9MSFZLBIBRW2D.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "91b1b5a271706105078b85831ba9f5feb3e3e9ebbf08b1582995aa632e14f8a9"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/0G/1O7K5ZF4D9U86IJXODNPA7.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "60e894527471c4b472584e60a0304098d91cc4acf857303fa8b37137e5ce54d6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/VG/00R8TZ5TAL8E1QMSDFH13J.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "3514b4a12c7f0665fc1a66a4cf9c6a1f741684084dddb9f6992805a575eab011"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/Q0/X6D246ZTW7Q21TARUZXKG7.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "31d3d099887b062b6c1f791acc1cc9992544d12935fd2b7143e5c291ecea75be"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/JV/Z4J3UWGMXCHIBUVMNYX8X0.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "1ce4f59746bef486519d01bbb42a1a9b6b5d6c44d056000499cb7769ec49fb5a"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/Q8/SQ7RJ4G3S6VS29OAODEIFQ.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "53b6b1e1e0449d11a989953667a7a0ba6bb8f3da628be085347526192db0ef7f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/Q8/N1FDRY36H68R16LNZAFZCW.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "5da855fa43d612cf2cd7d75636d4b2197b11fc04ae06f46b081d6232144c81bd"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/1K/HY5PUP7OY4GUV2V4Y6F16D.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "9d837f30879f39921770a9ba17c8193fc1525174f0ef53c4bd6a31be161cfa94"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/02/ARDW6I4TRQY43LH98OQT0Q.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "86fe8d575b17b6394e32613c065c98c86449204e00749b4d661f95a2d9a60521"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/4F/LQH11SS4FZBZHNQ2H2R4NL.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "c9dfad0d624a9c693c890b6bea4a926f1f58fcb2480f06125dcbf49beac4ac9e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/4E/WUD02VLD3A83UCWSTES20J.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "23a1ade4274220e89779af3483aae2dc57667781dbb40ce5af37e803dd2c9f24"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/99/0PL3UMG53YRYILYGGUBRX1.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "25309aa34bf407eed04747a97265da857744899c5e707db94b9628e0e1a546ac"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/4F/DWQT0DJMOZFP6K09WOIC4L.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "545977fcf9b106a296ece2fcce85b7ff521ad7b742b178956e0410212698dd60"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/RE/8OEOVT24SNMQAGUM1BCYPV.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "edb30a007eb2aa9c4bcab001aa77617d0f4d68ea2048c82afe9b1111e834db16"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/NY/QN48OQYTDBJD5DTE5O2HGN.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "3f6693581459f6aba4d075b03be1c21c87ba8c953460bc060ad205f966a116a1"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/IF/9EVJP7OEQKUZNJFW94V4G7.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "d7c349fac50b18148e4f2fe5a16ca50b187a541d23b1dabf21c903e92f987a56"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/YI/70WFRIR5KX82UA5EAQ0EX9.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "f4aa3373f0798b9b244e1b57ef263fee1297a7c92f3290005bee7e9e9a559477"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/YG/C3DF7MOON1RL3ETGBI8OEB.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "97ce9e4c71cbd3d7501ebfe08bfbdadd7c1729244467d58e36e9f253bd08ec3e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/BL/LIVWLUHJAFZ1L4FBH25WJM.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "39a9c86951297082017e2dc055d313c4ab64c60a4fc6e55deb6c8ba6420f47ea"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/1D/N6QKR1ZXEVJIPPLO4CQR0S.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "2fa9a0eb95515b902c6c4535bf07bfd767463d4340997950abef9a3e62c6de52"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/ID/YYVS0Q4OP9NKY7EZ4Q5D8D.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "edc927d337b3beeb118dbb3792478be2507c9e4fc42eece1abd896751940009c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/GC/SYACFWZVA1M4LGY45T8EZG.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "a571a759cc07df7c39144ea68365240e812ee2a9eeef2b2c566c82b41fc2c38f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/VY/AQ2HU06U757GCMNSJSVD6R.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "536701299fef199427e440affd732dd0af8678cd2498c3808cf7957678337849"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/L6/15LO27P1YKUZ69B7C41C2N.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "408653aa8f8a0f2cdfbf6e6244f152fe863990fbc172bb418cf53e83be5b3088"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/4M/CNALMQ4PJVGFJTFVDTMJ8Y.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "8618e9136cfbdda2ebad71dc3c5e9fbca0e2559ad87629e88608e9958a9ccce5"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/2P/XNMVZRS435GAE6FKWCPS42.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "c800dae38ed3df829c73c1fef2bbd23eb2459a4d740cb10655c4f04bd1dadaa6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/HO/LXQL18MW9II7VAMK7KLR05.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "bbb9e9a35d5fdcc6a13fa42aece7ea1fc8da8b9ded2db4059c9db1edb92bea67"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/FR/QVO9FAH1RVSHNE6KARGXJH.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "363c9ffc1c13856ab6cd99cb8c0f1299b2ea7f4d16d5d8f7e45f2749a6ad216c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/OO/DQ65HICFHFVKD2U9C4EQXS.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "1db53376b4a7369853d926062ff6a8b3e75e9d7bbdfc52d824b009ae6bb4c8ec"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/CF/LYT1AOMDZ4YC19ZFYCIXV3.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "40e281af06923871fad30dd6c82809fa1c405954f48e88e5455a40e2027a61d9"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/S3/ZXY37T21SOTSZKVNEG1ETF.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "4498d08b7ed0431f438bddce3af8ac7d9c5e96b09f2b7694ca01e26779338aef"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/PL/ILEYZRVFT0N05MBCZAEPWB.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "717aef35f734d1ecc7599ca612014072a6c4d2b0a150e845611e799233651315"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/O7/RLD6JGVSPGDJLMQFUIRO05.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "6459651685f0de609ca2b6dca809c14606d235890b48420b186eeb41dcdb78bc"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/LW/1F7S4IHOEUF8U5I01HUTXC.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "705622bb45253b86dd6082ecb3cbe4c4e9f007b3421e7d90d89d80c0eaefb117"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/XC/UYXGH17WRJN5ZJEDJAORDF.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "9cbea15ad7947399a8d954b41c5905c7890e8a4c5a77133f4e9e7ba7d5b112a2"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/TU/II44B94U97DYGK9KWNBILB.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "fa927d390865f386160d0612b0c55679cc5515f64a38f4f9833199090bdb4572"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/I8/JU1MTP5HHK3431TX2U80X8.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "3513e3a052af5b4c8f9cea1f51935e66f8ec2971c43aba33ed8341136042b0cb"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/HB/N9AGJKINZTPU00KS7JN0SU.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "f7d2bed6412446965c8b1128409ff654bbe21331a5f5976a6aa48072225a1f17"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/L8/OJEIX6NSUW8RI8T0IID1W5.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "c8a4408dcf653c4ce69dd9b85206748268a8e4248d2fe9ceccd0ae219d861717"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/L6/XFBFRBZ340994VWZ2M8XRE.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "32b4642c6f44ad5eb565cd4cb66eaa11ba83e43ddc4cbfa552b97bc036a990ec"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/SU/9GUSAPTYX77HTRUZ06ZHTY.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "12835aa364bc3e9c83dcac5a0e44a6349850fa8e751e98c125012aa2f62ea2da"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/RZ/G0ANX0CTN88XSGJC4G2KTO.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "0fb470a234d8712e04d9d74870acadafa0d266b6d6bbb5bb99220ee7ec8f1d56"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/2Y/V5J3FJ5AOOA0FXT1FR2UWY.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "ccf24e393e5ac324465981b15c02b80b3be548791e36baf259e203e3bd79d68d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/19/4SUPC8PX6RZMTV9IG0NOSM.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "7660b64940e5104e043f211c52fbafa844356c66e6ef4460c4022ad41487de2e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/E7/LSIG74XZ7LU5KX8BJ9EBZC.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "f05715f47d1554a27f025a1f77f2b3efefb0c3a35d97f0398e71182cd66a7321"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/E5/4VN22TE666AHX485CVAS8R.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "c22e1ca2bdff0d4d7d08657b6ac23a845e48fff7542e583ca8370f49bde3c286"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/IC/WEU4H1Z9MGJ24BXZ6T5UJ5.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "3f9d56113d8e2745cec912067c818d07b0c6f0c47782cd42cca621733ab58abe"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/GP/D5M4W1UEKAEE4S5DNYT9M3.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "de7c1163b4ff2028bb58b4803ff25677f9fa39ab9fb4a19c670af0d343e242a5"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/F6/4B9ZHE6ZEY4SBD9U5NKPOV.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "32fb4873073e627bd679a7b5cb45e7f57fc359e89c5b7d81bd6c188aa735a811"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/G6/770EO6U1J85R33XG72TWQR.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "cc532e8e274ccf9d562c93ce2b790d318dc92c0a1d420dfe381f90c2d3990d98"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/FD/VOV8W1LDJQNZLUW8AE6OKY.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "200e37628e6524a3fb28e8c94cbbb9b2c173abc058a8fdc5e315a505bd4c6213"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/MV/0NLBOHQ2X8ZHZA3YZQC16I.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "48dff67017debbcc42418fd24a9238756aaad85f788e0bf88836fb6dec2bdccb"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/HR/VW2HZLDCI2QVYXF8TVWTOJ.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "cae630146e95daf912a59825fe2a13811df6455992526483fafa6c31dab7c699"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/59/HAW0IFRZAWS9YVHIGX5H60.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "752d9c4f79f09cfb63232397e922f41cfd4ab3da4692e46dd9f33866fef01e92"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/2V/SELBY4AA9OSAH1IV8GKUYI.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "ee9e77b1f095482bfb9861f89eef58b37db065473d456ad226350e95114b9d03"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/9N/AVA3HL2MBZNGRPJFK9JQ9Q.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "66ae4456a126edd90eeddfa30d3075425fff3fb9bd5b861546f7dba1118d6fa1"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/9A/PGQNV5Z35RHSGUZEI97SJI.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "259d1e56de43dfac7e199f325553e5a26e13d50f1e19810d13337802e0aa5c85"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/XU/LSQT716B5HBVY0BF2VGS9F.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "469e95c21c727a7b839c9ce4f31c17c66628495eb9bb701cdeb02357b33673ee"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/XS/LSNIH4Y64FSR10TN9X9WXS.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "5538268b67fb4a33cd7e74dc25d749961055bd7dad146225c0f8015a629d9280"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/60/JM0L2CQ2ZP3VI8ADIS8C1E.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "97b139c863ad2498ba1cb6ca41883dd2aeec8afcc5c4beddbacc3e23e25b5156"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/Y3/6EYCFBQD4WPGETQZ21DEFE.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "7357f24b70a40abd4743f9ad029dde49b14657b9da22996a6a527b041b24206e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/PE/1S20Y72RDSU4H04CD59ND9.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "ecd9f0a380350693eb91708d0d344cbf65dae9b7f635935172d70d34543317a4"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/O1/T321QO2R1THJ2H8OUV1L35.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "6164e6e73b5933d07dfbe4f08bb389f8b9417d032ff04794a042d7be76634798"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/TT/M2DQSSCO55ZWCMYQP70C4L.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "62c9f99ee95758c446e89f7c9e434ba90d3e161c541cf3abb8df3f986c399e37"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/SW/FTGMA1N52EFE5ZVO89FZS8.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "1341872590d77f6a04e782fe6c461c7399b5484304e521267bc8449c9708dcdc"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/QI/279OUFP4BRUF7JTH4I9TGO.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "1ea6efa251ca19c7b11934d2c4bb1948935c89ba6c63da93b26a354a9854c2e0"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/NR/WEUHS0B5BTZDDKWTQ2WH5U.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "bef05ee1c302fa3ddcece371010218397e13f910a6bb0ef15d3ca1bb4f07dd96"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/TZ/RSIZ9SX7HBSTK823CTP14R.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "6d8ffecb18bf5b5489f98aea5893b51cdafee393d0ee9ba7c486642e5f5c3450"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/R0/6HIMTHE4YFRQTUUOIJCIAC.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "38e961c4e344c88666fd2cc3d5bafb333fd14dc7063ea02b547270d738a8f7b3"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/IF/DMNVJMRGEEDIVBLQN6G6JS.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "963256b97ff89a883be8ed7ef7adf4f47e1974fa4a6214b4334326c62d92ba83"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/BI/89DE733J4UNWJK5IY9SGAY.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "d8ca23dfbb6faadc3f2a5128d293dc161241f7cc1fcb9dd91e2edc533aea6e89"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/JL/ISK5A0P7JCW33X4YYST0UY.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "91759c92990a164014b7483e99aef826576c5d3e93a670f27953bc4c334f6fd1"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/IX/SG9EYE9CZ0C9IISM1ZON7Z.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "7cb69f258bfbb78ee582fc79b29c495f5f544efe38af0e07a46944edef4fa43f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/QB/O7PE6DQ5OT92EKYK7IUOCG.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "a5d81ff2f70a625c79de7045fb91d169ba6ae27f1ee637e65486aaa64e95c030"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/OR/WUKIPOYOX7IYTALLBATY8N.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "b0a5b79ad8b71ad157970c250654021f00acf8eb1b28583142f60dea66c7587f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/2K/KUM4OPV3L41291HK5IJ7BB.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "115665da8394400c9a4593f13b43f50e8c4830955cc8788f8ffefc4410550142"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/06/4Q8L3O4UO38THURNW7O5RM.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "763e45fbc4f8c2010398f2f3cf56bebe04790f86e6eac144097f92bf7255b2c6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/0I/HOT0XF2LEKB23VD79VKZ8L.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "70ef3c4cd55a26f39d3b7d3e877cd0277c799297d780fe7c1e91500c182ade52"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/VF/1S90HKPM14L3XND1UW7DI9.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "fd0ceafc8e536b5db910b92c965de455e7ee646912b309e9e43eb0469a2ce968"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/BK/BZ5A9GESNRGWA97NH71KIK.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "5e2e089f7cd3e20df18dce394cc777a9b1bdd01073b8d35cc728a7b7f4e9e4e0"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/8Y/684MF4DE40MD90SISTM3U7.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "a5ceda9be9e25ec942c856026d0a7e354976f64becda281502d00ef4c965227b"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/B7/0NNSJH8HRK2TNRUHUUT3SN.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "45b59f066e4179dc9025431f607e773e512ac8e3f572d85838bb0550166a652e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/9A/C9PH5OIUEZ2SD0VV1LD6GL.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "86569e088c2db0407562fc9d7f0fab766f9d6fa72b4e3bed541c7d0670acf342"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/69/AWH9AW6T6ZHZS3LODFIBX1.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "ce005e8db6121edf180cb9c246118ed03e51071a5bcbf9e9fa686585e8ed6e48"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/A4/UY02KPTQS10151S3A9VTYC.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "15f15366dc60a1a55b5b4c3dfac9ddc159a2753133db0e10df9a58dcba14f6fa"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/9J/58L34EWDBNXPAWKHNP4EST.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "40c7194405ccd47d88a493957fe14ffea2d681204d6288d1bf26e61756769283"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/5Q/P5N4NNKXAX6EA7TRSFIMCY.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "a44d7386ecc17eb16eea5a0e395e50485439dfe271ee166ae77c6b1990c9e705"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/5F/VRJ8M6B2A5E6CY91EDV48U.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "b8ce87b949731d436899e101b0b2197e5a45cee2bc2766c3824f573095a0c8d5"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/17/O7H69ZLJSEY8J6VGY5YDYG.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "030fb58a7d4399c292073ab805e240963689f7ddf5066e5543e34d6b2a5bdd8f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/YC/9WJHBU38B2RW26TAOOAIMY.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "10f82b6aba2b383d89e0799747c4dd3237defd53e4592ae6a168d3a12389360d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/7X/NIKW6NCFG66852UFW9Y1NQ.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "4538c5e954aeacfd50b3e5abbbbb961cab9b2e0cd46deddf51ff0051b9fadda4"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/3G/9XGI8KPVVSUWLPT0VCLT7N.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "b1002cf39405c817b6380f8b45bdfb7c260f45eaca9c3366f6db9aa32a413bba"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/AN/IVZW989AWIM6SMW19IH3ZS.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "0f0df2adc11982f6029375212798ac01b8f04b525cdc615c406c9306e1e9aeef"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/8D/H9ZAW593D26QMT6MF0ZBQB.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "7199549a3df1fa202995f59117caa0f40b1e1908a1740811861b0c04475f5aa7"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/VZ/I1P23IP1HNL30LELJ0VBYS.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "51565f5708ef57211b221efc3813c66b99a6351a56477af7235dae4a411ad353"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/AO/MG62I2GBYR6E4BW27JZW5A.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "444fb0575de20c8b372b6bb7893b60bfa921470fde222f1a83fa6866ee59839f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/2X/3J71Q2P9ML8K1AG3W7FYET.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "76a2f446f571fbbd33a39081299bb5010a8ce98c1ffdcf22a15ab9561fd7b3bf"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/Y5/BCYY04MYLP6FPGM7IGJY7W.uasset",
+      "kind": "external_actor",
+      "digest_kind": "sha256",
+      "digest": "a043cf1c836dd8a84c33744475737bf57edac34864b4ea5aa7ad66a5d83c2c22"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_2_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "1515f35e42274a4bef31881a16b484fc850f6fe4db0c81058ad7fd30c6100563"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_2_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "c2fe4d1f7e5ccd3590d073f7e6feaef65330cce476a6baf829ed967a925a17f6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_2_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "cfd2759e6dd5606dcc901b9beefb185007566e60366b68d97d72256695110740"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a9587632d6a55c7b2605bea8625c7e7db9f83d7da00ab2405e909abea4db9825"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "615387c8fc4a0b0d2a87a59be23f06eb2777b8609022a171d4593c113b8122d7"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "50dcacff8c3ecb1549f6817593e05e2c04079442ab6f25908fa1a65fec25b1c1"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "177dbcc917c113fa1cf3f2a5824a81bd74d34cecd0d648b8fe5af8891bbb423f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8be781dc80f16e27e0b166a6ccf2bc9deeaedba2f1f049556f2d6a07ca9ab8c5"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "97f9fd63c207f0cebb4eddd87b1ec1627f369f15005c6a851eefd6202e03154c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "c8b2fed69855cf6be1fbdeb238620af6e0d1cbc3e18087f68494e5924c950824"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a10867759d494419f02f183ad76034029da0cdbf97c0939c1aa794fde50b53cd"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "049e7dda4d50bcf46ccb891a41de7701e6b9f943f8e9c8865cf360244b236c7d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "b794d2f9a9b85a7f9ee2371b0cd7f708029c980f861fdce531da1e6a00d1a721"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "7c4dbd7853556a3fcb256473539a5f5a2a2e6a0763427129e1e7159f4de439ae"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "42b1ce577d46fb8e9535e2f2f352023ee41f719d1b9b46426805735ed845912c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "3822b3d984493befd1d1c98c26b5baffc67bc2bfcfde750d686d53396fa2cdb9"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "3c11df888f9dcb374cb4cabd867890f5dc69aa0bc68e0f1b9a59a5feb07ad091"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y7.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "948988016a82388d744e1a3b8cb5f1c25194d5a542fca2dd59ed28bb5543412e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "e511a961368497651c9d1404192658009a3646c8c285e72851b13959ca121a15"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "15e3c5b31a939fbf0474b75af0c2a75a1206665fd185202f7b7d403929c87e63"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "af32fdf65cf1b45c29349976107383e8ea41b472892682c85c232702eb3ac8a2"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "9bfb3ed187c598c88de34321de566e67a817185480cad1befda511f48e2b6b83"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "bd6d3ad11415e542e8e6a9b4421f07abc3e493d5b9e9679abe6f0d174f7eaec4"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a556494c99d7b557c3d0f67e2a4ba4f12c3bb4683c30b5ac0d1e9f72c2fb159c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "9034456c6349f4a1031c0eca053e1edafc134019f6b9d9cefa36be3514b04bf3"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "b9b0e401b1eded888aeeb058e478e79b5899de42f015ad30e1955e88a9d5a81e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "ebedf2ee271045871477ee8583f8b01342b5ba52a3d1ffb74f89807854011176"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8aff1c6cfee314b7e7c8a169aebff6a175fd90a6e86fbb804e765e85a144f8e6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "2b110cad729f7f5eff1256aefaf9098b05746cb74ef49e2ac9bec3949ba00d32"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "96e0bb22a26f2c4c81beda959ff4e5122297e3c4a7c45aa9ce2c82898cc93df5"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y7.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "51416e9ead525e61273d1c27fcb817909758767d37d8cc4b305b15fb5d78162d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "133da23a747d67cb329c3820aa45a52610a8a7c36d76e19a7a85bb5d0fe296ef"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "f0f4b89e093f9cfcab46d6e9769a187e9d7726a2f3d6240f49646ff17ff7f4d5"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "02007ec85c7f36e2b10f145be5f1c669dd7253cafb6470012a3af30f5235bccd"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "b3868702b7ed5a803f5ae0282464dd41dac4f4934664f0e57a89d087106ead8d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "aa768550160116333cd1e11a383dbbe9d9878354a463ee0f45d6cbce41b2b4b0"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8fd33570b0d6828275cb18d9509b416f201e4c57bb22a36dc9e2786439833e97"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "bbec0434eeedcb38ff7aa979212d8b6338a1e7c662982724ced96c6d7fe9f2ad"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "e0a394fd5fc87b13fe0b9f56509edb473079cc4792927138b78a44076f91fcd2"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "7fb354157807661ad48d8a0e5bcfb529fe28fb9c808f604628cde76d64ad8d8f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a8a2332ae9ae6d7ffc0e5a321a8585ad9dc5347bc4b325c4868c018eb5eaef4b"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "bbda1a31676e505ee12c4b22a5e5019add62c4b09adc9e4f20bcb72bd5ac8c4c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "88d10efd8076d5b0ca35e3284a9a291579912ee289b23895dd65f9c48d2f0023"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "5758e35001fbd1016d325d4f50500730636a3dee595e8af479d3068692b7256b"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y7.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "62ac61d9dbacedaf66da69f3a718f61df4b1cbeca8cb68516e8c68f4a78a5b8c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "c1fd753bb094cf3dfeae3079e34265e5c5d96a96e07e127b2119498dbc7e035f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a4746a17a076ac441775f315ff5af723ae65e3c538726e0aea2b544b133d1ecd"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "cdefde1eff0e7d7b3de15a20712f14b35d4884caf2fd4d3ed3c631fcca41541c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "fe53522eb89d7bc2d35351aa6636eb4210c357eefdad2dd5dd88f3bb35335acb"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "fc312440874e888d572bdb125db5c1b9ce6d4c4f2454a6ba200ef6d5bb567eb6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "d318e0a53410b9c6bb217dfa0424f407f9c2cd42c4b814d4e682fcaa0509706c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8417900b5d0e785d19fcb5d42c19f72286ae51c725c4293396b41fdf43c63cfe"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "d4ca0ab85b17b266d4d46eb1fcf664b0b88fd58a765b0c1c70bd5fac11498f84"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "9f46464bf7499638f9d01ab2dc87ff508e66756cbb2765326259afa06b3c0eaf"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "db0ddf5156ac6113ffdcaa79d1141648b6a2f29ca41cf904628674bda4d64ff4"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a00ad305adf94735fa9db1264d232769a9618f967c463c96b2382a17af1062fb"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "d8badb11e29751cd5f13900e07dec213160c50c28fdebc189c7aa8b422045ba8"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "132b4671cf4b4ed855e12993f3231038cd70b690be5447be529df475ea48e680"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y7.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "626c132a971fbaa81e453fa6a25f29ae959f95f1566d47a31dadb7ac052921ab"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "53cb799cf967eb102078b8226ed756d71c3e1983b2193b08eb6e642c5bf596d4"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "f5cfb1072957d675711a39dedd7584475c7c8063ada814bcd889ca951e4500de"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "7fa9cb25cc2cb8763f9b5e456bfd0973ef2eac98c007e175de869f4790704404"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "7a07642886b9e45e74b8f2cd3850c1fc852886e17227b7af863b8c45a632dae5"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "c4e6579ca99d443903518bed7d0df6fee7be46148b693df6a4bd7dee501946f4"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "6bae67fc56bde870e557e4310fce2fa64047931df5aff82232cb90b2970ade6e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "7c32f88af94f61fe9e91467dfbd18aa612486105512c832a07c2bcb49b6de124"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "bc637956df7a31758428fde850290348f3dbfd035bf057decb284ead3ad1e146"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "01a93e8ad3ce112f669f18f30d674846e17af05c4dc2d441f708e93d60ac44f7"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "530e6cdff109cff9503ac267c128dc4977085f2be06e7fcfced3a69b0862dc06"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "02c8a54783aba28b33fa2802f5d0af82dd634aa651933869445cb49f7e9a12ec"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "91dd6986fbbb431d714216b7172a32bcedd1dadf76cc60c944a1f3ac643fa67b"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "e3f2b5a28c8d04cc10e70bb69eb166cecf6dbd722dc00d751ef984fdae8c5db4"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y7.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "b253cce3686331908f5dad401b71f28501f67a0ba792769f88c05b4c7847b5a6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a76b7abab08dc868051ab36cbc6cd18d7b6f927879655a67fd199bbc3432be7a"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "be60bb42ee7c18b6d9559bfb83c1f88fecf24bb7abf51d7c9744003fa3f9f897"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "fe09b56244ae566e082662f1c33bdbaf3ef69493478dcca1d63a3bfc3829f6dc"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "f439d31a084664a8331c27613aebf4eea435abef30891e7296847a47a511693c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "6012c7fa7205e940ad5952bd39477f24ec75522d8c9d341da94130b46048b2f2"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "050ea9054e1382bfb6be67641fe3c71bd23694c97124c38f7911f07db95c354b"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8571c4937a8ddd8b6df914780bea3ab252757ca1ac280ec35b8a4fe9002cde4e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "be9174f69a086fb301a92c1a46d90746bd1716e56f79d678bd41dc803e12efb7"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "eb9b6e9acac81ac55936bae42b9eb58cd7e57147af96849d0ae1b4c74383c9a3"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "4e6e03cd884a9e1ca903ab7bf6324d931400775a63638745920352c24596b3ca"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "f499bcff26ec914ab8abb16cdaaca8b9147775f6767f09817303ae991e532e0a"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "f33ec2b9ec91fe79512d808f75d6635785a91126cbb677e3d619555b79120150"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "c3346795fccc7e16d888c9556e23e2a5ef94ff5f87a4dac48404242a4738f5f6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y7.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "eb5da5149d394a4080379e22040840f47e5e8d097f147d8cfdf87a10f49eb990"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "082494873dd001a59a702c6d2812acc46ad2cf02e910b4b844e31d55111efb7c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "543796e745ebc4bec72067dfd55e26ac5f9a6e21dc9d90e54610f6981472a953"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "04fda539844483a60a1210a5be169a0fad1ed4530a7af03a5ba08e26658c3f3b"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "ee742b135b21e057183e8c7c055cae0dc5493cd258ddf627a1fc8be086b99b2e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "9481be0ce63f6ef654d47d674aaa98aadf998aa0fe280db10913fc180667bb5e"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "915b9bd1820564090097816b11640ce2454a51bd3ebbf862b7bf042e3f51b261"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "c68f304d97aa1e37ee3483aab24ebd34deb90c612e5c226fb4c93af904ac6883"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "ed38b98b84ba4ab73ce18e6970b8ea3c5da83a5d7c3c6b79855f31113865a964"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "54eee48172f2041f958ec882fda15453960fefa227099b64ba6063cf434c0a20"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "dff8b9301e379563790434df96b63dcfc0a03d220d941cdee2e026333183c9cb"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8bb7f9320fd2ac24e1bff29c83109eb7d5b46a1253c1fb45ec975208ee179740"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "279d2a9cd8454435112a722f8b19e6166a2c71606ffa3e37c75960994a3e50ca"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "b60090c66b14ac6ff591930a2cfb91ff89b5ec39f9b08d829d799f13e6ac2432"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y7.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8d5b55155f2143a2c2500ea0ac344f0c500fa93885bda99632da84b7a6ed4267"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "37fbdd6cc04722e268ea27363cd1ec3db53d30b0aa7f90417907c1ed3603c970"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "3e9ee4059702af5c1d6e4a059a9aad2714a4a03c7b1a485c0a52ae2e993c9327"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "6260a091350a26bac389286d7c26a5cb18bdd57e92bde8cf8c4e5a7e33e3b409"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "3ca6fd052904159f34ecaafcc59c510cfd1a86964e5b02ce621f57091c3e3d46"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "b13fba181253a0fe69c9513f6f5c76c968a9e97217f880fe3969b9faeb4c9d84"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "77ad5ccd7f0bcd8f35fbccb1d792d3a3693971c1f5ca18570fad4175192eb89d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "78dd68bb883eb168405fb32f5d6ffc08bb43538b1561c036499599db47b16ab3"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "78bbf30f9d9735b18a72e7f2fc5f976c54ac5e1f74433780773c0c06bff44cae"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "e7a6fae1a75672c667468ef70227d2dc86e9f391c5287fc6bb2682a1e9681442"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "7e17035bd54738c63dd96e9bb76788575e9ae9278b5b940384ba8ae626aacc23"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "61403ee3ad164e5d59ec47c6ab55f425e899d308695fcfed7c5f55af2d88f210"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "1e42f1507595b0d0f8bd3f4440f72d65368e98a7913c35a493a5cb68a6a6cc94"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "a5810fdb80967a227921096b451f11a5ce270056cc214d3ad6d9103ab90948a9"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "33406b5009feb7c788b57ffaf1b5bde65566631338853f435167b4719ad7fe11"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "26effd53382ba3b2776b3f3b3e64bb9db80d43a19cff5a3c67089418d55bd94f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "7a46fb67229ea58e562028f1db30075ae05ad080e2aa3f46ed1914b0e54abb22"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "6d6cbccc92f7304442422163eff4d12be483a0e0de9b0aed61f4ba0ffef3606c"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "28db731e779cb9d31c28276f8ef0985081b1dc03440818f70db17452375a8a0f"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "3d797be228ce8cc8038d96ea356bfc78e691b0c84da598029cd9adecf70748f7"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "3924eee3ca7a370afd91339ea0818fec4dd5c7ac762b6cd1688ebe33c7a6974d"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_6.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "3d3d431b08b3f1aac5f1b1c1ff2a6395714aacc10d5fa62ac1066b5c4b91a598"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_5.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "6b7440e68f7233eee707092a617bf02395222eba0973c884c8045cb4ce5fd066"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "cfc9e61bff8ce4cbd9651973c2ca5137e0fa9d45428b7e010c79f567211c3ef1"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8849b993ad2fd305c05d7f10b35cc8498defbef9d19a66fadaf25e3521b6c2c7"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8c08703fa109b7140fada4f8fec838267b94279dfbd65758c4a7fe1fc506365b"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "cc8f89527eb0b8d810bb2ac89964abd31b758d2720c19c6e694b702ecd844271"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y4.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "8d58e7d6d0426f959873bb47522577112681a51da9f40dd888bf804ce612adce"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y3.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "9a68602018a64d88aab916ee664d928115d942f60eb0656cb52853821e7376b6"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y2.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "af9919f0c8a0fc0ea5a1d846b7ecf35adaf1a343a369516b32da353ffcc6d2fc"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y1.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "f60ae4e1bdcb0ecd7b918a29df5a32881f42f1aebddeb77c1cc957fd3949f6fa"
+    },
+    {
+      "path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y0.uasset",
+      "kind": "asset",
+      "digest_kind": "sha256",
+      "digest": "e09701d2d3ef37b3260a31e2b563bbabb122106d9f8336efe194e355d598a69b"
+    }
+  ],
+  "consumer_references": [
+    "map_showcase_manhattan_l_projectworldmanhattanshowcase"
+  ],
+  "layer_contract": {
+    "realization_profile_id": "manhattan_showcase_public_v1",
+    "realization_profile_sha256": "2dfd0c749662a0fad1baf5a8a62231e1fd28ec7803978c52770ba1889041dddb",
+    "normalized_layer_contract_sha256": "c4d21cff7e673a2014a344e76521f3b4aa7034a6cecc4837650ef21deaac45dd",
+    "generator_id": "project_road_mesh",
+    "generator_version": 1,
+    "artifact_root": "/ProjectWorldData/Generated/Showcase/Manhattan/Roads/",
+    "canonical_inputs": [
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y-1",
+        "sha256": "4a18e028e12743805f4ca41794d5d5acdb9f6d2b0775f2c5302b16f3c13da0f9"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y-2",
+        "sha256": "e27674bde87ec2adc3e50fc8c87b41d8729295bb206edcadd8b734718fbb6bc4"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y-3",
+        "sha256": "85bb8e6a995bcf3f5277adadc2260d52601096359351c2f930842782b1d9983a"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y-4",
+        "sha256": "8dfac8f0d2e08a688cb678e333e1a7da8c67824db4714114a1ff2860aa7bd25c"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y-5",
+        "sha256": "7d60a4367e8f9408daa4265bedec9baebe1121efd7d3fe6205d9ecd77d2dac24"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y-6",
+        "sha256": "b259eb61095f4574face6a3440ba7b559956345780be6b7fbb14d1aec5f5784f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y0",
+        "sha256": "cd6218daa271478aa12a881fdbb9f9515855ea366acd55ed0c43eac3097fcc09"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y1",
+        "sha256": "097ddbb32a92ca7e8a70f3e28a164a7c85f6650f608ca2ca2eb8ead5f1d2a272"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y2",
+        "sha256": "41b5e5bb2cae4006e1f86fd8fedd89b04229987a31a4caac546c6dddb96083b8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y3",
+        "sha256": "1255f1e054cf567e702e75bc89bff51cc8f0eb51b642770da938cfd94c8d4a40"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y4",
+        "sha256": "d7f330f46be0423f40fbd771b7012502079266367210b315fedfde184f2c46e0"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y5",
+        "sha256": "2c5373df301f5de7f63a08386005e4761e337c60c8e6c469b177db8c4f532f7b"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y6",
+        "sha256": "daa8fa8d861df0d63a0a3b8d497caf513df1bad56073733fe7bc7d634ff9bf66"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-1:y7",
+        "sha256": "2c075acb7c6d23ae51fedae15efbb9915c8d3626b56f2f40f3c83202a1050faf"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y-1",
+        "sha256": "264e792163b157d4abb78c8666f1fd9ffc1a37beab02cec6ef5684681902b67c"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y-2",
+        "sha256": "7eee909e0706fda9079ed0ea23d4ea092fd7e4fb16c06516c245cae492f1ed0f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y-3",
+        "sha256": "e3513ed894694b47ace3ca7de4442c95e951ca3a8582cdbcd4005e4d1bc0e95d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y-4",
+        "sha256": "a8837945347cff408432f24cff46936ec2ff118773215419cd195e429c092fab"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y-5",
+        "sha256": "a60e9cd59e0fc2a04de95603d94b7d9573c449a35b52869c024dcef41b47fcdf"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y-6",
+        "sha256": "64a8f144345f43de795cf272eeb5a5258ddaeb5441ea96299204f68ca7c6b82b"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y0",
+        "sha256": "2a3be6911a73b6710d533262dc7eeb46d93635b57038c2d13884eb047a132c15"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y1",
+        "sha256": "325b1cd8397ebe373fa690bd96b822415be4813aa797967b17605cad2560cada"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y2",
+        "sha256": "12787b00890b24d9dbf4958a4a3e325b36b99cd5d80210efdafc465889f024b2"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y3",
+        "sha256": "d9b699c896d906deb35d52746499d56e7bbf7721753522566faf7f5422c5cdb7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y4",
+        "sha256": "8cff451f687d8e13304d798c213e08dc847b883cb08925880f8bcfa38b86507d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y5",
+        "sha256": "060e860a7457cbdc26a5dcd2c0851730ca58dc5cf65217d75c25e3fe1e0d1cbd"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y6",
+        "sha256": "59d7669d2bee1b231bd4b7a627f311af45b8385560698c7a1d8b52b6f6863d98"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-2:y7",
+        "sha256": "5db65e942243438de3a3e6f3dbfd1a9c2ad7ef76a51dd3031896faf44a9e7e90"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y-1",
+        "sha256": "a569e6f852f33cdf9dc239b9d31e370f134b5c7736712be203c42b251bcb9c24"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y-2",
+        "sha256": "af32d8256922db7ae9ce6a3d3c5ee7bec18c2a6a69a675425a2f00fe0da2fbb8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y-3",
+        "sha256": "d668d868b7574f72f56b8af391ecf57cb5b772e470612aff514af8373f8f4e86"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y-4",
+        "sha256": "e39940a735ba7ee4df5769fd60b04d5e0f3591fa982c2e7b85bec65d81863d68"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y-5",
+        "sha256": "d326554b54cbd8d332377b8316bfcece100f2266a924ab9a0481acffbaa5ec51"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y-6",
+        "sha256": "4eb349eb76f9df311ed24345b35e123c29b17dceb7da0599b53340f4e2553da7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y0",
+        "sha256": "5f60f5f34c12e2bac75ceefbcf9a5d4209594a72dc68d18a29be82cd0a11d49d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y1",
+        "sha256": "13326313d9d1a3d52c42d9c40f2a5d50288b0b807a79e9f84ac8b89a3d3eedf8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y2",
+        "sha256": "cbd66ca6f3deeffc4377a306f9bb264b357e46d24eb82c7532fd8bf452eac250"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y3",
+        "sha256": "85cfeb7f68ca9991cd44195246ac95b0ca17ecacddf02cf10fd9cbd9535d93c7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y4",
+        "sha256": "744e407ab24893755f83201fcdaea1f9d3e0a3341421f2125e27a78fa39880fb"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y5",
+        "sha256": "b478cd78246f1127cc08fa9c46678a1437c9e9afb43b83209de501044196cb73"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y6",
+        "sha256": "e82fe2e3103fee113d9f38fbf5e0f1f5a6b4669e084a26c22e8dc1a4ffcd2b35"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-3:y7",
+        "sha256": "ff888fec4c9479dc1be5812defaedc23ad5c889aceb67944b4a05917ceca32e0"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y-1",
+        "sha256": "954706f4af63df89fe943920f25d4f993ff017091326eefe53896719be9f403f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y-2",
+        "sha256": "1ed9060cefb24cd81926f7e5e070e8994af7a58d82cc6e809454c355c7f6a286"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y-3",
+        "sha256": "e6f952b36883e376329fbd2ed9b7b4282abfd2c947ba8ea4fbdda9161b457ed5"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y-4",
+        "sha256": "fde3cc20587910b42452a468da3218e25086870c24909dea2e85e50086a4eeb4"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y-5",
+        "sha256": "e085dcc083660c774a184fe423ffc460bb50394207398745aec2e8f00cd52ad2"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y-6",
+        "sha256": "1646bc928e4422409979f6e234c3265b3eeaa4d985b284d0736b5a8bda5f02e2"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y0",
+        "sha256": "9a949c967b7973740bee56318e409b369bd4fddaca94f80a4ff639fa92c129ec"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y1",
+        "sha256": "51442c213cffe077d8fb64b51613ddab62fd66261441fc2a51b497a594fe0239"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y2",
+        "sha256": "3484d88401b4505ed725bfa8b4904789a594d2681f19dc382d4ef6ad7b376144"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y3",
+        "sha256": "bb678ebe0b24b8aff9d1f4b2f9822fb2267fabd5ea03a25b2ca26d2bde88774f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y4",
+        "sha256": "a66fde6555fbc2156b026b7211eacfe1200278c2b70185fb8fa8c98c72d2a896"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y5",
+        "sha256": "1d48595f6d0e4f8316215aa470a406dc9f259cb28751f4d6058531cb05f4d28d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y6",
+        "sha256": "b9a9988551f9b9890a25b4b20fdd80d65716508ba9592b7b63034dca1e41ae63"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-4:y7",
+        "sha256": "9174672e112b58eeca642563e2243c3ef8276950052294ce63c57fbcacc88399"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y-1",
+        "sha256": "081b636bbed9f1268328e8cd2f89126d794779bc5334754d06d1f68c6003da91"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y-2",
+        "sha256": "0cfd7f42dde18c1507995b16b5dd04f9bed9a0e36720d2483f64c92d4f7eb13b"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y-3",
+        "sha256": "df1061f442f6d58e184a82fafc94ffb5cbf7e6c143efa6bfbade73b01ccaf087"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y-4",
+        "sha256": "a1fd4c4af07b145d9f49b6c684e0d400cc8d53273b16318a98cca68d788ec5fc"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y-5",
+        "sha256": "1d0b64ca5b63f89986a4d7e2f32c6c5279313fad53288000d488e736ebd28e58"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y-6",
+        "sha256": "84cfc00ca122bda1e3649f3bc9f542203048814caff7023687d3e4e1244d28de"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y0",
+        "sha256": "392b8517357a8062c0616f7f96de02271d0657d8742a68e1ae5fa75beb78f884"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y1",
+        "sha256": "8f09018d911aad206ae533368eea0d5aca77fd4f3ab709d63c4229b7562d41d1"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y2",
+        "sha256": "14f28d3b1f19a0b5c810340855c68f0573e2f2f2dc02508919fae44f52acb340"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y3",
+        "sha256": "684faf6b55c173fb95fc76332b0167375c98da2247585b6ef28340e0e1a891a7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y4",
+        "sha256": "7a8a72647879d1e683b5f0bbaf6866818feb51a8e179f085a80e53789e8fff95"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y5",
+        "sha256": "58730f678c5f5e2dc28c86cbee3bd99a5de2070c94c2bb64bf997d9bd2d73c9e"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y6",
+        "sha256": "43e376c8e743250da161f62ac30d230ac75876e8e6a94ba7db769c6129c6aa1f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-5:y7",
+        "sha256": "2a59ecb6884ca66cb0a0d8623fb5286ff14a192a046ba7cb7296587fe4c378f1"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y-1",
+        "sha256": "a909e5076c9aaff80829715c0a4ec1c4344021052774c5c009b3c49efc61cb64"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y-2",
+        "sha256": "29a73bd060919f9cf8870dd069a5fee983d3de33d8a58ae9de1b6f2498fff9f5"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y-3",
+        "sha256": "16b287279fe30173d2c1b5591bd81b7cd0b2c273ed4a4850293ae4538262c6d1"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y-4",
+        "sha256": "d4e30a5a190b00d3a50136a0ed5005e533fbdf19293cab19c97d719138a70187"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y-5",
+        "sha256": "097506fdb7098af8e32392312e085f73c47a580ab35df48579fb0bc2e22bcc40"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y-6",
+        "sha256": "01ea9772a38d7c5d57e6db282fa12e2f1f1d5639915f35b0f179edcf31dc4d8a"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y0",
+        "sha256": "731a489e9d263d43f79abd5eb322c908a15999604e61c133f7a6632325392d6f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y1",
+        "sha256": "9a4e47633c489b28a79c12d01fd3abd17584e9a5366594ba376ae354c096c5d9"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y2",
+        "sha256": "3aa24bc90c8463fafeba514e36590f9a8b573ee75cd3be02d8fc8110f2f79982"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y3",
+        "sha256": "3671c99b1a21e0fcc65d404c977d956949d11bb600852436fea51ec57df56342"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y4",
+        "sha256": "e2b56689304a9e539444a8edce7121bad7e61e8cbe86a2682dba1a2330a96942"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y5",
+        "sha256": "b6a91a9ec31fad7c895c989eb173ef0a9cbf2dd351f0c4b7e2d7491a568e148b"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y6",
+        "sha256": "8ad5cc8498f39b7a74cb8856b20e98bbd936d444452318ec055c8ee3fd783ab7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x-6:y7",
+        "sha256": "47ab9bc68a5cbc9825400a3cae5da750caaf702ba0a9f855e19d722b316e659c"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y-1",
+        "sha256": "b26f7325cabcce4bb40e6800e84b3518065c2dde0cf05635c3f8635c4b6f16ba"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y-2",
+        "sha256": "8f24ef44d3a881e1326509c968d5fcb23e8328879b30a6c83ade01d951a77285"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y-3",
+        "sha256": "e091f3a70b3f63bd18d94e3abfd67e29c51a571e6b15f1e7bef2322a04a6b073"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y-4",
+        "sha256": "bb50fd8e6d11dcb6e831c34cc6acb61636f8b8158bb042c1733ea2741579eb27"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y-5",
+        "sha256": "2260f37d5841bcdcf8bd3f72e8050556f992cf58bb40c2c7503d3b738a0f6f26"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y-6",
+        "sha256": "895b682a0d576e521225331bb7bb6e337d6c08526e1b35204ecef0bd9b5e9053"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y0",
+        "sha256": "4fa46042ed15d69bfe5ea9191983d066d6b8a969ca7dd33acc9904301ea22eee"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y1",
+        "sha256": "ab9848b4e413e8b33a7acb2841e62a4eb8a9d1c53ce83ef7886bfcc31b9b9606"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y2",
+        "sha256": "2d969d1b8e80139854c268eba0f960b597bf25d0c4fd34627f59c8aa19e45da8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y3",
+        "sha256": "2c9d582e860f9f5a7d9b1c87160aa2646e07816a8dc886e1951f9b3cbe721518"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y4",
+        "sha256": "30448704a424fe07dc8bf558965c24a5f1ffac3ff0385c4a05ce581d13109758"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y5",
+        "sha256": "3f510d90f5a23a0e05807b8e2436859b57bbd6ff329d14c2f5da297559552aa5"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y6",
+        "sha256": "2a768bf19a3eef35ca1035151da067ddb74ff4b45f0f8cc5b941606eba2cab6a"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x0:y7",
+        "sha256": "37edc47662e38923bb96fe2d14fd7de2dc8e41061ae65c39769916feb70dcc02"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y-1",
+        "sha256": "2cea09279eb5bf1c12548109c86d9d54643c688b322ba2f25ebd661bee481b9d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y-2",
+        "sha256": "060555b43a452dff2161e1f751e7585da7ee92f77a005f501dc9d584af5adf08"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y-3",
+        "sha256": "8769fe07ee110743184c17fc04965cc024c9a64bf924224115b30b87d37ceb5d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y-4",
+        "sha256": "f56d61a9e2476d65c8935f21c1f78295a5ca799135dad1d027496f72d539afd6"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y-5",
+        "sha256": "7513592b7bd5823f48723e32a3328032ba20d1b79b439a0526ed23a23e96a643"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y-6",
+        "sha256": "f3b109487b5c4a24e118f0cc3acfb07b91cb678a15bb85658c1ec580674d3ad2"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y0",
+        "sha256": "8eca95186738fc46c132b450a586f5a0d406f295d92ec01572d7ec9229e52c8f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y1",
+        "sha256": "a20cb13fb8c47b8239d358a3371909b72d42bc261d5ca1fc4e9d83f8648ba4e2"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y2",
+        "sha256": "06da50c1d52c185e965ba96cc344feb2b72f40677a8636e4659cb262f315e6b9"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y3",
+        "sha256": "1dbcf96adfba0993646906c0f7004b1bf7bf50b35745bb745a8ea8f9759a839f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y4",
+        "sha256": "2cf4891f4edb41043dc01e519f86475bf999cc6711c941169eb2b18ab62969e2"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y5",
+        "sha256": "52fab6179741649bb10192062be61350f500df21fee5042533701af176022dfb"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y6",
+        "sha256": "f15c0b496bb32676785cf62c33557756f8b8a42a9ba9b82672ffe99060085ff0"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x1:y7",
+        "sha256": "68b0977ebae2275818f36b0b6cdd30ceba479caf956f1bffdd8afe1fc657e162"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y-1",
+        "sha256": "a64c1551314a00835e3cce42a0c1902294ecaa1dec5907dfbdf70d307ffea780"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y-2",
+        "sha256": "d323e5d2610ac07dfa5dbeae500f820b53b7bc29203a1c59addc41a7736bea17"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y-3",
+        "sha256": "96bc435a9274a6971a895a786cf2ccd91865dbc394c47ff39d6d3c331bdde9ef"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y-4",
+        "sha256": "8903db146cb2fd23fc84b3394b2be92aba67c3a1d0b92b0e1a7f835b1ab2eba8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y-5",
+        "sha256": "5a85f81bc9479e7107b6fdcfea812342301e3f42f1e9450ff72d06d15aec6659"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y-6",
+        "sha256": "71ee6c87a9508294d5ffc147dff74b17c1aed91bdfd479cbc36443d5357d0dad"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y0",
+        "sha256": "b14ffcdb275777ec63afa276f3ac5cc8a3e257d1660cc2c54529a5bdca511bc5"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y1",
+        "sha256": "873100e4b27cb9cad2d6defd3e032accebfb4f54bd5f0021f7b99276c2b9a845"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y2",
+        "sha256": "57105bc2680fea0f24e427479f81e9e78972356fd08f0fee5b03f5be9322ebbc"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y3",
+        "sha256": "a09421e351b145bf669904acedee200a385b5beff546d8541e5ea1ac3c49eecf"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y4",
+        "sha256": "656e19e4d0672e2bea64eb4bfb230e1d99f6bbbf511469257888e05f7eb7c6b4"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y5",
+        "sha256": "11eeab1368308172d803401f4661b38d08c1c8b3c9a7bec1154511d60df72da0"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y6",
+        "sha256": "62caef44937a57fab1457140e807511b7ff940cff0d23aec63924f6e81f02cf0"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x2:y7",
+        "sha256": "d9026dbfb0a1f94863678f9ec34b0d5bab6ac6170c5cbff5554331242e30c30a"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y-1",
+        "sha256": "08d0f3b3e7efe034429778ea3aa5f21e0a1e326c6eccc225b94a66689b9a6140"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y-2",
+        "sha256": "6164f911cc74257d8d31135201bd521d29d56f3842591c8ead657feea1e41237"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y-3",
+        "sha256": "f4ae9869cd5fab466e4941a663a80e93dd16b1b6b9ad005a1b46d716de5d0810"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y-4",
+        "sha256": "6bafde0088241435c29e024357a1d98fa31c0619e8bf85d9f4a303b634c05f93"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y-5",
+        "sha256": "24c8e162bceb55f06073f242367525a0327c1a62f6c7ea89add27a9d60f07609"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y-6",
+        "sha256": "668bc1e43f989821bd00947e0c765695ae72c1715b96e93333e8f30e7fa90e11"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y0",
+        "sha256": "e88d9710d4dfbaa70d0cca2ab4d45b96cb3ae2578b8399762109c5cc1a67f0aa"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y1",
+        "sha256": "4bfdd7c531c7a4f94b1f87755771cb0fa59bd88fd92274d3de20325d7a48642f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y2",
+        "sha256": "a249991018fdc1a91416f4336348b436c8f80d8a79a4523021322d7a32d6760e"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y3",
+        "sha256": "08cbb9f4a0966a48b0809dee3a59624ad96fe3e74cc64c47a5fa7e969ac0f032"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y4",
+        "sha256": "928eb6a7a158d093dd4203204d098ef2dff5599a15383acd4cb30fe8501c20c7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y5",
+        "sha256": "596193b5b0cb075ef27ddf88c7291af6a157be8bd0cd7793262c97ef99c85edc"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y6",
+        "sha256": "15cb3640facdc009000dd36d55dd9f187186651ce0008a9387ab6aa9f60f1484"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x3:y7",
+        "sha256": "fdffbc674849cf274eaad7be901b0ac55ce1838b8233708ce86e848fe24800e7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y-1",
+        "sha256": "60c15e12b3c00d4eb41e75fa9faba60f851f6cbc718c264e69aac32845d4f24c"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y-2",
+        "sha256": "1c7812019ef7fd620bafeaa78d5a0db72871a1fd553a5bf09de4be954fd8ef99"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y-3",
+        "sha256": "b4e664f3c14d0b0834a5c8bee22a5886b03895755ef3379a2bf576ce2f02fd02"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y-4",
+        "sha256": "0519cc6278af5242af2d078e0c040c0071637521bf8680ddc6b0a9e7bd84c522"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y-5",
+        "sha256": "fa02e04fd6a653cf3187428dc9888c47fd836763b381c948be99bdb914811941"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y-6",
+        "sha256": "3fbaa4b39b80a11a675712e0bea9d2cbf0be94f3899e338f2a1fe10e6dcdaa11"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y0",
+        "sha256": "9fedf48c6a88e46a53e42b6735974e9e5d19cb46965b6f2462debaa5f74f1014"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y1",
+        "sha256": "bfd55bfbde9337badd38ce1b0ba2e8b52d53daec1fa33eca2c88e602563171df"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y2",
+        "sha256": "ec2cbb807cdb7170a41a0231c5c1fb1566911fd91390efeb664597821bd1eff0"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y3",
+        "sha256": "0a0c4cb0e2f667a6df31b1303abe33c47b35f2ee749854485a0b9eba916852b2"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y4",
+        "sha256": "ba4eb3e1e842b63ba71aacaca8211cf4931725de3bc1bc3428ddb73d6cc538cd"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y5",
+        "sha256": "bbe9207e85cfe7121c8c74493685d0fb69974dd31379ee668eb177bc43891ec6"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y6",
+        "sha256": "e31d28b16582d6b91c83e65b65782f14d0eac38fc193e00a60b90f65703050cb"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x4:y7",
+        "sha256": "35f766c10f61618b34ab732ad3f9b3de7e2d570ee020176a01218f087024fc3b"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y-1",
+        "sha256": "1a863dd66f389d3a5e82cae25662ccfa71fbfbed4d7ce613e3150ab67a0b81b8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y-2",
+        "sha256": "631f1e4beee66757a8be2771147ca2fa80ef80d7ba2027dfb6121cc060360d62"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y-3",
+        "sha256": "3242f92c2a2af3bb6145ac0ba55297a11331b24ab031d5bd1e34c2419410ecfe"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y-4",
+        "sha256": "efe0e775aedbac51c0f47bc51371e4cb774c266c268c1d3b9adb63c133110d6c"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y-5",
+        "sha256": "529d54b73c9568feb55eaedc5469bf8875a7ed91288775b5132768d166299b62"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y-6",
+        "sha256": "8d5b84567e310a4d409af0b7c58349caa7974fa1bfe6ce616bf7c8d3f3ef4891"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y0",
+        "sha256": "0af17a531cdc29e34fb1dd98cbe900d4b34f3dbecc2df2fac3df382e47b442ba"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y1",
+        "sha256": "bff5b1c60fa225417950d00e7daa6eccda537b5af28223a06f0b574aa686fa0f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y2",
+        "sha256": "c2d8b7ff67280066e8ade0cf2a909b16b4db95f87547f5c6cad95da809ae8e1e"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y3",
+        "sha256": "39ef7454ac20e3a508246b8cc09a70defbae422e89a7316c12b7368b90f53529"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y4",
+        "sha256": "7dcaf1b047ec2a474bcf2e7dbd28c85d5110cd9af78cf8ce853640d08297560b"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y5",
+        "sha256": "7ef4bc6f5c63845326e4e62dbc0038a07805446d98893a7dbfd7155dc0e2d72d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y6",
+        "sha256": "0fe47d99fe4bba771c8ce29e0731d71787bfc1fd9c7d4af525b3254e69dc8c24"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x5:y7",
+        "sha256": "8bcf034ac4346909238e0f3262a633402016dda09700fe9ca1d148271c94d06f"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y-1",
+        "sha256": "7799c342ef4a2ab6443e2fdb95efe21e1cdb834bf13b33b1f46c1866c183dde5"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y-2",
+        "sha256": "725893ab56e7cf8a8734560e891ed9fd8ed1a83d7017cfc09af6b7f76d8261d5"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y-3",
+        "sha256": "4cdbf9641aa184efeab7b94ba4037b5df7aff72f0b4ec6cd2be1ed2b822aee1a"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y-4",
+        "sha256": "796aaec5d6fa0488b3c34c7a47fd5f3c897383d5028d2b0d9babe3ca7a31e554"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y-5",
+        "sha256": "514248d47152976d44d9556b72f33605a64f26d921b56e7df19a37af8f6d5d29"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y-6",
+        "sha256": "1d91e2fba81a73b59405b8a703efdcb9d81f7a6c27b1b40284cd0a1c977005c6"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y0",
+        "sha256": "6104d0f9c6354095608c517c33f24e6fe3f41e2975fba3ad8641515dfcde3f80"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y1",
+        "sha256": "ebbe397ed57d0f60e501d86b1e6c2666f6e06d81b860659ffc8b5fd6e37b2693"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y2",
+        "sha256": "6d8577c899f0e283de34254991027bb533a27c4e86bee1bf80a8ab2bd097f7f4"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y3",
+        "sha256": "be41107b463ad82b527dda4dfbc02692163c46f49db0e9132fbd5f90bf1a0a4b"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y4",
+        "sha256": "1c40658db274c3bb3be6492f0e0f7e9ef0925ca716c2056a9b19966956786688"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y5",
+        "sha256": "52a958ab29b789193a1de6a2cda0bdac62a753f061a7f983203bf4a61f4edd10"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y6",
+        "sha256": "05df993d10d6141cb42141ae9f158b8828808a5bd015831e6bb6cc08e1793c04"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x6:y7",
+        "sha256": "9b17fb8ee44d38db66ef98ab828b53d6e70bd147bcf672b2523e9c35a6125da9"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y-1",
+        "sha256": "5e099df2bf9cc50c5b6432570994ae91ec370c126db0157ce698c0cb5d87fc12"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y-2",
+        "sha256": "31818fb4dcf104a4a468f54251d9802d8a3341023bb2d3b50c5a9f3ba0545a07"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y-3",
+        "sha256": "7113af8d2aa5945aa13d768f6f1bf66369fa2b6ae920a0ce27bd537b7cc03cbd"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y-4",
+        "sha256": "895a09b5a7eb46a4fbb2415e05599f18ad4f1f3f6f7f7bc51965355d0993669e"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y-5",
+        "sha256": "eeb2f3351382beded70e35075fc2ff94fc48a4581c43cea026108ac80e3f798d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y-6",
+        "sha256": "2810d5363e5bc6e1da708429c62ae1664b120c63e32c102a895421f20e2ed318"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y0",
+        "sha256": "01ca5dfec4c8f40579e85e346694a7709f78a531f2535c4446c7c7fb23e29888"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y1",
+        "sha256": "ddeaf26b9e83cc4e666a3e603c08d324db519015f9a89a7d64af182d3f699587"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y2",
+        "sha256": "3fbf10d4e03605b990dfe212aa14847ccab61ccf622b66a501cb3d096123fda7"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y3",
+        "sha256": "5fcc162794f32adde5d7fe9ba4d5309e5c3664bd7830aca8f10e1fc80627785c"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y4",
+        "sha256": "7e90d6f10f8e5d401ba4768eef283ff2b8f96311680f83a6dcf373713d9a18ca"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y5",
+        "sha256": "1da71174fecc55115b2ba391bed769981b3404d7140ca63b2d7ddcef6745dc50"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y6",
+        "sha256": "295fbcf03f31fdb50be269c677dae9c84052fdf16db6fcdba62b14aa1b8eb597"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x7:y7",
+        "sha256": "34b401563180402d744b13cac76484ef7729b87d502c2306e91e92bf3a038328"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y-1",
+        "sha256": "3bd8f6d221ca51b19d0d6f32872437ae4da15beff3e2dd7d05cee35d07e93003"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y-2",
+        "sha256": "2d679a1612addd54894fc5f6ff0ae35c410c4f5edd71a85bfd82ea124a896890"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y-3",
+        "sha256": "80b9b395f43eb034efc79e4e3203ca744d9b0b184e33f8f0461d09be8e2f01bf"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y-4",
+        "sha256": "184011bf6f90e37a37d2f04ae3d0f1888f9900d53a7c7101aa662162c0837d86"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y-5",
+        "sha256": "789a00f9c4da1885ae161db952c42acebda534eb2d8efa5e2b0499dd644db752"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y-6",
+        "sha256": "d2aff472b00cfd5fe2e8037294faab2b6c87c80cc7cf3399e4314b812d602ae8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y0",
+        "sha256": "97937d570c4c3beb89f9b517b0ea1225d4607e323f2f34e94354289b8075b56d"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y1",
+        "sha256": "fc85adc6c085450ce8a0841ed05294c6f5eeec20d6764fc38becdb155f51f593"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y2",
+        "sha256": "426fb968d0eff9808d91bb9bca9a049542eb4b49754b492ddc773586ebb189c0"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y3",
+        "sha256": "3710342c658905f0e82bda5810c196f6d79d34784146128083ff7fbab71e77dc"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y4",
+        "sha256": "acba4e3fb0ffcad98e09f5dcf28aef7d1712dc6ee90c08fb02a76373bbd9a3ab"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y5",
+        "sha256": "5e4ce8af730ad54097908f27ae960bb71a1ccdf6627cd89eaf622642e212f051"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y6",
+        "sha256": "8adeefb0f224a28151c94525f8a340610e5c8d219790c8366c813042a535abb8"
+      },
+      {
+        "unit_id": "grid_36784852dea14f43:x8:y7",
+        "sha256": "b52a139f5fd56127bcaa01e16113df3452222f0499dae519629b3afb7787001c"
+      }
+    ],
+    "dependency_inputs": [
+      {
+        "unit_id": "layer:terrain:contract",
+        "sha256": "607656ef50375fe3eb00e138cf38ec695e294d3a03605de4159652dd3b7a2bca"
+      }
+    ],
+    "final_dirty_units": [
+      "*"
+    ],
+    "semantic_outputs": [
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/2V/SELBY4AA9OSAH1IV8GKUYI.uasset",
+        "semantic_sha256": "0e15b832f1d77d35b3bb0f7930e3c55b197aae6d1596eb1282e56054adbcdaa9"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/59/HAW0IFRZAWS9YVHIGX5H60.uasset",
+        "semantic_sha256": "ec7c1189e51224ad8765e39e1eb286000f6758a9c7fe2c95366dd561a621df05"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/9A/PGQNV5Z35RHSGUZEI97SJI.uasset",
+        "semantic_sha256": "fcf93a110d33c76cedcb510a1d94766951a24b761a55d79825bb78dd0f6a6723"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/9N/AVA3HL2MBZNGRPJFK9JQ9Q.uasset",
+        "semantic_sha256": "ce9183603d578f74884b0d78433f728363d3abf7238a0149d7d2a92a78561447"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/FD/VOV8W1LDJQNZLUW8AE6OKY.uasset",
+        "semantic_sha256": "cab1cdad8ebde717784968abc421890cde4a75325c1a75c199abc8613239fa87"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/G6/770EO6U1J85R33XG72TWQR.uasset",
+        "semantic_sha256": "32e7aeb2b13b70e5c67416f38b740c237717554662a20458693545c1956239c2"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/HR/VW2HZLDCI2QVYXF8TVWTOJ.uasset",
+        "semantic_sha256": "cbd71999550522b68c353413f1f97f3d0e3677b3ece6b11de6b7db93f3683326"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/MV/0NLBOHQ2X8ZHZA3YZQC16I.uasset",
+        "semantic_sha256": "3011241f0d7d983cd04eb364d23217fdf2c26b1ed5c6d59eb2db167e16cd85f6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/O1/T321QO2R1THJ2H8OUV1L35.uasset",
+        "semantic_sha256": "393671dc618ff555a4439f5d0aaa68bfdcfa635825eb3a9e27592a26e60ce06a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/PE/1S20Y72RDSU4H04CD59ND9.uasset",
+        "semantic_sha256": "e475c03029f73792c846ae5081e04b6948455b897a1ea1a6a23a9d223e6f0180"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/SW/FTGMA1N52EFE5ZVO89FZS8.uasset",
+        "semantic_sha256": "d84e34eb96bdd7e8f58ff96b86caeea5e70fa34a0308e0bea659f7f0ef6fd17c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/TT/M2DQSSCO55ZWCMYQP70C4L.uasset",
+        "semantic_sha256": "a9683dd78c9e7c78c0bea3bf658e48694fd24c75147da1f899f7f5077016c438"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/XS/LSNIH4Y64FSR10TN9X9WXS.uasset",
+        "semantic_sha256": "40e0c1198327c71d4df03ba7c80cee02165b1b34107074454f9488c8b67ad672"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/XU/LSQT716B5HBVY0BF2VGS9F.uasset",
+        "semantic_sha256": "af2725fb2ad3114b4e82223a67054a10dc461ddb6eb9f203556697eabd55b2a4"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/0/Y3/6EYCFBQD4WPGETQZ21DEFE.uasset",
+        "semantic_sha256": "a25add20fedfc3eb932d2a12428ab08946b882e163991ec58d7604879734e473"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/60/JM0L2CQ2ZP3VI8ADIS8C1E.uasset",
+        "semantic_sha256": "def17bc232b31fd9657890ffdf595c057437a96697d212f6a9526316a72c9c14"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/F6/4B9ZHE6ZEY4SBD9U5NKPOV.uasset",
+        "semantic_sha256": "37c313a338960e7fab94aa6fe46ab09aa92492ac1b536ef421cc4ddb06a1720a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/HB/N9AGJKINZTPU00KS7JN0SU.uasset",
+        "semantic_sha256": "b32d14a523258ba3b4e06c00ded9f1eaa1e53a65456c0853806cafd03b947b5b"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/I8/JU1MTP5HHK3431TX2U80X8.uasset",
+        "semantic_sha256": "ae441310a2c97e82fd7391a0070d657023a3235ed55d0e488bbe002cb0ca9144"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/L6/XFBFRBZ340994VWZ2M8XRE.uasset",
+        "semantic_sha256": "563528cda0a04df6af1f2d5cf268d3491b3ab6e46642364c780ad63f68f64f97"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/L8/OJEIX6NSUW8RI8T0IID1W5.uasset",
+        "semantic_sha256": "f425907a5da1146213fff4ab4b68991b93c7a3e2eb93d39c35f1ec920df51096"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/LW/1F7S4IHOEUF8U5I01HUTXC.uasset",
+        "semantic_sha256": "5d89e87754174bf748c1cefdb10be891a577e403f50d6cf2fed950af881617c4"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/O7/RLD6JGVSPGDJLMQFUIRO05.uasset",
+        "semantic_sha256": "96f5feafc7b231f6009471dc19a5a6bc7bb691f08312af5ca5a844f10cd2edef"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/TU/II44B94U97DYGK9KWNBILB.uasset",
+        "semantic_sha256": "133f05a864cd18c12b833cd4fbb550bbac6f5cfee354556aa8cd81cb7524954d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/1/XC/UYXGH17WRJN5ZJEDJAORDF.uasset",
+        "semantic_sha256": "bc9eec087d6355132713cd5b5fd821d4b1f7704a988e349666098df87b516645"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/E5/4VN22TE666AHX485CVAS8R.uasset",
+        "semantic_sha256": "8b08f4dc8edd629738ec4ab887159be2d91ce059df3fbcf3c40335e9144a159d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/E7/LSIG74XZ7LU5KX8BJ9EBZC.uasset",
+        "semantic_sha256": "811e0cbc82181cdb390a4a5cc069cc363b8a1182b5a441ff210b47d591a218e6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/GP/D5M4W1UEKAEE4S5DNYT9M3.uasset",
+        "semantic_sha256": "36c3198d1ddcd9900242cc2a708da81fd06f3349d17bdfa494cd612d2cfcde51"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/IC/WEU4H1Z9MGJ24BXZ6T5UJ5.uasset",
+        "semantic_sha256": "086dc826ca2535b91ff206bf85c4a7f5a24d8b3027c6f22ab9d7f65e8b292685"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/RZ/G0ANX0CTN88XSGJC4G2KTO.uasset",
+        "semantic_sha256": "a15d770b2628e6d3f4ac5f1e964cf2b2fc3a2b5d6949bffe67a85787aada6d72"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/SU/9GUSAPTYX77HTRUZ06ZHTY.uasset",
+        "semantic_sha256": "55ab7afdc6e6d5dfa52174142175d58708875773b0302933d6c2c1ee2c7e9cab"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/19/4SUPC8PX6RZMTV9IG0NOSM.uasset",
+        "semantic_sha256": "bc0cdf01e0c1ae5e380f6232660fd43b71c8420e5a2f30a3ccef5412a0b5dd98"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/2Y/V5J3FJ5AOOA0FXT1FR2UWY.uasset",
+        "semantic_sha256": "e96e01da869d83312131b9d6ad595ab0efddda9a8fb5d8c479edd102429b83e6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/5F/VRJ8M6B2A5E6CY91EDV48U.uasset",
+        "semantic_sha256": "648970a922126eb4583e1fbe3587ecc8f8dbd9c5abd219157f50e5b3f006155d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/5Q/P5N4NNKXAX6EA7TRSFIMCY.uasset",
+        "semantic_sha256": "855ebe0818ad174d05b4e9f80395816753c03ba02cfb799a5329de60d5b77bf3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/YC/9WJHBU38B2RW26TAOOAIMY.uasset",
+        "semantic_sha256": "6958a8c5f07162325651879b31cba35eb82dc5cd9eeede21593df3d6dbb454fd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/17/O7H69ZLJSEY8J6VGY5YDYG.uasset",
+        "semantic_sha256": "7fc25174d42c9376e50fd663caa7dccf94145a0f93880f52b13cfeb26ecfdb5b"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/69/AWH9AW6T6ZHZS3LODFIBX1.uasset",
+        "semantic_sha256": "22a648f6302acf279afc28c27f9d3a523b0c1861075b5b78af99edb9aa894655"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/9A/C9PH5OIUEZ2SD0VV1LD6GL.uasset",
+        "semantic_sha256": "6368f20958b87cb62385a9fd8040b8eb725da50d996f5b059f29efa092f6846b"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/9J/58L34EWDBNXPAWKHNP4EST.uasset",
+        "semantic_sha256": "09d86d9a7627f1b0f4b7b6325848787d69abd8900aae2714a3b63a8d6f569a1f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/A4/UY02KPTQS10151S3A9VTYC.uasset",
+        "semantic_sha256": "f29afadfc291bde033ecb5dec5dec75ebd8a2362475a47d605c2a1a4d1551449"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/AO/MG62I2GBYR6E4BW27JZW5A.uasset",
+        "semantic_sha256": "2d712ebe177368a7821afcb4f10a559d16bd14fc0825df5330f0c056799c245f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/VZ/I1P23IP1HNL30LELJ0VBYS.uasset",
+        "semantic_sha256": "387abd44b33b0a02672c7ea774133a6dee80fcca9436e2b4ae7efb35d4654e68"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/4/Y5/BCYY04MYLP6FPGM7IGJY7W.uasset",
+        "semantic_sha256": "a845117b6469c098d1e86a330ed6341aa33a965cf3d75727a13d29f7f723b6f2"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/2X/3J71Q2P9ML8K1AG3W7FYET.uasset",
+        "semantic_sha256": "ae6f86a69fda676dd87b2d70cbee1dc883d1500fb6218172e8bbc96bfdc9d3cd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/3G/9XGI8KPVVSUWLPT0VCLT7N.uasset",
+        "semantic_sha256": "1b2a4deda6e7c395dd9fb90d899fd7b9ac54ce62e1205c1918b524f09e723634"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/7X/NIKW6NCFG66852UFW9Y1NQ.uasset",
+        "semantic_sha256": "25dde40c4f1c93d7d4bf4fc407cded8e787e7f0e831f9ec39d5d3c021693e164"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/8D/H9ZAW593D26QMT6MF0ZBQB.uasset",
+        "semantic_sha256": "e0d6a3c7f0db7fa0b1be86a8a938237d9dd3be57abb6554007fc22af8e2720de"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/AN/IVZW989AWIM6SMW19IH3ZS.uasset",
+        "semantic_sha256": "36a9b4c1ab9fc1fdeb28a340a574c89677bc815a1d8d17e78d46d7813202f1d6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/B7/0NNSJH8HRK2TNRUHUUT3SN.uasset",
+        "semantic_sha256": "a779cd01ca88fa5ac46246ea6ed82f3fb4edf9a3fb8306bf43cb2ea3cabcb9c0"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/BI/89DE733J4UNWJK5IY9SGAY.uasset",
+        "semantic_sha256": "6d5f0c8d317cd05fc0243e9ca35b53cf06c9b0bcfbe54805dce97528ca64dbe7"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/IF/DMNVJMRGEEDIVBLQN6G6JS.uasset",
+        "semantic_sha256": "f3cd36d2af85eb4dcd35aea288ec8814c87f77da739afa2e9ddc82a2e59c47d7"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/IX/SG9EYE9CZ0C9IISM1ZON7Z.uasset",
+        "semantic_sha256": "0a87979a6ca4250c9ff5a75c1d26c1a69f3c89b302db76ff64ed51bfafe6d2c4"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/JL/ISK5A0P7JCW33X4YYST0UY.uasset",
+        "semantic_sha256": "486eed9aee2ff22347247179d6e16350f42491a98f64d7da2624c5c58dfa9da9"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/NR/WEUHS0B5BTZDDKWTQ2WH5U.uasset",
+        "semantic_sha256": "05fd73ed56d9baeb58081ea31026a1f7e2380ca92b57e4d9cf0740795283f118"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/QI/279OUFP4BRUF7JTH4I9TGO.uasset",
+        "semantic_sha256": "2381b4a8c927295c5667fdb6e97a59d58d572f2a935a845090cd72a5ea9aaf4a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/R0/6HIMTHE4YFRQTUUOIJCIAC.uasset",
+        "semantic_sha256": "39962d29da74099e73981794512d1f27698b8904019dd474d207d5a4f54f544c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/TZ/RSIZ9SX7HBSTK823CTP14R.uasset",
+        "semantic_sha256": "6768eb3597a4722b7deb7b2a76b069866fd487147f55709f30ec871161da8aba"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/5/VF/1S90HKPM14L3XND1UW7DI9.uasset",
+        "semantic_sha256": "3f6cb2de234e99d818c928c4539c8395a751b62ece0f9e72216b3da482086460"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/0I/HOT0XF2LEKB23VD79VKZ8L.uasset",
+        "semantic_sha256": "f9376e5d53e96289446031be81f6192269ccd7b0d771b3d5696d52e044f860cc"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/8Y/684MF4DE40MD90SISTM3U7.uasset",
+        "semantic_sha256": "d9b955792ccd6d982af63902b32b63bc845f5a1379dbe816b5700eeda537482b"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/BK/BZ5A9GESNRGWA97NH71KIK.uasset",
+        "semantic_sha256": "4c19a20f06c64f92443831a0f8b7995b5c5a3b6d01fcd04b08206e41a8a3672a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/OR/WUKIPOYOX7IYTALLBATY8N.uasset",
+        "semantic_sha256": "6c8a14cdb31d95948b36ed41da30325671309d502d52ceb54f5fd9805c9dd1fe"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/6/QB/O7PE6DQ5OT92EKYK7IUOCG.uasset",
+        "semantic_sha256": "961d99cf3ef1c86200f2982ac7beb1cdbdf9e16fc485e8064bcb2b71d88c641d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/06/4Q8L3O4UO38THURNW7O5RM.uasset",
+        "semantic_sha256": "e847da8ab97c4509631d8cd574f5a4c4b43eb6ae58af4833bb5910fa7df478d5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/2K/KUM4OPV3L41291HK5IJ7BB.uasset",
+        "semantic_sha256": "3c36bcdcdf489d4ec2be46bd561110c5b897128883d52672cbe4890e670eac63"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/3F/HVOV5G8HIW9C57YQ1XWJUI.uasset",
+        "semantic_sha256": "f47f5805a36a7ee55652434eb6c53b10c45901f563328ea3c99d245019c6cb94"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/6D/ERMA4892VGPZRD3WD6MJPC.uasset",
+        "semantic_sha256": "b33e58ed8654424d23b8ede4fcd324fe7e4e76231e30be8142c0258676a40e88"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/7H/VON57M8OSV6LXDFB3NCWJC.uasset",
+        "semantic_sha256": "68a1e03f159571faa2437e9fb16d535b3a1e16000a490053621b55875605ecf0"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/AD/N94G6IJIA6FVUXA6F60Y0K.uasset",
+        "semantic_sha256": "062f498b9ec1b331cec6e8251f8896df579d636a0afbda1fc1ad6cd9fd4fbfdd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/ET/8O6UYE6OI4K4E3LEUHRZ2H.uasset",
+        "semantic_sha256": "4793f5eb15fe7bf536bbdf828c9cf198fcca8193a4b295c82d5d879fa9f59996"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/HG/DVF1CJNRGFEL1PUPX0C9M2.uasset",
+        "semantic_sha256": "f08f4e2cae7b2137d003e9bb2bd37d87ac91fb9963fd2d07d5f25ff4883c8f94"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/L4/X6EH5LN2HH3PA6Z7KA9NV4.uasset",
+        "semantic_sha256": "47c14d1d20b7d36ccc7b34b743ae13393fcb47d8215d383fd22ee867085cbe39"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/UE/3PZLVAIC7GFOV0DXS31N75.uasset",
+        "semantic_sha256": "695306daefcfc8e397f4dc9bd01d9be78b3b90d707c368b91acc97f7128834a6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/V7/9BRYK0GDE06ZU02792X7MF.uasset",
+        "semantic_sha256": "d2778843e25b891df81188e7d9c15900c01beaea454dac013766b3c40e52171f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/WZ/OSSV9XW06N2D9O8KWDHOCE.uasset",
+        "semantic_sha256": "6b1933a316975407be81c5af026b547e958a4359fe073641de7e1b4f5e7d0330"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/Z1/RZVEX4XH9P2WSIXJZSP0OK.uasset",
+        "semantic_sha256": "e4f9010cb4a1e8943d233347cfdb20f66cc230d6c7c3bfc2607e64ef12e3c08e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/7/ZA/UHLUFXVY1UXR4CG9D79AZG.uasset",
+        "semantic_sha256": "8eeb80c67e1c9e9bd0531af3e1c5de7801bfb13077edd72b9954b2ce1c9fa15f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/2R/9Z6DEHKLZBGLQT1SOK0HGD.uasset",
+        "semantic_sha256": "57cbd21a42eabb2680502cb42096aefee551a80cb6ace2e793714fec391f6b52"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/94/DVU5WR6Q1U8YE9GS4BYUK1.uasset",
+        "semantic_sha256": "972c1d16ad7b857ae2b793194bcd8105fa2c4f90f94806d735ac900902659a10"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/IY/GGAC9FOONEB47RZ88STZDB.uasset",
+        "semantic_sha256": "8576aab7238bed1f9f6689b2bc072b2127cfe9ef82469aaac5310cfea41403a0"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/8/XL/T5F1RS7CHI0PTOLXHBM6WJ.uasset",
+        "semantic_sha256": "260094d82e087ab1f1ab3ca0e5df7e41d645334a1d45f0c64f0040c15a587583"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/RZ/W4CTEU9ID0API9XMHAYMF2.uasset",
+        "semantic_sha256": "4572524acd0d73c43f11945f8e5a12264966e326aa669a87bb50e4e31c96ae23"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/S2/58523X5YM32DL553ZXMZWK.uasset",
+        "semantic_sha256": "0c23009f94258ac3c36eb928dbd473974c13e3c933a0b450e126484c7846dc5d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/U4/9LILZMU755L6EMXF6441VK.uasset",
+        "semantic_sha256": "16419729eef323c0826f633528e9ef2282015a62b28ed072f52292e66e574520"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/WB/CZY7N1OAM6BARNOS20OCS3.uasset",
+        "semantic_sha256": "3cb09abdaa763d0133372e61c13c43c0549e14295be03356534631e6eebc77ea"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/9/ZW/2KXHEO7I7K5S25BLFMVGJH.uasset",
+        "semantic_sha256": "d16c43e9a53b4a721242a1ed7ce1b1f6bb0114ed60b8770aa1d29bde6b52a42e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/32/9GABLUW256TEDXYGEKW3X3.uasset",
+        "semantic_sha256": "0d9b953f30274e232a20e257a44bd77f0d3d05df28ffccb21df8b92e4195a7fc"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/4D/7XGP5DHY57Q04GP3F5YMJ1.uasset",
+        "semantic_sha256": "2ed0a27035976835d6c1914e8e191ff86f4dbcdc9d02ccf780111b9caed03767"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/9X/9SH9M2FDBDAWLUMTUJP1D8.uasset",
+        "semantic_sha256": "b3defcd214abd6435189dac64fafc91acfeae02200b5ddfd26327ae387ba2f53"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/B8/SVZGJRYCP3KW4NDG10QU64.uasset",
+        "semantic_sha256": "4093d70be77f248e8bee2a77766d7a339e69857938ec05c38c7d12634aa816e8"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/FD/W1UR3IS9GHRP9DYO6XI5ED.uasset",
+        "semantic_sha256": "5e337781f3d1a61b273fdb56d18de997a8d0e43b3976ddae66f8a0110349b951"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/IP/SK2HJ8BCZKZUVZ2RN8WZSR.uasset",
+        "semantic_sha256": "c1e0a09ee066c4d5a87e00923aa63e3c91019f76438a0e832f2fb467d3f4ae34"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/A/KV/YWYIGBU6LG8IG06HCWZWXH.uasset",
+        "semantic_sha256": "971a1ec4d394b322ffa632c1c3b120e976f30a94152e8bf7efdf1e8d6c88f89e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/4V/QSC87QX7E5KKJMP0Y6ES1W.uasset",
+        "semantic_sha256": "e9bd7fb9afe4e4c2835f9fb176299a649112c19869f5629b988941823929bde2"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/58/CRTW2TF71Y1OQ8YYSP4DE8.uasset",
+        "semantic_sha256": "812251e0a230cd11b5fc617b585b8649ab47c6cc4bc466736b29325de98e9a17"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/8B/QKEQPLA07ISOX9O9LQWG3I.uasset",
+        "semantic_sha256": "183fedcc6e80c39d71aefb165c62b4d8f8f97c1cab8fefde0e493183ac8760e5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/BW/0WICZ9KBE34XAG5X62LGZF.uasset",
+        "semantic_sha256": "968953c60b3efe3b6aa22d7f5b3fe8a57b0a6cefed12feab368c9c5b5d2e84aa"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/D3/EDMKUDJ200ZXXHXUIJ7VVD.uasset",
+        "semantic_sha256": "9ad397235c9d2388b9e80f096f3f9f9ae9d59f130d8b5ab15c7dfca9fafee674"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/GC/SYACFWZVA1M4LGY45T8EZG.uasset",
+        "semantic_sha256": "f8aec7acf930dc925facfec31187532ba651b84f4f4311061ff4e1c15cfcbb90"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/ID/YYVS0Q4OP9NKY7EZ4Q5D8D.uasset",
+        "semantic_sha256": "d9449daaa1f043a0cbbce92cb31183236a7d71ef92ce6f084345e84a2b37d529"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/L6/15LO27P1YKUZ69B7C41C2N.uasset",
+        "semantic_sha256": "72b1e02b2cbb0cf29fbd4e6b70fbe03006e3dd401d8bb2db9ee24b88555a9061"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/VY/AQ2HU06U757GCMNSJSVD6R.uasset",
+        "semantic_sha256": "b434f401570ce05b8c35f030f53588c3e4ac57644794be9276885d87c70c10be"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/YG/C3DF7MOON1RL3ETGBI8OEB.uasset",
+        "semantic_sha256": "923c4676823b3b96e0d1b5971c6883a6f5667b670923c8e6efaffba415027afd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/B/YI/70WFRIR5KX82UA5EAQ0EX9.uasset",
+        "semantic_sha256": "a67d1e0bed438d988f1e758b9e4b90f7a67d05144e5da8709153df8e5602b9ab"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/1D/N6QKR1ZXEVJIPPLO4CQR0S.uasset",
+        "semantic_sha256": "fc767ebfced98ddecd1de513a5378b2902866a6de7340f156567cc64eb2cf1f4"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/BL/LIVWLUHJAFZ1L4FBH25WJM.uasset",
+        "semantic_sha256": "6ea0e752d13ae7ebd9d3ac892bb110f80f3ca03b346ec7949a4e3323d6dc93c7"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/CF/LYT1AOMDZ4YC19ZFYCIXV3.uasset",
+        "semantic_sha256": "a25fc10105b7210dc9a2e8062256709ef0291e7ffc0674904e590b17e0cf5fe8"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/OO/DQ65HICFHFVKD2U9C4EQXS.uasset",
+        "semantic_sha256": "017a4be357bd5c2ea87ceade4e492f2971a7a2a58c2e12de98367477acaa41a3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/PL/ILEYZRVFT0N05MBCZAEPWB.uasset",
+        "semantic_sha256": "8a9c946200c96767df3671549c7ecd3e1c41af1062322377e18e429ac33c08e5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/C/S3/ZXY37T21SOTSZKVNEG1ETF.uasset",
+        "semantic_sha256": "09e830b76aa071dbd3f2db9d05f53504fe8cf3f776869ac556bf6c0e4a40b96e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/2P/XNMVZRS435GAE6FKWCPS42.uasset",
+        "semantic_sha256": "12bf1655404264fbf24efb9aa54e9610cf00d30e980288603f13123d3a83c9b4"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/4M/CNALMQ4PJVGFJTFVDTMJ8Y.uasset",
+        "semantic_sha256": "4663345620b71be6919b156d1e6ad250e33556dc0ce7dc2d574b870faffeddfd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/FR/QVO9FAH1RVSHNE6KARGXJH.uasset",
+        "semantic_sha256": "7e60eaccbde827a83643da052f31383b7b4b6977455f42cf26ef1fa1a3dca322"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/HO/LXQL18MW9II7VAMK7KLR05.uasset",
+        "semantic_sha256": "6b5dbfbc4be831f775012293a530843bda53a315b65fe30219071a44d7af36ff"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/IF/9EVJP7OEQKUZNJFW94V4G7.uasset",
+        "semantic_sha256": "06d1721520ae2e5cf0e665585b70641e3aa81df036671125d296002c3b0834f7"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/JV/Z4J3UWGMXCHIBUVMNYX8X0.uasset",
+        "semantic_sha256": "961362446384b99a1e4eda8a2980088185708afdb0d9c9d452d8a0c8b7845d70"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/Q0/X6D246ZTW7Q21TARUZXKG7.uasset",
+        "semantic_sha256": "0b56c5bec49c9ed1102fa4a178547c5a787e5ee3ab3d05e390870754d3fbaf4a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/Q8/N1FDRY36H68R16LNZAFZCW.uasset",
+        "semantic_sha256": "58f2371a96fc97ddc6c5be20d8057159fabbd8721beba7ecefc1a064a4c2c2e0"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/Q8/SQ7RJ4G3S6VS29OAODEIFQ.uasset",
+        "semantic_sha256": "4a0aef6f1ce19f836d256e5f0a7c2826954a315fd0371bb8b8dad40ffe13f9c3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/QA/50SP5A06B9MSFZLBIBRW2D.uasset",
+        "semantic_sha256": "570ad6c5f7523f94e1443971cdc70eb41a74ebc9a0877fbf6a188b906e5ab9e3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/SY/2DDXYLDSVZ84WS16I227LB.uasset",
+        "semantic_sha256": "57f82116d6a23aeb956d75dcb60121f39658b422729ba75109b6a574ca4d089e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/D/VG/00R8TZ5TAL8E1QMSDFH13J.uasset",
+        "semantic_sha256": "89363052112ea358222f4a3d174d8c4caffdd56de3c61d37906664fb4a6f039a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/0G/1O7K5ZF4D9U86IJXODNPA7.uasset",
+        "semantic_sha256": "3e4a4f6b7b11d801fba0748b95357e74083c2fe0150a80ae35ce9abd7c83e4f6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/4F/DWQT0DJMOZFP6K09WOIC4L.uasset",
+        "semantic_sha256": "47b92dfa0f854e9896c8cd044fcb845a8a9daad086f08cdd1ed688013c364197"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/99/0PL3UMG53YRYILYGGUBRX1.uasset",
+        "semantic_sha256": "93bfc953f946a66d129cfd7c1ae4f6720fe023fce1db376b32423f15eb19196c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/NY/QN48OQYTDBJD5DTE5O2HGN.uasset",
+        "semantic_sha256": "df372f1bc43a2b5fe9934cd846857d2fa7ee639c8632d9828b233108c78d8161"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/E/RE/8OEOVT24SNMQAGUM1BCYPV.uasset",
+        "semantic_sha256": "ea5f43c2317f266119ca9b35b0869d3182a59e766c226c42219d3c53b3523fc7"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/02/ARDW6I4TRQY43LH98OQT0Q.uasset",
+        "semantic_sha256": "9733f2d1ed6203763e269548c3a0c8b7213a69ced237e1af9984a84a829ab64c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/1K/HY5PUP7OY4GUV2V4Y6F16D.uasset",
+        "semantic_sha256": "dd0018d71220075676488c9fdb8b727f2a28be2b541c4530db033674282c3a35"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/4E/WUD02VLD3A83UCWSTES20J.uasset",
+        "semantic_sha256": "40cf22cf0a98d6a9f2bf9aedcb77bc18dcff002157ed9f31f769712a74be6345"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/F/4F/LQH11SS4FZBZHNQ2H2R4NL.uasset",
+        "semantic_sha256": "2f98b73025440c2b0d22581f79bf05796b85088cd15819cfa851819f55182926"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y0.uasset",
+        "semantic_sha256": "fcfaaccc5aca8ac731865614f5b74621f32e1bb6fa2472c31b420aabbac74e77"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y1.uasset",
+        "semantic_sha256": "5a4f917e0adc5b613d4f6de160c05ce2ad127042566a5fcafe55ee2745cadac5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y2.uasset",
+        "semantic_sha256": "4beaff85e363a9be46c3987f0fcfc7f70acda078385cc5eba0574180cbff6f5e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y3.uasset",
+        "semantic_sha256": "05591454aa99f916ea86e7cf5763c4b89af1be655c9cb253c65a27e1ecf8a086"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y4.uasset",
+        "semantic_sha256": "c43c95291b511ccd991a98f03ba58ed0fb2806d113711ac1b7185b9c68d8da3d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_1.uasset",
+        "semantic_sha256": "d028d838adbcdbaecc9b423b2c4736f97649fdc1f188601c397f4e160d5ca07d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_2.uasset",
+        "semantic_sha256": "10ef36bf30c0dc50d32c5f422d3a41a15ffef78c0a648c1e4b1f5d25a30cab49"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_3.uasset",
+        "semantic_sha256": "8f0ca63935e4dab2cf1abb3c9dc2a89c9271268659111a456156db8aafe9b18a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_4.uasset",
+        "semantic_sha256": "7b6e4b80cc518bed002fc83c3f5cd8a07bc3b23ba1c86b463850ef3c56d0d8c3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_5.uasset",
+        "semantic_sha256": "62e77e819990b02c53df9189413b75512986ec605425141e86d14e35de1b9e32"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x0_y_6.uasset",
+        "semantic_sha256": "0e3eb72bc493503ecebe2c3a7b1d16c6fbc94efa0a556975645a9f4c1ee0c217"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y0.uasset",
+        "semantic_sha256": "8c82c3ebc10afefbec822873ea991953ed769dcd6a4c6e605358c65591d68c07"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y1.uasset",
+        "semantic_sha256": "02e61a6df45c29e83944939db633699c64cfe7f9c71ef7f297bb34bd6f6e1ad3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y2.uasset",
+        "semantic_sha256": "db84eb0b79442f5f20ac07d1e1d8d51b7ef195b42fb68265cd016af28c5fa14c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y3.uasset",
+        "semantic_sha256": "797791f1284b39fa787e2fa0d1b07fdb57dcc7a490ab8cbc1f935823f638eae3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y4.uasset",
+        "semantic_sha256": "b1a508aeb816b067d3e3348878ba8985369af27fe6c876b8b850eed650cae344"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y5.uasset",
+        "semantic_sha256": "01adea25f2ba952c5b013b60e4405b4bdf7324ac85871fd6a15192d03d8e2233"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y6.uasset",
+        "semantic_sha256": "077d6f531fae7e596e6f25e33171c16355ab08116d3c6c425ed5b89c23891c26"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_1.uasset",
+        "semantic_sha256": "5148c1ba03667cfdeb3df7dab1382d61e16bc454aa3664db292b7cc6bb3b14f8"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_2.uasset",
+        "semantic_sha256": "e31719943a4dcfff5beab126ca3dc25555fafecbf124f57d6f857f95a79a7d51"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_3.uasset",
+        "semantic_sha256": "3ce3a446bfb882fb63d32d9711b6bb6e844b47ce53c24915daf139806d91da2e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_4.uasset",
+        "semantic_sha256": "944408f5ded1151e80038115020370dc64f0cd98ea3b0758c3a3d4e7e1845515"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_5.uasset",
+        "semantic_sha256": "acaf42bfe4ac7abf71294b8cd19381734105889880bc4de9481f44b1d903d98e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x1_y_6.uasset",
+        "semantic_sha256": "3a97162d711cde2861514e2981a13a14ada18ff515b86bb165b4fb925239757a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y0.uasset",
+        "semantic_sha256": "e50a4eec69bff2bb964a3d19fe15912b957de3e5284fcfae4f62fff8ddedcc42"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y1.uasset",
+        "semantic_sha256": "fe9551f3c8fe2ab9910449cc37292249094205ba49ae2ccdc1842531ba52bee6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y2.uasset",
+        "semantic_sha256": "2be2661575aaa8609ba3fb4922210f225bddf2a97f37539863687ad720f59401"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y3.uasset",
+        "semantic_sha256": "177cd33f745663cf6ab8ccea637545300e541b498d578d0165dbe52ed6937046"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y4.uasset",
+        "semantic_sha256": "2af571a184b246cb7040c7ceab22e44b7a44ac3fb59d7aab359b84a39a42b325"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y5.uasset",
+        "semantic_sha256": "e383cc4bdd3f118182a987142fbac2d6e056a6c0a58134f81916aca446953417"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y6.uasset",
+        "semantic_sha256": "d5eeaf8c96a5edcaf468603865a844a27ca64cb4641b09caa2ff7bb687c5265f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y7.uasset",
+        "semantic_sha256": "8eaad12290e4697bd1e362fb251e07cb478c16ecfdda9e884d7999f4ed439537"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_1.uasset",
+        "semantic_sha256": "c63e66418fc36e01b7ba61143381494e8959ea6615db8c8cde956b0dfbadcd4e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_2.uasset",
+        "semantic_sha256": "026be36be39dac4bce1cdb941cb3a2004257cddc2bde016e2b99290a51c92bcf"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_3.uasset",
+        "semantic_sha256": "73db1cebac3e7b620f350e98b2c97d8774d0cca1c479e3233c834fdd1f265450"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_4.uasset",
+        "semantic_sha256": "7d8bd83878badf47c3425f27a13c30f8c83c1d71832d7f36a6d55661cee19225"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_5.uasset",
+        "semantic_sha256": "eea559de4aaf92a1344bbe02202a9a4040608572628ee3a2d77c13e236abec56"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x2_y_6.uasset",
+        "semantic_sha256": "df57aecdf3ddeba3231283c99e18fad0b879cc320669c4a1f533221d29694117"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y0.uasset",
+        "semantic_sha256": "f5ddeb7df6b982ca9afd9084d1a0177f6610243da5270b05e89a115b1718f861"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y1.uasset",
+        "semantic_sha256": "82878d0eddf290f7b2f975519f3427cde857158f80778c4984a3bbbc37d7b32a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y2.uasset",
+        "semantic_sha256": "5af23b8879b7597ebac074732a7a6646711fb6b045655e8d36b21b3c3f7e0157"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y3.uasset",
+        "semantic_sha256": "207237c74a05d527f0886de244776b627d4276c2f974a25c848072559aa8e429"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y4.uasset",
+        "semantic_sha256": "5b3ab0944322e7bd36c8f69fdcd977debb747ce165b827cba39bc2150de44918"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y5.uasset",
+        "semantic_sha256": "36e0ce73cecb369f24fe57019c3b6e7f8639b2f80e961716946fa69f50904253"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y6.uasset",
+        "semantic_sha256": "642863845b33e1e5aecf9860d170ade4d8924db3c226734a8b2a57ed5ed0eaa5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y7.uasset",
+        "semantic_sha256": "5ed1e2214e40932e96e3f1f336f5d0cc7aab03d3db44c79ed277dd39d3d0d18e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_1.uasset",
+        "semantic_sha256": "d497ab8409701f199f5921e97c3e1073af3723813eb5615289eec32b7b0d5530"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_2.uasset",
+        "semantic_sha256": "8fc7ae7a167164918dadb46aeaa4995e41b8c9ff68ca27358e1bfc728de90179"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_3.uasset",
+        "semantic_sha256": "8db4cb545f9c042cd03068da0d93d903fa8e05c9cf025606a91d30ee9187e3fc"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_4.uasset",
+        "semantic_sha256": "1b264ccf231dfd5b361453c462366e39a4b09e4909fc26cdc75526f8187b05fc"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_5.uasset",
+        "semantic_sha256": "805420367d7bf7d1437929db004ff0e649257c96f0eca5b491d36208ae6f9ea9"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x3_y_6.uasset",
+        "semantic_sha256": "715d7ba8e4f80b333ff05b7a590b872b6d9c83404d5f2c043ff951180f07dcd7"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y0.uasset",
+        "semantic_sha256": "4dc894d898529689237f585861d24a9364e6bc47306825d3894d4d3809147204"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y1.uasset",
+        "semantic_sha256": "371227a445b0222891ce2b11f909b0972e6bae9510f64b5496c4b3c48f21192a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y2.uasset",
+        "semantic_sha256": "65e941dddc85cc8bb44f3f67e3701d13c85023045e134a3ed645adfd9e0cd930"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y3.uasset",
+        "semantic_sha256": "150e88cb123c47c4e888c5df6a6fe3273390c37118552c52a59ead7f8d87dc5d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y4.uasset",
+        "semantic_sha256": "657fdc8101228da2c5b98bac96432c52ef06f64c3420a72ad7d285ee68045452"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y5.uasset",
+        "semantic_sha256": "ad70e02d725d6eac174848f928d7b8b22a66582b9da93730e3dcec63e9e3dca5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y6.uasset",
+        "semantic_sha256": "c6245f24fb30c27144a4e9d588b4da7f32d1ca19348a2f401a86be3151a0b6ea"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y7.uasset",
+        "semantic_sha256": "b3d6840eb08244f8811179e5c434616af39ef2be17b9fbb97b3ac261bf4a5d43"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_1.uasset",
+        "semantic_sha256": "70e1569031fd1e6d5268e3401d9951a292098a8792e9476393cb2ca24dc229d3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_2.uasset",
+        "semantic_sha256": "584b130e67dc0c14357848c46a013022f5bc1a2fce6253df30110ba0f83972e1"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_3.uasset",
+        "semantic_sha256": "297c468db27252f0c7c0f0762194efd2d05b07413ad79f2b06866ab40ff9a53b"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_4.uasset",
+        "semantic_sha256": "67be6657ee948a6dad98635217b7c544cfbff4556b7be93dac13b502a39b08fd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_5.uasset",
+        "semantic_sha256": "27b471db093919d4a989cbc5991c61f73b9d83cef9b22b755df4fbd1a3855101"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x4_y_6.uasset",
+        "semantic_sha256": "41882c1f565467960faaf4c0b0b1368a08b0e42085ee370acfa3901007757088"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y0.uasset",
+        "semantic_sha256": "6e3daaaba36a89792491d7a10b04dbd1527b209ddf71ca8141956325826a6d87"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y1.uasset",
+        "semantic_sha256": "76eca14fa1858de159740d5a8e8c5333053690d04fb72205aa8548500c3fc048"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y2.uasset",
+        "semantic_sha256": "671faedacd1bcec896e249c265cf902ce6e85019db0b9c7d9f2a01ff73f55aba"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y3.uasset",
+        "semantic_sha256": "29ad55b692fdd00955c06bb9e48801fc21b7bfeb1b98f9ab2f12973a569a5c08"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y4.uasset",
+        "semantic_sha256": "e6e11e70b8f0f91368fc986def406f12825157107e789ae6794f2c792dac0bb9"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y5.uasset",
+        "semantic_sha256": "a6cf2959ba73b7a424056049519473585e0b38a77d553fbee42f98bb4f288a23"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y6.uasset",
+        "semantic_sha256": "9cfcf7c3042c4017deea15da9a1b62a2d3b5903942ab25841943ab643a80f0cd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y7.uasset",
+        "semantic_sha256": "223fea39ce482974120aace516690e049a1e8f1b0447c7abd18745ee3d6fe790"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_1.uasset",
+        "semantic_sha256": "7cede016f5cf92207f9a8766818d99a18deaea2a1c30e22296c024a3245b7c58"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_2.uasset",
+        "semantic_sha256": "1717c7467bf25ffc4e36b1b4c40e3e232d03d99437e722e2c38d280995fe1272"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_3.uasset",
+        "semantic_sha256": "655a0dd84716f778f069174e2f5ef0e65cf096e56f220a34aa47b4616355fa1f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_4.uasset",
+        "semantic_sha256": "34475b29d801ad9efb781621f457ebb81530f20949f0522111d797dfadd12341"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_5.uasset",
+        "semantic_sha256": "71ea11eb4469fdb327f6f67b2d91e2c8c0451a448f640ddde3674479a019a959"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x5_y_6.uasset",
+        "semantic_sha256": "983c70185e020fd17dae16d991977fa0dab3562ed1b59451eb5b5f340eeb571f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y0.uasset",
+        "semantic_sha256": "31c6acbf70d49f8cfa65a3c049651ac686a71557ee15168b33256deba390b791"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y1.uasset",
+        "semantic_sha256": "70c124049635f5b04044f39cca0b4294ef60016b7301769d816586c0df364fbc"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y2.uasset",
+        "semantic_sha256": "2523ca4fa84b1e350c0ecc7f90fd9b3757d85af4182f6588799a00d8dc7c52f4"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y3.uasset",
+        "semantic_sha256": "93e2af2e928e30b6d7ac4f534b59aece9509b9fa345ccba8b73b62222e190645"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y4.uasset",
+        "semantic_sha256": "8024debf15880533807de07c5d7cf958787b0c81339d719741f3497aff823f61"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y5.uasset",
+        "semantic_sha256": "aa45ea0654c6af5649fd0a4e2e5ce51bab5898be1eaad7c26c7d9586de68ca98"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y6.uasset",
+        "semantic_sha256": "3ca87c726319df95cc73698fa13273069beb31456f9bd671752dd6ffd9710a7a"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y7.uasset",
+        "semantic_sha256": "6102a49484a1253a0d881d32ec8128984561fb3143e3a713176b13cf0a3f5705"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_1.uasset",
+        "semantic_sha256": "987cacaf74da747dd254fba57839be7c96b658956f1032db5a337609b1a61d86"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_2.uasset",
+        "semantic_sha256": "f14da47f0a1ef2380c9b40bda5e1aac3609c827cc55138569c208831f8bec3b1"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_3.uasset",
+        "semantic_sha256": "d55601574f7eb9148b5544294fc46ebf8072d2692d4654687bcd7cf296660744"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_4.uasset",
+        "semantic_sha256": "5e60c081d756bb66325af5d3800807a17a1c1745085ae1ab8246b5e20562507e"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_5.uasset",
+        "semantic_sha256": "cf4c836d5bf9b383991531756e8a03504921d7bccf6dbbef01b9cfde0db2b059"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x6_y_6.uasset",
+        "semantic_sha256": "e80ad1f19c819d7a289bfd3e28a3e554168038254c815b741a9bdf524874d7e8"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y0.uasset",
+        "semantic_sha256": "0cf2b597232849ab339b64947bd4e624ab3225a14a2c19de4e7aefb4f6c3fe92"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y1.uasset",
+        "semantic_sha256": "e5a4da600412030ee901b339b3550a05cbc0a423f76f719ace9a706aa1feb687"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y2.uasset",
+        "semantic_sha256": "f9b5798f7e68c4639e34be3439a620e9ad2cba3900868121bff134eb0c8ac68d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y3.uasset",
+        "semantic_sha256": "6d0ed6a28e84baccfc482f7a29c519f4871caa81407a58b98480df2b234b13c1"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y4.uasset",
+        "semantic_sha256": "5dd8759ef9d47843f88ce14bcbe110740fe3318e7bd7f651d67d40cf6d2f8ce5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y5.uasset",
+        "semantic_sha256": "b355c3a9598cd6911e55e1896885d3f039ec4f5b70685b21d176db959e2c903f"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y6.uasset",
+        "semantic_sha256": "01f237fc85c82be60ab5a982fce0276da5e2d459dc69ee479584e9f64eecdb44"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y7.uasset",
+        "semantic_sha256": "75262099866c3ec1719edf15a9ecf19f4d3e47265fa913e6c729dfbddccf9f50"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_1.uasset",
+        "semantic_sha256": "0997cee01b73d6f17a4c1d5cb2962391095af83a8d07b58245e760483fb42825"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_2.uasset",
+        "semantic_sha256": "3365f042334813b158d1998e6b1f3101b00d5e5dfbfd3b85b7d8e0a099dcb9fd"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_3.uasset",
+        "semantic_sha256": "a248e5702a6100199d396e7840e1f3ec4ea6f142d4ccabfdb769af5acf821f93"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_4.uasset",
+        "semantic_sha256": "abee2ff69df39f1653efc3775de774f4cd290e0b43aad4f4373b4c1c8c87f3a5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_5.uasset",
+        "semantic_sha256": "4f5bbd23a9cb109441571dfd6f66d35aeaa5ff19456aa669e7fb2a0634c1e4a7"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x7_y_6.uasset",
+        "semantic_sha256": "d0b7114491b7b06a997da990e12b3b2af8f7bac60a13e784a5fc16cd8a237799"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y0.uasset",
+        "semantic_sha256": "4b3a59bc9d155d82f55a7990260f52faddeaa4d45640ca1d88e695549e5e86b6"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y1.uasset",
+        "semantic_sha256": "6e4d83dd3d5d28a09ae1f2ba7477dc586bacfc6bf80026e838ea844ca958b3a4"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y2.uasset",
+        "semantic_sha256": "edccffbbe767bdd4fe667b7e05d148e779e296c5ca21d70f1ef96a6337ba649b"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y3.uasset",
+        "semantic_sha256": "4a9d7053b2132b1a9296f5cd0c92c7d0d543bf7f3793a63d8162085cfd42cdba"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y4.uasset",
+        "semantic_sha256": "d78dd86a1654f5b1864bc7091b727e7b1f8c4a399d32de01e01fab9e48c04946"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y5.uasset",
+        "semantic_sha256": "f86972d36732f157c37d3c660540dc9f74cac9c98c0a1fb6e2d01d4884922c3c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y7.uasset",
+        "semantic_sha256": "b5242df5e3522ff415deee041b053ac5c0d66217f2cebdb3625f950a1383155c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_1.uasset",
+        "semantic_sha256": "f639295b8ee217e05dd87e6c7a5cc921422b4207c7ca27294b790900783bc294"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_2.uasset",
+        "semantic_sha256": "4901248025bfedfb4083dce45267374be09578e940e28f51881131ccdd383b14"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_3.uasset",
+        "semantic_sha256": "5c4f63a10217c47dad85ef96856525c54e7ba023119bd80ef58d7bc7b18b8241"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_4.uasset",
+        "semantic_sha256": "de17fd1e4203c0331eedfe9db3e5b7bd75aac6c38df8eaad8417644ff5e55ccf"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_5.uasset",
+        "semantic_sha256": "8c290274f4c6cb799883f3fada893624a2c5975ac0f2372d2576e5e354389b47"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x8_y_6.uasset",
+        "semantic_sha256": "ed41b075639e4faee028e6e5393425383ee3ebe281b746f0a345e0ac5dcf4f7c"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y0.uasset",
+        "semantic_sha256": "6e26757554c6b4e54ba0eaf9c25614e2163123ac0b4c639bc0fb2a9990fea6a1"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y1.uasset",
+        "semantic_sha256": "bcf37c3ce9f859864d0ba73a952078d3f25b56301c5dd9a23f3e515362733b1d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y2.uasset",
+        "semantic_sha256": "0c781994565030a71a1c02f61d26ff1d58117ebd5e8716c5fabe174c620b9ac0"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_1.uasset",
+        "semantic_sha256": "7d6d177452a5892789f133f87ad874957b659302a21903c2ebdd7c02004f5ab5"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_2.uasset",
+        "semantic_sha256": "f2dcb1af0a517ce53f584a9e0999e6942b0f5482d679e82bca5fe83bd2e1e930"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_3.uasset",
+        "semantic_sha256": "7b893f23927adbd5cc199966084f3d1c259129b371a69f006cd430ff5c51972d"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_4.uasset",
+        "semantic_sha256": "e6952b56ad30b3135185ac338b88e2c8c3a7efb3a67e6243b5939f67077056eb"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_1_y_5.uasset",
+        "semantic_sha256": "3509ca1f549288729be466fa619d154560f9b6d58c15f5c4e445940800807b36"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_2_y_3.uasset",
+        "semantic_sha256": "a84259781ca72cd7291c0eb5fccf9bc5130100da7316d26d9b79c516ef02f4d3"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_2_y_4.uasset",
+        "semantic_sha256": "3a2ce8d9312137d15f04cfaf23c322092a607d460869ccb24a820028aa185492"
+      },
+      {
+        "artifact_path": "Plugins/World/ProjectWorldData/Content/Generated/Showcase/Manhattan/Roads/Cells/SM_ProjectWorldRoad_grid_36784852dea14f43_x_2_y_5.uasset",
+        "semantic_sha256": "4b03199eb719172c27c1f917adc71d17f5d3579604bdf08508b42c9931751aeb"
+      }
+    ]
+  }
+}

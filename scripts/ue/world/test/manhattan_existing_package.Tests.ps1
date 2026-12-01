@@ -14,6 +14,7 @@ Describe 'Manhattan existing Development package performance' {
             'scripts\ue\world\test\performance\project_world_performance_evidence.ps1')
         . (Join-Path $script:projectRoot `
             'scripts\ue\world\test\performance\project_world_product_route_arguments.ps1')
+        . (Join-Path $PSScriptRoot 'performance/project_world_packaged_game.ps1')
         $tokens = $null
         $errors = $null
         $script:ast = [Management.Automation.Language.Parser]::ParseFile(
@@ -58,6 +59,7 @@ Describe 'Manhattan existing Development package performance' {
 
     BeforeEach {
         $script:AcceptInconclusivePerformance = $false
+        $script:SkipPerformanceBenchmark = $false
         $script:ownerRoot = Join-Path $script:projectRoot `
             'tmp\world\manhattan_existing_package_test'
         $script:testRoot = Join-Path $script:ownerRoot ([Guid]::NewGuid().ToString('N'))
@@ -118,7 +120,7 @@ Describe 'Manhattan existing Development package performance' {
             [IO.File]::WriteAllText($LogPath, "LogExit: Exiting.`nLog file closed")
             foreach ($path in @($CorrectnessPath, $PerformancePath, $CsvPath,
                     $SamplePath, $ScreenshotPath,
-                    (Join-Path (Split-Path -Parent $CorrectnessPath) 'product.png'))) {
+                    (Join-Path (Split-Path -Parent $CorrectnessPath) 'product.png')) | Where-Object { $_ }) {
                 [IO.File]::WriteAllText($path, "fixture $path")
             }
             $script:gameCalls++
@@ -143,6 +145,12 @@ Describe 'Manhattan existing Development package performance' {
             -PackageRoot $script:package -ExpectedPackageHash $script:packageHash `
             -ExpectedExecutableHash $script:executableHash
         $script:gameCalls | Should -Be 3
+        foreach ($index in 1..3) {
+            $expectedStage = "Manhattan Development performance - run $index of 3"
+            Should -Invoke Invoke-ManhattanShowcaseGame -Exactly -Times 1 -ParameterFilter {
+                $Stage -ceq $expectedStage
+            }
+        }
         Should -Invoke Invoke-ManhattanShowcasePackage -Times 0
         Should -Invoke New-ProjectWorldPerformanceAggregate -Times 1
         $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
@@ -221,7 +229,7 @@ Describe 'Manhattan existing Development package performance' {
         $receipt.performance.status | Should -BeExactly 'rejected'
         $receipt.performance.frame_p95_ms | Should -Be 24.35
         $receipt.performance_review.status | Should -BeExactly 'inconclusive'
-        $receipt.performance_review.operator_decision | Should -BeExactly 'accepted_residual_risk'
+        $receipt.performance_review.operator_decision | Should -BeExactly 'not_required'
         Should -Invoke Invoke-ManhattanShowcasePackage -Times 0
     }
 
@@ -231,6 +239,18 @@ Describe 'Manhattan existing Development package performance' {
         { Invoke-ManhattanExistingPackagePerformance -PackageRoot $script:package `
                 -ExpectedPackageHash $script:packageHash `
                 -ExpectedExecutableHash $script:executableHash } | Should -Throw '*exited abnormally*'
+        Should -Invoke New-ProjectWorldPerformanceAggregate -Times 0
+    }
+
+    It 'keeps one correctness run and emits no benchmark artifacts when sampling is off' {
+        $script:SkipPerformanceBenchmark = $true
+        $path = Invoke-ManhattanExistingPackagePerformance -PackageRoot $script:package `
+            -ExpectedPackageHash $script:packageHash -ExpectedExecutableHash $script:executableHash
+        $receipt = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        $receipt.development_performance | Should -BeExactly 'off'
+        @($receipt.artifacts.PSObject.Properties.Name).Count | Should -Be 3
+        $script:gameCalls | Should -Be 1
+        Should -Invoke Measure-ProjectWorldPerformanceHostLoad -Times 0
         Should -Invoke New-ProjectWorldPerformanceAggregate -Times 0
     }
 

@@ -30,6 +30,11 @@
 			"Enabled": true
 		},
 		{
+			"Name": "ProjectTime",
+			"Enabled": true,
+			"TargetAllowList": ["Editor"]
+		},
+		{
 			"Name": "ProjectObject",
 			"Enabled": true
 		}

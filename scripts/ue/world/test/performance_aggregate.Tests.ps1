@@ -340,9 +340,10 @@ Describe 'Packaged World performance aggregation' {
         { Invoke-TestAggregate -Children $children } | Should -Throw
     }
 
-    It 'pins exactly three executions in the existing release runner' {
+    It 'pins three benchmarks or one correctness-only execution in the release runner' {
 		$runner = Get-Content -LiteralPath $script:runner -Raw
-        $runner | Should -Match '\$developmentIndex -le 3'
+        $runner | Should -Match '\$developmentRunCount = if \(\$SkipPerformanceBenchmark\) \{ 1 \} else \{ 3 \}'
+        $runner | Should -Match '\$developmentIndex -le \$developmentRunCount'
         $runner | Should -Match 'New-ProjectWorldPerformanceAggregate'
         $arguments = Get-Content -LiteralPath (Join-Path (Split-Path $script:runner) 'project_world_product_route_arguments.ps1') -Raw
         $arguments | Should -Match 'ProjectWorldPerformanceSamples'

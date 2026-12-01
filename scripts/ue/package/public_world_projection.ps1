@@ -144,6 +144,11 @@ function Invoke-WithProjectWorldPublicProjection {
     $generatedPackageRoot = '/ProjectWorldData/Generated/'
     $presentation = Join-Path $dataRoot 'Presentation\kazan_representative_v1.json'
     $compilerBootstrap = Join-Path $ProjectRoot 'tools\World\CanonicalCompilation\bootstrap.py'
+    $pythonResolver = Join-Path $ProjectRoot 'tools\World\ExecutionEnvironment\resolve_python_host.ps1'
+    $worldPython = @(& $pythonResolver)
+    if ($LASTEXITCODE -ne 0 -or $worldPython.Count -ne 1) {
+        throw 'Unable to resolve the pinned World Python host for public projection.'
+    }
     $realizer = Join-Path $worldScriptRoot 'realize_canonical_world.ps1'
     $manifestRoot = Join-Path $WorkRoot 'public-world-authority'
     $snapshotParent = Join-Path $WorkRoot 'world-projection-rollback'
@@ -197,6 +202,8 @@ function Invoke-WithProjectWorldPublicProjection {
     $records = @()
     $beforeDigest = ''
     $restored = $false
+    $ProjectionFailure = $null
+    $DiagnosticInputs = @()
     try {
         $records = @(New-ProjectWorldGeneratedSnapshot `
             -ContentRoot $contentRoot -MapPackage $worlds[0].Map `
@@ -211,7 +218,9 @@ function Invoke-WithProjectWorldPublicProjection {
         New-Item -ItemType Directory -Path $manifestRoot, $evidenceRoot -Force | Out-Null
 
         foreach ($world in $worlds) {
-            $materializeOutput = @(& python -S $compilerBootstrap materialize --profile $world.Compiler)
+            $compilerLog = Join-Path $evidenceRoot "$($world.Name)-compiler.log"
+            $DiagnosticInputs += $compilerLog
+            $materializeOutput = @(& $worldPython[0] -S $compilerBootstrap materialize --profile $world.Compiler 2>$compilerLog)
             if ($LASTEXITCODE -ne 0 -or $materializeOutput.Count -eq 0) {
                 throw "Canonical materialization failed for $($world.Name)."
             }
@@ -224,6 +233,7 @@ function Invoke-WithProjectWorldPublicProjection {
                 $compileResult = Join-Path $ProjectRoot $compileResult
             }
             $receipt = Join-Path $evidenceRoot "$($world.Name).json"
+            $DiagnosticInputs += @($receipt, [IO.Path]::ChangeExtension($receipt, '.log'))
             & $realizer -CompileResult $compileResult -Mode Apply -Map $world.Map `
                 -WorldDataPlugin ProjectWorldData -PresentationProfile $presentation `
                 -RuntimeProfile $world.Runtime `
@@ -239,6 +249,7 @@ function Invoke-WithProjectWorldPublicProjection {
                 throw "Public World realization was not accepted for $($world.Name)."
             }
             $placementReceipt = Join-Path $ProjectRoot "tmp/world/actor-placement/public-$([Guid]::NewGuid().ToString('N'))/placement.json"
+            $DiagnosticInputs += @($placementReceipt, [IO.Path]::ChangeExtension($placementReceipt, '.log'))
             & $realizer -Mode Apply -ActorPlacementOnly -Map $world.Map -ManifestRoot $manifestRoot `
                 -EnrollManifests -NonInteractive -EvidencePath $placementReceipt
             if ($LASTEXITCODE -ne 0) {
@@ -249,27 +260,41 @@ function Invoke-WithProjectWorldPublicProjection {
 
         & $Action $manifestRoot $ProjectRoot
     }
+    catch {
+        $ProjectionFailure = $_
+        $retained = @(Save-ProjectReleaseDiagnostics -Paths $DiagnosticInputs)
+        if ($retained.Count) {
+            Write-ProjectReleaseProgress -Status INFO -Stage 'Retained public World diagnostics' -Diagnostics $retained
+        }
+        throw
+    }
     finally {
-        if ($records.Count -gt 0) {
-            Remove-ProjectWorldGeneratedPaths -ContentRoot $contentRoot `
-                -MapPackage $worlds[1].Map -GeneratedPackageRoot $generatedPackageRoot
-            Restore-ProjectWorldGeneratedSnapshot -ContentRoot $contentRoot `
-                -MapPackage $worlds[0].Map -GeneratedPackageRoot $generatedPackageRoot `
-                -Records $records
-            $afterDigest = Get-ProjectWorldProjectionDigest -Records $records
-            if ($afterDigest -cne $beforeDigest) {
-                throw 'Private ProjectWorldData generated content was not restored byte-for-byte.'
+        try {
+            if ($records.Count -gt 0) {
+                Remove-ProjectWorldGeneratedPaths -ContentRoot $contentRoot `
+                    -MapPackage $worlds[1].Map -GeneratedPackageRoot $generatedPackageRoot
+                Restore-ProjectWorldGeneratedSnapshot -ContentRoot $contentRoot `
+                    -MapPackage $worlds[0].Map -GeneratedPackageRoot $generatedPackageRoot `
+                    -Records $records
+                $afterDigest = Get-ProjectWorldProjectionDigest -Records $records
+                if ($afterDigest -cne $beforeDigest) {
+                    throw 'Private ProjectWorldData generated content was not restored byte-for-byte.'
+                }
+                $restored = $true
             }
-            $restored = $true
+            if ($restored -and (Test-Path -LiteralPath $snapshotParent)) {
+                Remove-Item -LiteralPath $snapshotParent -Recurse -Force
+            }
+            if ($restored -and (Test-Path -LiteralPath $manifestRoot)) {
+                Remove-Item -LiteralPath $manifestRoot -Recurse -Force
+            }
+            if (Test-Path -LiteralPath $evidenceRoot) {
+                Remove-Item -LiteralPath $evidenceRoot -Recurse -Force
+            }
         }
-        if ($restored -and (Test-Path -LiteralPath $snapshotParent)) {
-            Remove-Item -LiteralPath $snapshotParent -Recurse -Force
-        }
-        if ($restored -and (Test-Path -LiteralPath $manifestRoot)) {
-            Remove-Item -LiteralPath $manifestRoot -Recurse -Force
-        }
-        if (Test-Path -LiteralPath $evidenceRoot) {
-            Remove-Item -LiteralPath $evidenceRoot -Recurse -Force
+        catch {
+            if (!$ProjectionFailure) { throw }
+            Write-ProjectReleaseProgress -Status FAIL -Stage 'Public World projection rollback' -ErrorMessage $_.Exception.Message
         }
     }
 }

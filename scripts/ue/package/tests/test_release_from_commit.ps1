@@ -40,6 +40,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $Root 'makefile') -Destination $Fixture
     Copy-Item -LiteralPath (Join-Path $Root 'scripts\ue\package\isolated_source_workspace.ps1') -Destination $PackageDir
     Copy-Item -LiteralPath (Join-Path $Root 'scripts\ue\package\check_committed_release.ps1') -Destination $PackageDir
+    Copy-Item -LiteralPath (Join-Path $Root 'scripts\ue\package\release_progress.ps1') -Destination $PackageDir
     Set-Content -LiteralPath (Join-Path $Fixture 'scripts\config\ue_env.mk') -Value '# Fixture' -Encoding Ascii
     Set-Content -LiteralPath (Join-Path $Fixture '.gitignore') -Value '/tmp/', '/Saved/' -Encoding Ascii
     Set-Content -LiteralPath (Join-Path $Fixture '.gitattributes') `
@@ -57,8 +58,9 @@ New-Item -ItemType Directory -Path 'Saved' | Out-Null
 Set-Content -LiteralPath 'Saved\editor-built.txt' -Value $Head -Encoding Ascii
 '@ | Set-Content -LiteralPath (Join-Path $StandaloneDir 'build.ps1') -Encoding Ascii
     @'
-param($ReleaseVersion, $SourceCommit, [switch]$SkipSigning, [switch]$RetainDevelopmentPreviewOnPerformanceMiss)
+param($ReleaseVersion, $SourceCommit, [switch]$SkipSigning)
 $ErrorActionPreference = 'Stop'
+if ($args.Count) { throw 'Unexpected arguments forwarded to the pinned release coordinator.' }
 $Head = & git rev-parse HEAD
 if (!$SkipSigning -or $Head -cne $SourceCommit -or @(git status --porcelain).Count -ne 0) {
     throw 'Fixture requires an unsigned invocation from the clean pinned commit.'
@@ -69,22 +71,20 @@ if ((Get-Content -LiteralPath 'Content\tracked-release-asset-with-lfs-content-12
 if ((Get-Content -LiteralPath 'Saved\editor-built.txt' -Raw).Trim() -cne $Head) {
     throw 'Fixture requires the Editor build from the pinned checkout before cooking.'
 }
-if ($ReleaseVersion -eq '3.0.1') { throw 'Fixture rejected the release.' }
-if ($ReleaseVersion -in @('3.0.2', '3.0.3')) {
-    if (!$RetainDevelopmentPreviewOnPerformanceMiss) { throw 'Fixture performance budget missed.' }
-    $Preview = 'tmp\release\development-preview'
-    New-Item -ItemType Directory -Path "$Preview\package\Windows" -Force | Out-Null
-    Set-Content -LiteralPath "$Preview\package\Windows\Alis.exe" -Value 'same cooked payload' -Encoding Ascii
-    @{
-        schema_version = 1; source_revision = $Head; status = 'rejected'; execution_count = 3; playtest_city = 'Kazan'
-        streaming_failures = 0; development_package_sha256 = 'a' * 64; total_sample_count = 900
-        frame_p95_ms = 21.936; frame_p95_budget_ms = 16.67
-        acceptance_reason = 'Pooled Frame p95 21.936 ms exceeded the 16.670 ms budget.'
-    } | ConvertTo-Json | Set-Content -LiteralPath "$Preview\performance-aggregate.json" -Encoding Ascii
-    return
+if ($ReleaseVersion -eq '3.0.1') {
+    $diagnostics = "tmp\release\logs\v$ReleaseVersion\fixture\diagnostics"
+    New-Item -ItemType Directory -Path $diagnostics -Force | Out-Null
+    '{"status":"FAIL","diagnostics":["diagnostics/failure.txt"]}' |
+        Set-Content -LiteralPath (Join-Path (Split-Path -Parent $diagnostics) 'progress.jsonl') -Encoding Ascii
+    'fixture retained diagnostic' | Set-Content -LiteralPath (Join-Path $diagnostics 'failure.txt') -Encoding Ascii
+    throw 'Fixture rejected the release.'
 }
 $Payload = (Get-Content -LiteralPath 'Content\fixture.txt' -Raw).Trim()
-$Background = if ($Payload -eq 'latest') {
+if ($ReleaseVersion -eq '3.0.2') {
+    if ($Payload -eq 'older') { throw 'Fixture performance budget missed.' }
+    Write-Warning 'Kazan performance budget missed.'
+}
+$Background = if ($Payload -eq 'latest' -and $ReleaseVersion -eq '3.0.0') {
     $SharedRoot = Split-Path -Parent (& git rev-parse --path-format=absolute --git-common-dir)
     Start-Process -FilePath (Get-Command powershell.exe).Source `
         -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 45' `
@@ -138,37 +138,29 @@ New-Item -ItemType Directory -Path $Output | Out-Null
     Invoke-FixtureMake @('release', '3.0.1', 'RELEASE_SIGN=0', 'IGNORE_LOCAL_CHANGES=1') -ExpectFailure `
         -ExpectedOutput @('Fixture rejected the release.', 'No unsigned release workspace was retained.')
     Invoke-FixtureMake @('release', '3.0.0', 'IGNORE_LOCAL_CHANGES=1') -ExpectFailure
-    Invoke-FixtureMake @('release', '3.0.2', 'RELEASE_SIGN=0', 'IGNORE_LOCAL_CHANGES=1') `
-        -ExpectedOutput @('WARNING', 'RELEASE REJECTED', 'Pooled Frame p95 21.936 ms', 'Windows\Alis.exe')
-
-    $SavedErrorPreference = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        $StrictOutput = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PackageDir 'check_committed_release.ps1') `
-            -ReleaseVersion '3.0.3' -SourceCommit $Older 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
-        $StrictExitCode = $LASTEXITCODE
+    Invoke-FixtureMake @('release', '3.0.2', 'RELEASE_SIGN=0', 'IGNORE_LOCAL_CHANGES=1')
+    $WarningRun = Get-ChildItem -LiteralPath (Join-Path $Checks 'v3.0.2') -Directory | Select-Object -First 1
+    if (!(Test-Path -LiteralPath (Join-Path $WarningRun.FullName 'v3.0.2\release-workspace.json')) -or
+        (Get-Content -LiteralPath (Join-Path $WarningRun.FullName 'stdout.log') -Raw) -notlike '*WARNING: Kazan*') {
+        throw 'Detached rehearsal did not retain the release and its performance warning.'
     }
-    finally { $ErrorActionPreference = $SavedErrorPreference }
-    if ($StrictExitCode -eq 0 -or $StrictOutput -notmatch 'RELEASE REJECTED') {
-        throw "Strict rehearsal must fail on a retained rejected preview: $StrictOutput"
-    }
-
-    foreach ($Expected in @(@{ Tag = 'v3.0.2'; Commit = $Latest }, @{ Tag = 'v3.0.3'; Commit = $Older })) {
-        $PreviewRuns = @(Get-ChildItem -LiteralPath (Join-Path $Checks $Expected.Tag) -Directory)
-        if ($PreviewRuns.Count -ne 1) { throw 'Expected one retained preview run.' }
-        $PreviewRoot = Join-Path $PreviewRuns[0].FullName 'development-preview'
-        $PreviewReceipt = Get-Content -LiteralPath "$PreviewRoot\performance-aggregate.json" -Raw | ConvertFrom-Json
-        if ((Get-Content -LiteralPath "$PreviewRoot\package\Windows\Alis.exe" -Raw).Trim() -cne 'same cooked payload' -or
-            $PreviewReceipt.source_revision -cne $Expected.Commit -or $PreviewReceipt.status -cne 'rejected' -or
-            (Test-Path -LiteralPath (Join-Path $PreviewRuns[0].FullName $Expected.Tag)) -or
-            (Test-Path -LiteralPath (Join-Path (Join-Path $Fixture 'tmp\release') $Expected.Tag))) {
-            throw 'Performance rejection must retain only the exact preview and its evidence.'
-        }
-    }
+    Invoke-FixtureMake @('release', '3.0.2', 'RELEASE_SIGN=0', 'IGNORE_LOCAL_CHANGES=1', "SOURCE_COMMIT=$Older") `
+        -ExpectFailure -ExpectedOutput @('Fixture performance budget missed.', 'No unsigned release workspace was retained.')
 
     $FailureLogs = @(Get-ChildItem -LiteralPath (Join-Path $Checks 'v3.0.1') -Recurse -Filter 'stderr.log')
     if ($FailureLogs.Count -ne 1 -or (Get-Content -LiteralPath $FailureLogs[0].FullName -Raw) -notmatch 'Fixture rejected') {
         throw 'Failed commit check did not retain its error log.'
+    }
+    $FailedRun = $FailureLogs[0].Directory.FullName
+    $FailureEvents = @(Get-Content -LiteralPath (Join-Path $FailedRun 'progress.jsonl') |
+        ForEach-Object { $_ | ConvertFrom-Json })
+    $ChildJournal = Join-Path $FailedRun 'release-diagnostics/fixture/progress.jsonl'
+    $ChildFailure = Get-Content -LiteralPath $ChildJournal -Raw | ConvertFrom-Json
+    if ($FailureEvents[-1].status -ne 'FAIL' -or
+        $FailureEvents[-1].error -notlike '*Fixture rejected the release*' -or
+        $null -eq $FailureEvents[-1].elapsed_seconds -or
+        (Get-Content -LiteralPath (Join-Path (Split-Path -Parent $ChildJournal) $ChildFailure.diagnostics[0]) -Raw) -notlike '*fixture retained diagnostic*') {
+        throw 'Failed committed check did not retain its terminal event and child diagnostics.'
     }
     if ((Test-Path -LiteralPath (Join-Path $Fixture 'tmp\release\v3.0.0')) -or
         $StatusBefore -cne (@(git -C $Fixture status --porcelain=v1 --untracked-files=all) -join "`n") -or
@@ -176,6 +168,28 @@ New-Item -ItemType Directory -Path $Output | Out-Null
         (Get-Content -LiteralPath (Join-Path $Fixture 'Content\fixture.txt') -Raw).Trim() -cne 'uncommitted' -or
         (Get-Content -LiteralPath (Join-Path $Fixture 'untracked.txt') -Raw).Trim() -cne 'operator-owned') {
         throw 'Commit check changed the caller checkout or left a detached worktree.'
+    }
+
+    @'
+function New-ProjectIsolatedCommittedWorkspace {
+    param($ProjectRoot, $SourceCommit, $RequiredPaths, [switch]$MaterializeOnCheckout)
+    if (!$MaterializeOnCheckout) { throw 'Fixture requires native checkout materialization.' }
+    throw 'Fixture detached LFS materialization failed.'
+}
+'@ | Add-Content -LiteralPath (Join-Path $PackageDir 'isolated_source_workspace.ps1') -Encoding Ascii
+    Invoke-FixtureMake @('release', '3.0.4', 'RELEASE_SIGN=0', 'IGNORE_LOCAL_CHANGES=1') -ExpectFailure `
+        -ExpectedOutput @('Fixture detached LFS materialization failed.')
+    $CheckoutJournal = @(Get-ChildItem -LiteralPath (Join-Path $Checks 'v3.0.4') `
+        -Recurse -File -Filter 'progress.jsonl' -ErrorAction SilentlyContinue)
+    if ($CheckoutJournal.Count -ne 1) { throw 'Checkout failure did not leave an attempt journal.' }
+    $CheckoutEvents = @(Get-Content -LiteralPath $CheckoutJournal[0].FullName |
+        ForEach-Object { $_ | ConvertFrom-Json })
+    $CheckoutStage = @($CheckoutEvents | Where-Object stage -eq 'Detached checkout and materialization')
+    if (($CheckoutStage.status -join ',') -cne 'RUN,FAIL' -or
+        $CheckoutStage[-1].error -ne 'Fixture detached LFS materialization failed.' -or
+        $null -eq $CheckoutStage[-1].elapsed_seconds -or $CheckoutEvents[-1].status -ne 'FAIL' -or
+        ($CheckoutEvents | Where-Object stage -eq 'Editor build')) {
+        throw 'Checkout failure did not close the timed stage before any Editor work.'
     }
     Write-Host '[OK] Unsigned commit-check entrypoint passed.'
 }

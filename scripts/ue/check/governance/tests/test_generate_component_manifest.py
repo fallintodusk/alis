@@ -450,6 +450,19 @@ class ComponentManifestTests(unittest.TestCase):
                 self.assertEqual("MPL-2.0", entries[path]["license"])
                 self.assertNotIn("evidence", entries[path])
 
+    def test_project_audio_ambience_fixture_inherits_its_plugin_boundary(self) -> None:
+        plugin = "Plugins/Resources/ProjectAudio"
+        path = f"{plugin}/Tests/test_project_procedural_ambience_recipe.py"
+        source = GOVERNANCE_DIR.parents[3] / path
+        self._write(f"{plugin}/ProjectAudio.uplugin", "{}")
+        self._write(path, source.read_text(encoding="utf-8"))
+        self._commit("ProjectAudio ambience fixture")
+        self._retag()
+
+        entries = {entry["path"]: entry for entry in self._generate()["entries"]}
+        self.assertEqual("ue-in-process", entries[path]["component_class"])
+        self.assertEqual("MPL-2.0", entries[path]["license"])
+
 
 if __name__ == "__main__":
     unittest.main()

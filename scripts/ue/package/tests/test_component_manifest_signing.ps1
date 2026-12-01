@@ -126,6 +126,7 @@ try {
         "ALIS fixture",
         "",
         "PLAY ON WINDOWS",
+        "3. Run Alis.exe from the extracted folder.",
         "DEVELOP OR CONTRIBUTE",
         "Product terms: PRODUCT_TERMS.txt"
     ) | Set-Content -LiteralPath (Join-Path $ReleaseDir "README.txt") -Encoding Ascii
@@ -298,15 +299,24 @@ try {
     $PendingFullWorkspaceManifest | ConvertTo-Json -Depth 4 |
         Set-Content -LiteralPath (Join-Path $PendingFullWorkspace "release-workspace.json") -Encoding Ascii
 
-    & $ReleaseScript `
+    $SignedOutput = @(& $ReleaseScript `
         -ReleaseVersion "2.0.90" `
         -ReleaseDir $PendingFullWorkspace `
         -FinalPublicSourceRoot $PendingFullSource `
         -GpgPath $GpgPath `
         -GpgHome $GpgHome `
-        -SigningKeyFingerprint $Fingerprint
+        -SigningKeyFingerprint $Fingerprint 6>&1)
     if (-not $?) {
         throw "Pending full-release finalization failed"
+    }
+    $SignedJournal = ($SignedOutput | ForEach-Object { [string]$_ } |
+        Where-Object { $_ -match '^\[Release\] Progress log ' }) -replace '^\[Release\] Progress log ', ''
+    $SignedEvents = @(Get-Content -LiteralPath $SignedJournal | ForEach-Object { $_ | ConvertFrom-Json })
+    if ($SignedEvents[-1].outcome -ne 'release_signed' -or $SignedEvents[-1].status -ne 'PASS' -or
+        -not ($SignedEvents | Where-Object {
+            $_.stage -eq 'Local signing and verification' -and $_.status -eq 'PASS'
+        })) {
+        throw 'Signed release did not record terminal signing and attempt events.'
     }
     $PendingFullApproved = Get-Content -LiteralPath $PendingFullManifestPath -Raw | ConvertFrom-Json
     if ($PendingFullApproved.approval_scope -ne "full" -or

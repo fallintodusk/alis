@@ -413,7 +413,10 @@ function Initialize-ProjectIsolatedCommittedFiles {
     param([string]$CheckoutRoot, [string]$SourceCommit, [string[]]$RequiredPaths)
 
     if ($RequiredPaths.Count -eq 0) { return }
-    foreach ($required in $RequiredPaths) {
+    $paths = @($RequiredPaths | ForEach-Object {
+        ConvertTo-ProjectIsolatedRelativePath -ProjectRoot $CheckoutRoot -Path $_
+    } | Sort-Object -Unique -CaseSensitive)
+    foreach ($required in $paths) {
         $tracked = Invoke-ProjectIsolatedReadOnlyGit -Root $CheckoutRoot `
             -Arguments @('ls-files', '--', $required)
         if ($tracked.ExitCode -ne 0 -or @($tracked.Output).Count -eq 0) {
@@ -425,22 +428,27 @@ function Initialize-ProjectIsolatedCommittedFiles {
             }
         }
     }
-    & git -C $CheckoutRoot lfs checkout -- @RequiredPaths | Out-Null
+    $scopes = @($paths | Where-Object {
+        $path = $_
+        -not ($paths | Where-Object { $path.StartsWith($_ + '/', [StringComparison]::Ordinal) } |
+            Select-Object -First 1)
+    })
+    & git -C $CheckoutRoot lfs checkout -- @scopes | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Cannot materialize local Git LFS objects.' }
     try {
-        Assert-ProjectIsolatedRequiredFiles -WorkspaceRoot $CheckoutRoot -RequiredPaths $RequiredPaths
+        Assert-ProjectIsolatedRequiredFiles -WorkspaceRoot $CheckoutRoot -RequiredPaths $scopes
     }
     catch {
-        $include = (@($RequiredPaths | ForEach-Object {
+        $include = (@($scopes | ForEach-Object {
             $_.TrimEnd('/'); $_.TrimEnd('/') + '/**'
         }) -join ',')
         & git -C $CheckoutRoot lfs fetch origin $SourceCommit "--include=$include" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch required release Git LFS objects.' }
-        & git -C $CheckoutRoot lfs checkout -- @RequiredPaths | Out-Null
+        & git -C $CheckoutRoot lfs checkout -- @scopes | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Cannot materialize fetched Git LFS objects.' }
-        Assert-ProjectIsolatedRequiredFiles -WorkspaceRoot $CheckoutRoot -RequiredPaths $RequiredPaths
+        Assert-ProjectIsolatedRequiredFiles -WorkspaceRoot $CheckoutRoot -RequiredPaths $scopes
     }
-    Assert-ProjectIsolatedRequiredLfsObjects -WorkspaceRoot $CheckoutRoot -RequiredPaths $RequiredPaths
+    Assert-ProjectIsolatedRequiredLfsObjects -WorkspaceRoot $CheckoutRoot -RequiredPaths $scopes
 }
 
 function New-ProjectIsolatedCommittedWorkspace {

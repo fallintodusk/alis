@@ -143,20 +143,23 @@ Result JSON is written under `Saved/`. Script README:
 
 | Goal | MRQ output | Post step |
 |---|---|---|
-| Web trailer (YouTube, Discord, Drive) - **current default** | ProRes 422 HQ .mov | ffmpeg -> NVENC HEVC mp4 (`_enc` suffix) |
+| Web trailer | ProRes 422 HQ .mov or lossless frame sequence | [Encode for the delivery target](ffmpeg.md#delivery-targets) |
 | Archive / master, hand-graded later | PNG or EXR sequence | ffmpeg -> h265 mp4, keep sequence |
 | Compositing in DaVinci/AE | EXR sequence (linear) | grade -> render in NLE |
 | Quick share with team | ProRes .mov OR PNG sequence | ffmpeg -> h264/h265, crf 22-26 |
 
 ## Sequence vs. ProRes
 
-UE can write ProRes directly OR as a frame-numbered image sequence. The production preset uses ProRes because the trailers shot so far are short (5-30 s) and the editor has been stable through them. Switch to a PNG/EXR sequence when one of these is true:
+Use the production preset's direct ProRes output for stable takes. Use a lossless
+frame sequence for a long take or an output path with a known movie-writer crash.
+A movie can fail while closing after every frame has rendered. A sequence keeps
+completed frames available for validation and assembly.
 
-1. **Long takes (multi-minute).** A ProRes render that dies at frame 4800 of 5000 restarts from frame 0; a sequence resumes from the missing frame.
-2. **Downstream comp/grade.** DaVinci/After Effects expect frame-numbered sequences for frame-accurate edits and re-export.
-3. **EXR-only data needed.** Linear scene-referred colour, deep AOVs, multi-channel.
-
-For everything else, ProRes 422 HQ is a single self-contained file that is trivially fed to ffmpeg post-encode.
+For an SDR master with higher bit depth, switch the job's export to lossless EXR
+and keep the approved tone curve, camera and render settings. Verify contiguous
+frames before assembling ProRes in FFmpeg. Use the [EXR color handling](ffmpeg.md#exr-color-handling)
+that matches whether the tone curve was enabled. For native delivery size, check
+the render screen percentage as well as the file dimensions.
 
 ## Highlight, HUD, and gameplay systems in trailers
 

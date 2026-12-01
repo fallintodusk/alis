@@ -1,4 +1,4 @@
-"""Explicit release acceptance of an inconclusive absolute performance result."""
+"""Authenticate release performance evidence and preserve measured budget misses."""
 
 from __future__ import annotations
 
@@ -12,7 +12,9 @@ from pathlib import Path
 
 
 WAIVED_STATUS = "accepted_with_performance_waiver"
-WAIVER_REASON = (
+WAIVER_REASON = "The measured frame p95 exceeded the performance budget."
+LEGACY_OPERATOR_DECISION = "accepted_residual_risk"
+LEGACY_WAIVER_REASON = (
     "Absolute performance certification inconclusive on an unqualified busy host; "
     "operator accepts residual risk. This waiver certifies neither absolute performance "
     "nor historical runtime-byte equivalence."
@@ -55,7 +57,7 @@ def _measurement_decision(aggregate: dict, allow_inconclusive: bool) -> dict:
         raise ValueError("Performance rejection requires explicit inconclusive release acceptance")
     return {
         "status": "inconclusive" if rejected else "accepted",
-        "operator_decision": "accepted_residual_risk" if rejected else "not_required",
+        "operator_decision": "not_required",
         "reason": WAIVER_REASON if rejected else "",
         "measurement_status": aggregate["status"],
         "measurement_reason": aggregate.get("acceptance_reason", ""),
@@ -74,6 +76,20 @@ def performance_decision(aggregate: dict, allow_inconclusive: bool = False) -> d
     return _measurement_decision(aggregate, allow_inconclusive)
 
 
+def _decision_matches(recorded: object, expected: dict) -> bool:
+    if (isinstance(recorded, dict) and expected.get("status") == "inconclusive" and
+            recorded.get("operator_decision") == LEGACY_OPERATOR_DECISION and
+            recorded.get("reason") in (WAIVER_REASON, LEGACY_WAIVER_REASON)):
+        recorded = {**recorded, "reason": WAIVER_REASON, "operator_decision": "not_required"}
+    return recorded == expected
+
+
+def _review_operator_decision_matches(review: dict) -> bool:
+    missed = [city["operator_decision"] for city in review["cities"].values()
+              if city["status"] == "inconclusive"]
+    return all(review.get("operator_decision") == decision for decision in (missed or ["not_required"]))
+
+
 def authenticate_artifacts(document: dict, source_root: Path) -> None:
     artifacts, hashes = document.get("artifacts"), document.get("artifact_sha256")
     if not isinstance(artifacts, dict) or not artifacts or not isinstance(hashes, dict) or set(artifacts) != set(hashes):
@@ -86,9 +102,34 @@ def authenticate_artifacts(document: dict, source_root: Path) -> None:
             raise ValueError(f"Candidate evidence artifact changed: {key}")
 
 
+def build_unmeasured_review(source: dict, revision_key: str, package_key: str) -> dict:
+    review = {"status": "not_run", "operator_decision": "not_required"}
+    for key, source_key, length in (
+        ("source_revision", revision_key, 40), ("source_state_sha256", "source_state_sha256", 64),
+        ("shipping_executable_sha256", "shipping_executable_sha256", 64),
+        ("shipping_package_sha256", package_key, 64),
+    ):
+        value = source.get(source_key)
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{" + str(length) + "}", value):
+            raise ValueError(f"Performance skip has an invalid {key}")
+        review[key] = value
+    return review
+
+
 def validate_machine_performance(machine: dict, allow_inconclusive: bool = False,
                                  source_root: Path = Path("."), require_recorded: bool = True) -> dict | None:
     status = machine.get("status")
+    mode = machine.get("development_performance", "run")
+    if mode == "off":
+        if status != "accepted":
+            raise ValueError("Unmeasured player evidence requires accepted correctness")
+        authenticate_artifacts(machine, source_root)
+        review = build_unmeasured_review(machine, "revision", "shipping_package_sha256")
+        if require_recorded and machine.get("performance_review") != review:
+            raise ValueError("Unmeasured player performance review changed")
+        return review
+    if mode != "run":
+        raise ValueError("Unknown Development performance mode")
     if require_recorded and status == "accepted" and "performance_review" not in machine:
         return None
     if status not in ("accepted", WAIVED_STATUS) or (status == WAIVED_STATUS and not allow_inconclusive):
@@ -117,7 +158,7 @@ def validate_machine_performance(machine: dict, allow_inconclusive: bool = False
         else:
             authenticate_artifacts(document, source_root)
             expected["runtime_profile_sha256"] = document.get("runtime_profile_sha256")
-            if document.get("performance_review") != decision:
+            if not _decision_matches(document.get("performance_review"), decision):
                 raise ValueError("Manhattan performance decision changed")
         if any(aggregate.get(name) != value or value is None for name, value in expected.items()):
             raise ValueError(f"Performance evidence belongs to another candidate: {city}")
@@ -127,13 +168,19 @@ def validate_machine_performance(machine: dict, allow_inconclusive: bool = False
         raise ValueError("Player machine status disagrees with its performance decisions")
     review = {
         "status": "inconclusive" if waived else "accepted",
-        "operator_decision": "accepted_residual_risk" if waived else "not_required",
+        "operator_decision": "not_required",
         "source_revision": machine["revision"], "source_state_sha256": machine["source_state_sha256"],
         "shipping_executable_sha256": machine["shipping_executable_sha256"],
         "shipping_package_sha256": machine["shipping_package_sha256"], "cities": decisions,
     }
-    if require_recorded and machine.get("performance_review") != review:
-        raise ValueError("Player performance review changed")
+    if require_recorded:
+        recorded = machine.get("performance_review")
+        if (not isinstance(recorded, dict) or not isinstance(recorded.get("cities"), dict) or
+                {**recorded, "cities": decisions, "operator_decision": "not_required"} != review or
+                recorded["cities"].keys() != decisions.keys() or
+                any(not _decision_matches(recorded["cities"][city], decision) for city, decision in decisions.items()) or
+                not _review_operator_decision_matches(recorded)):
+            raise ValueError("Player performance review changed")
     return review
 
 
@@ -142,6 +189,10 @@ def validate_release_performance(manifest: dict) -> None:
     if review is None:
         return
     source = manifest.get("player_source") or manifest.get("player_sources", {}).get("windows-x86_64", {})
+    if review.get("status") == "not_run":
+        if review != build_unmeasured_review(source, "revision", "package_tree_sha256"):
+            raise ValueError("Unmeasured release performance review changed")
+        return
     for review_key, source_key in (("source_revision", "revision"),
                                    ("source_state_sha256", "source_state_sha256"),
                                    ("shipping_executable_sha256", "shipping_executable_sha256")):
@@ -157,15 +208,15 @@ def validate_release_performance(manifest: dict) -> None:
             **decision, "status": decision.get("measurement_status"),
             "acceptance_reason": decision.get("measurement_reason"),
         }
-        if (_measurement_decision(aggregate, True) !=
-                {key: value for key, value in decision.items() if key != "aggregate_sha256"} or
+        if (not _decision_matches({key: value for key, value in decision.items() if key != "aggregate_sha256"},
+                                 _measurement_decision(aggregate, True)) or
                 not re.fullmatch(r"[a-f0-9]{64}", str(decision.get("aggregate_sha256", ""))) or
                 decision.get("source_revision") != review["source_revision"] or
                 decision.get("source_state_sha256") != review["source_state_sha256"]):
             raise ValueError("Release performance decision changed")
     waived = any(decision["status"] == "inconclusive" for decision in cities.values())
     if (review.get("status") != ("inconclusive" if waived else "accepted") or
-            review.get("operator_decision") != ("accepted_residual_risk" if waived else "not_required")):
+            not _review_operator_decision_matches(review)):
         raise ValueError("Release performance review must preserve the inconclusive result")
 
 

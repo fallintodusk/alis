@@ -156,11 +156,15 @@ public:
 	float CinematicStreamingRadiusCm = 300000.0f;
 
 protected:
+	virtual bool AllowsEnvironmentalTimeControl() const override;
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class UProjectCinematicDaylightSetting;
+	bool bRenderClockOwned = false;
+
 	/** Hidden helper actor that hosts UWorldPartitionStreamingSourceComponent.
 	 *  Spawned in BeginPlay, destroyed in EndPlay. Owns the streaming source
 	 *  so cells stay loaded around the recorded camera area during both PIE

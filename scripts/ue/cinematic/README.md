@@ -29,8 +29,8 @@ that take and the LevelSequence it builds is compiled output. This route perform
 no release binding and never touches the release outputs above. Contract:
 [docs/cinematics/raw_capture.md](../../../docs/cinematics/raw_capture.md).
 
-After an accepted compact library and `Final/manifest.json` exist, remove superseded
-raw masters, preview bundles and directed-shot scratch while preserving `Final/`:
+For operator-approved cleanup, follow [master retention](../../../docs/cinematics/raw_capture.md#master-retention)
+and review the dry-run targets before applying:
 
 ```powershell
 .\scripts\ue\cinematic\cleanup_workspace.ps1 -RawShotWorkingData
@@ -41,7 +41,8 @@ raw masters, preview bundles and directed-shot scratch while preserving `Final/`
 
 ### MRQ preset recipes -- `mrq_config_updater.py` + `apply_*_preset.py`
 
-Two MRQ primary configs ship with ALIS:
+The two MRQ primary configs are Editor authoring assets. See the
+[Shipping boundary](../../../Plugins/Editor/ProjectCinematic/README.md#shipping-boundary).
 
 | Asset | Purpose | Recipe |
 |---|---|---|

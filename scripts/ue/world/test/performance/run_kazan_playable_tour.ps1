@@ -8,6 +8,7 @@ param(
     [int]$GameTimeoutSeconds = 720,
     [switch]$DescribeOperation,
     [switch]$AcceptInconclusivePerformance,
+    [switch]$SkipPerformanceBenchmark,
     [string]$DevelopmentPreviewRoot
 )
 
@@ -44,6 +45,7 @@ $finalPackage = Join-Path $projectRoot 'Saved\PackageRelease\KazanPlayableTour\C
 $previousFinalPackage = Join-Path $projectRoot 'Saved\PackageRelease\KazanPlayableTour\PreviousCandidate'
 . (Join-Path $PSScriptRoot 'project_world_performance_evidence.ps1')
 . (Join-Path $PSScriptRoot 'project_world_product_route_arguments.ps1')
+. (Join-Path $PSScriptRoot 'project_world_packaged_game.ps1')
 . (Join-Path $PSScriptRoot 'project_world_shipping_water_proof.ps1')
 . (Join-Path $PSScriptRoot 'project_world_building_evidence.ps1')
 . (Join-Path $PSScriptRoot 'project_world_development_preview.ps1')
@@ -236,7 +238,8 @@ function Invoke-PlayableTourGame {
         [string]$PerformancePath,
         [string]$CsvPath,
         [string]$SamplePath,
-        [string]$ScreenshotPath
+        [string]$ScreenshotPath,
+        [string]$Stage = "Kazan $Configuration gameplay"
     )
     $routeParameters = @{
         Experience = 'KazanTerritory'; Map = $mapPackage
@@ -253,13 +256,10 @@ function Invoke-PlayableTourGame {
         $routeParameters.BuildingReferencePath = $script:buildingReferencePath
     }
     $arguments = @(Get-ProjectWorldProductRouteArguments @routeParameters)
-    $process = Start-Process -FilePath $Executable -ArgumentList $arguments `
-        -WorkingDirectory (Split-Path -Parent $Executable) -WindowStyle Hidden -PassThru
-    if (-not $process.WaitForExit($GameTimeoutSeconds * 1000)) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        throw "$Configuration playable-tour process exceeded the bounded timeout."
-    }
-    return $process.ExitCode
+    Invoke-ProjectWorldPackagedGame -Executable $Executable -Arguments $arguments -Stage $Stage `
+        -LogPath $(if ($Configuration -ceq 'Development') { $LogPath }) `
+        -TimeoutSeconds $GameTimeoutSeconds `
+        -TimeoutMessage "$Configuration playable-tour process exceeded the bounded timeout."
 }
 
 function Invoke-ShippingWaterProof {
@@ -408,7 +408,7 @@ if ($DescribeOperation) {
     }
 }
 
-Assert-PlayableTour (-not $DevelopmentPreviewRoot -or -not $AcceptInconclusivePerformance) `
+Assert-PlayableTour (-not $DevelopmentPreviewRoot -or (-not $AcceptInconclusivePerformance -and -not $SkipPerformanceBenchmark)) `
     'Development preview retention and a release performance waiver are mutually exclusive.'
 New-Item -ItemType Directory -Path $evidenceRoot, $ownerRoot, $packageRoot -Force | Out-Null
 $worldPython = @(& $worldPythonResolver)
@@ -431,6 +431,7 @@ if (Test-Path -LiteralPath $finalPackage) {
 }
 $accepted = $false
 try {
+    Write-ProjectWorldPackagedStage -Name 'Preparing packaged world validation'
     $runtimeProfileHash = (Get-FileHash -LiteralPath $runtimeProfile -Algorithm SHA256).Hash.ToLowerInvariant()
     $sourceStateHash = Get-PlayableTourSourceStateDigest
     $sourceRevision = (& git -C $projectRoot rev-parse HEAD).Trim()
@@ -484,7 +485,10 @@ try {
     New-Item -ItemType Directory -Path $developmentRoot -Force | Out-Null
     Assert-PlayableTourSourceState -ExpectedSourceHash $sourceStateHash `
         -ExpectedRuntimeHash $runtimeProfileHash -Stage 'before Development packaging'
-    Invoke-PlayableTourPackage -OutputRoot $developmentPackage -Configuration 'Development'
+    Invoke-ProjectReleaseStage -Stage 'Development package' -Operation {
+        Invoke-PlayableTourPackage -OutputRoot $developmentPackage -Configuration 'Development'
+    }
+    Write-ProjectWorldPackagedStage -Name 'Verifying Development package'
     Assert-PlayableTourSourceState -ExpectedSourceHash $sourceStateHash `
         -ExpectedRuntimeHash $runtimeProfileHash -Stage 'after Development packaging'
     Move-PlayableTourPackage -Source $developmentPackage -Destination $finalPackage
@@ -495,7 +499,9 @@ try {
     $hostLoadWindows = [Collections.Generic.List[object]]::new()
     $developmentChildren = [Collections.Generic.List[object]]::new()
     $developmentExitCodes = [Collections.Generic.List[int]]::new()
-    for ($developmentIndex = 1; $developmentIndex -le 3; ++$developmentIndex) {
+    $developmentRunCount = if ($SkipPerformanceBenchmark) { 1 } else { 3 }
+    $developmentStage = if ($SkipPerformanceBenchmark) { 'Kazan Development correctness' } else { 'Kazan Development performance' }
+    for ($developmentIndex = 1; $developmentIndex -le $developmentRunCount; ++$developmentIndex) {
         $childName = "run-{0:D2}" -f $developmentIndex
         $childRoot = Join-Path $developmentRoot $childName
         New-Item -ItemType Directory -Path $childRoot -Force | Out-Null
@@ -506,25 +512,25 @@ try {
         $childSamplePath = Join-Path $childRoot 'performance.samples.csv'
         $childScreenshotPath = Join-Path $childRoot 'playable-tour.png'
         $childLogPath = Join-Path $childRoot 'game.log'
-        $beforeLoad = Measure-PlayableTourHostLoad
-        $hostLoadWindows.Add([pscustomobject][ordered]@{
-                phase = "$childName-before"
-                cpu_percent = $beforeLoad.cpu_percent
-                gpu_percent = $beforeLoad.gpu_percent
-            })
+        $benchmarkArguments = @{}
+        if (!$SkipPerformanceBenchmark) {
+            $benchmarkArguments = @{ PerformancePath = $childPerformancePath; CsvPath = $childCsvPath
+                SamplePath = $childSamplePath; ScreenshotPath = $childScreenshotPath }
+            $beforeLoad = Measure-PlayableTourHostLoad
+            $hostLoadWindows.Add([pscustomobject]@{ phase = "$childName-before"
+                cpu_percent = $beforeLoad.cpu_percent; gpu_percent = $beforeLoad.gpu_percent })
+        }
         $childExitCode = Invoke-PlayableTourGame `
             -Executable $developmentExecutable -Configuration 'Development' `
+            -Stage "$developmentStage - run $developmentIndex of $developmentRunCount" `
             -RunOperationId $childOperationId `
-            -CorrectnessPath $childCorrectnessPath -LogPath $childLogPath `
-            -PerformancePath $childPerformancePath -CsvPath $childCsvPath `
-            -SamplePath $childSamplePath -ScreenshotPath $childScreenshotPath
-        $afterLoad = Measure-PlayableTourHostLoad
-        $hostLoadWindows.Add([pscustomobject][ordered]@{
-                phase = "$childName-after"
-                cpu_percent = $afterLoad.cpu_percent
-                gpu_percent = $afterLoad.gpu_percent
-            })
-        Assert-PlayableTour ($childExitCode -eq 0 -or $childExitCode -eq 10) `
+            -CorrectnessPath $childCorrectnessPath -LogPath $childLogPath @benchmarkArguments
+        if (!$SkipPerformanceBenchmark) {
+            $afterLoad = Measure-PlayableTourHostLoad
+            $hostLoadWindows.Add([pscustomobject]@{ phase = "$childName-after"
+                cpu_percent = $afterLoad.cpu_percent; gpu_percent = $afterLoad.gpu_percent })
+        }
+        Assert-PlayableTour ($childExitCode -eq 0 -or (!$SkipPerformanceBenchmark -and $childExitCode -eq 10)) `
             "Development child $childName exited abnormally with code $childExitCode."
         Assert-PlayableTourNormalExit -LogPath $childLogPath -Configuration 'Development'
         Assert-PlayableTourSourceState -ExpectedSourceHash $sourceStateHash `
@@ -533,9 +539,10 @@ try {
         $childCorrectness = Read-PlayableTourCorrectness `
             -Path $childCorrectnessPath -Configuration 'Development' `
             -ExpectedOperationId $childOperationId
-        $childPerformance = Read-PlayableTourPerformance `
-            -Path $childPerformancePath -ExpectedOperationId $childOperationId `
-            -ExpectedSamplePath $childSamplePath -ProcessExitCode $childExitCode
+        $childPerformance = if (!$SkipPerformanceBenchmark) {
+            Read-PlayableTourPerformance -Path $childPerformancePath -ExpectedOperationId $childOperationId `
+                -ExpectedSamplePath $childSamplePath -ProcessExitCode $childExitCode
+        }
         Assert-PlayableTour ((Get-ProjectWorldPackagePayloadDigest -Path $finalPackage) -ceq `
                 $developmentPackageHash) `
             "Development package payload bytes changed during $childName."
@@ -552,37 +559,40 @@ try {
                 PlayableScreenshotPath = [string]$childPerformance.playable_tour_screenshot
             })
     }
-    $developmentPerformance = New-ProjectWorldPerformanceAggregate `
-        -Children @($developmentChildren) -OperationId $operationId `
-        -SourceRevision $sourceRevision -SourceStateSha256 $sourceStateHash `
-        -RuntimeProfileSha256 $runtimeProfileHash `
-        -ExpectedExecutable $developmentExecutable `
-        -ExpectedExecutableSha256 $developmentExecutableHash `
-        -ExpectedPackage $finalPackage -ExpectedPackageSha256 $developmentPackageHash `
-        -HostLoadWindows @($hostLoadWindows)
-    $developmentAggregatePath = Join-Path $developmentRoot 'performance-aggregate.json'
-    [IO.File]::WriteAllText(
-        $developmentAggregatePath,
-        ($developmentPerformance | ConvertTo-Json -Depth 12) + "`n",
-        [Text.UTF8Encoding]::new($false))
-    if ($DevelopmentPreviewRoot -and $developmentPerformance.status -ceq 'rejected') {
-        Save-ProjectWorldDevelopmentPreview -ProjectRoot $projectRoot -PreviewRoot $DevelopmentPreviewRoot `
-            -PackageRoot $finalPackage -Performance $developmentPerformance -City 'Kazan'
-        exit 0
-    }
     $performancePolicy = Join-Path $projectRoot 'scripts/ue/package/release_performance.py'
-    if ($AcceptInconclusivePerformance) {
-        $decision = @(& python $performancePolicy decide --receipt $developmentAggregatePath `
-                --accept-inconclusive-performance)
-        Assert-PlayableTour ($LASTEXITCODE -eq 0 -and $decision.Count -eq 1) `
-            'Release performance waiver rejected the Development evidence.'
-        $developmentDecision = $decision[0] | ConvertFrom-Json
-        Assert-PlayableTour ([string]$developmentDecision.status -cin @('accepted', 'inconclusive')) `
-            'Release performance decision is unknown.'
+    if (!$SkipPerformanceBenchmark) {
+        Write-ProjectWorldPackagedStage -Name 'Evaluating Kazan Development performance'
+        $developmentPerformance = New-ProjectWorldPerformanceAggregate `
+            -Children @($developmentChildren) -OperationId $operationId `
+            -SourceRevision $sourceRevision -SourceStateSha256 $sourceStateHash `
+            -RuntimeProfileSha256 $runtimeProfileHash `
+            -ExpectedExecutable $developmentExecutable `
+            -ExpectedExecutableSha256 $developmentExecutableHash `
+            -ExpectedPackage $finalPackage -ExpectedPackageSha256 $developmentPackageHash `
+            -HostLoadWindows @($hostLoadWindows)
+        $developmentAggregatePath = Join-Path $developmentRoot 'performance-aggregate.json'
+        [IO.File]::WriteAllText(
+            $developmentAggregatePath,
+            ($developmentPerformance | ConvertTo-Json -Depth 12) + "`n",
+            [Text.UTF8Encoding]::new($false))
+        if ($DevelopmentPreviewRoot -and $developmentPerformance.status -ceq 'rejected') {
+            Save-ProjectWorldDevelopmentPreview -ProjectRoot $projectRoot -PreviewRoot $DevelopmentPreviewRoot `
+                -PackageRoot $finalPackage -Performance $developmentPerformance -City 'Kazan'
+            exit 0
+        }
+        if ($AcceptInconclusivePerformance) {
+            $decision = @(& python $performancePolicy decide --receipt $developmentAggregatePath `
+                    --accept-inconclusive-performance)
+            Assert-PlayableTour ($LASTEXITCODE -eq 0 -and $decision.Count -eq 1) `
+                'Release performance waiver rejected the Development evidence.'
+            $developmentDecision = $decision[0] | ConvertFrom-Json
+            Assert-PlayableTour ([string]$developmentDecision.status -cin @('accepted', 'inconclusive')) `
+                'Release performance decision is unknown.'
+        }
+        Assert-PlayableTour ($AcceptInconclusivePerformance -or [string]$developmentPerformance.status -ceq 'accepted') `
+            ("Development pooled performance rejected: {0}" -f `
+                [string]$developmentPerformance.acceptance_reason)
     }
-    Assert-PlayableTour ($AcceptInconclusivePerformance -or [string]$developmentPerformance.status -ceq 'accepted') `
-        ("Development pooled performance rejected: {0}" -f `
-            [string]$developmentPerformance.acceptance_reason)
     # The Development payload already contains both configured public maps. Prove Manhattan
     # against these exact bytes before the Shipping candidate replaces them.
     $manhattanEvidence = @(& (Join-Path $PSScriptRoot `
@@ -591,6 +601,7 @@ try {
             -ExpectedPackagePayloadSha256 $developmentPackageHash `
             -ExpectedExecutableSha256 $developmentExecutableHash `
             -ReportPerformanceMiss:([bool]$DevelopmentPreviewRoot) `
+            -SkipPerformanceBenchmark:$SkipPerformanceBenchmark `
             -AcceptInconclusivePerformance:$AcceptInconclusivePerformance)
     Assert-PlayableTour ($LASTEXITCODE -eq 0 -and $manhattanEvidence.Count -eq 1 -and
         (Test-Path -LiteralPath $manhattanEvidence[0] -PathType Leaf)) `
@@ -616,7 +627,10 @@ try {
             'Plugins/World/ProjectWorldData/Data/Profiles/Realization/kazan_territory_v1.realization.json')
     Assert-PlayableTourSourceState -ExpectedSourceHash $sourceStateHash `
         -ExpectedRuntimeHash $runtimeProfileHash -Stage 'before Shipping packaging'
-    Invoke-PlayableTourPackage -OutputRoot $shippingPackage -Configuration 'Shipping'
+    Invoke-ProjectReleaseStage -Stage 'Shipping package' -Operation {
+        Invoke-PlayableTourPackage -OutputRoot $shippingPackage -Configuration 'Shipping'
+    }
+    Write-ProjectWorldPackagedStage -Name 'Verifying Shipping package'
     Assert-PlayableTourSourceState -ExpectedSourceHash $sourceStateHash `
         -ExpectedRuntimeHash $runtimeProfileHash -Stage 'after Shipping packaging'
     Move-PlayableTourPackage -Source $shippingPackage -Destination $finalPackage
@@ -642,6 +656,7 @@ try {
     $shippingWaterRepeatPath = Join-Path $shippingRoot 'water.control.png'
     $shippingWaterProductPath = Join-Path $shippingRoot 'water-product.png'
     $shippingWaterTemporalPath = Join-Path $shippingRoot 'water-temporal.json'
+    Write-ProjectWorldPackagedStage -Name 'Kazan Shipping water validation'
     $shippingWaterExitCode = Invoke-ShippingWaterProof `
         -Executable $shippingExecutable -ResultPath $shippingWaterResultPath `
         -ReferencePath $shippingWaterReferencePath -RepeatPath $shippingWaterRepeatPath `
@@ -660,6 +675,7 @@ try {
     $shippingPackageHash = Get-ProjectWorldPackagePayloadDigest -Path $finalPackage
     $shippingExecutableHash = (Get-FileHash -LiteralPath $shippingExecutable `
         -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-ProjectWorldPackagedStage -Name 'Preparing Manhattan Shipping validation'
     $manhattanShippingEvidence = @(& (Join-Path $PSScriptRoot 'run_manhattan_showcase_prototype.ps1') `
         -ExistingShippingPackageRoot $finalPackage -ExpectedPackagePayloadSha256 $shippingPackageHash `
         -ExpectedExecutableSha256 $shippingExecutableHash -GameTimeoutSeconds $GameTimeoutSeconds)
@@ -668,8 +684,6 @@ try {
         'Manhattan gameplay/Water did not accept the final shared Shipping package.'
 
     $artifactPaths = [ordered]@{
-        development_performance_aggregate = $developmentAggregatePath
-        manhattan_development_performance = $manhattanPerformancePath
         manhattan_shipping_proof = $manhattanShippingEvidence[0]
         shipping_correctness = $shippingCorrectnessPath
         shipping_building_reference = $script:buildingReferencePath
@@ -681,16 +695,23 @@ try {
         shipping_water_product = [string]$shippingWater.final_color_screenshot
         shipping_water_temporal = $shippingWaterTemporalPath
     }
+    if ($SkipPerformanceBenchmark) { $artifactPaths.manhattan_development_correctness = $manhattanPerformancePath }
+    else {
+        $artifactPaths.development_performance_aggregate = $developmentAggregatePath
+        $artifactPaths.manhattan_development_performance = $manhattanPerformancePath
+    }
     for ($developmentIndex = 0; $developmentIndex -lt $developmentChildren.Count; ++$developmentIndex) {
         $child = $developmentChildren[$developmentIndex]
         $prefix = "development_run_{0:D2}" -f ($developmentIndex + 1)
         $artifactPaths["${prefix}_correctness"] = [string]$child.CorrectnessPath
-        $artifactPaths["${prefix}_performance"] = [string]$child.ReceiptPath
-        $artifactPaths["${prefix}_samples"] = [string]$child.SamplePath
-        $artifactPaths["${prefix}_csv"] = [string]$child.RichCsvPath
         $artifactPaths["${prefix}_log"] = [string]$child.LogPath
         $artifactPaths["${prefix}_product_screenshot"] = [string]$child.ProductScreenshotPath
-        $artifactPaths["${prefix}_playable_screenshot"] = [string]$child.PlayableScreenshotPath
+        if (!$SkipPerformanceBenchmark) {
+            $artifactPaths["${prefix}_performance"] = [string]$child.ReceiptPath
+            $artifactPaths["${prefix}_samples"] = [string]$child.SamplePath
+            $artifactPaths["${prefix}_csv"] = [string]$child.RichCsvPath
+            $artifactPaths["${prefix}_playable_screenshot"] = [string]$child.PlayableScreenshotPath
+        }
     }
     if (Test-Path -LiteralPath $shippingLogPath -PathType Leaf) {
         $artifactPaths['shipping_log'] = $shippingLogPath
@@ -707,7 +728,7 @@ try {
         -ExpectedRuntimeHash $runtimeProfileHash -Stage 'before composite publication'
     $composite = [ordered]@{
         schema_version = 1
-        status = if ($AcceptInconclusivePerformance -and
+        status = if (!$SkipPerformanceBenchmark -and $AcceptInconclusivePerformance -and
             ($developmentDecision.status -ceq 'inconclusive' -or
              (Get-Content -LiteralPath $manhattanPerformancePath -Raw | ConvertFrom-Json).status -ceq
                 'accepted_with_performance_waiver')) { 'accepted_with_performance_waiver' } else { 'accepted' }
@@ -748,27 +769,27 @@ try {
             [double]$shippingWaterTemporal.metrics.mean_blue_channel_delta
         artifacts = $artifactPaths
         artifact_sha256 = $artifactHashes
-        frame_p95_ms = [double]$developmentPerformance.frame_p95_ms
-        frame_p99_ms = [double]$developmentPerformance.frame_p99_ms
-        game_p95_ms = [double]$developmentPerformance.game_p95_ms
-        render_p95_ms = [double]$developmentPerformance.render_p95_ms
-        gpu_p95_ms = [double]$developmentPerformance.gpu_p95_ms
-        peak_process_physical_bytes = [Int64]$developmentPerformance.peak_process_physical_bytes
-        peak_gpu_local_bytes = [Int64]$developmentPerformance.peak_gpu_local_bytes
-        streaming_failures = [int]$developmentPerformance.streaming_failures
         cleanup_result = 'pending'
         final_package = $finalPackage
         previous_package = if (Test-Path -LiteralPath $previousFinalPackage) {
             $previousFinalPackage
         } else { $null }
     }
+    if ($SkipPerformanceBenchmark) { $composite.development_performance = 'off' }
+    else {
+        foreach ($metric in 'frame_p95_ms', 'frame_p99_ms', 'game_p95_ms', 'render_p95_ms', 'gpu_p95_ms',
+            'peak_process_physical_bytes', 'peak_gpu_local_bytes', 'streaming_failures') {
+            $composite[$metric] = $developmentPerformance.$metric
+        }
+    }
 
+    Write-ProjectWorldPackagedStage -Name 'Verifying Shipping evidence for both cities'
     $shippingReviewInput = Join-Path $workRoot 'shipping-review-input.json'
     [IO.File]::WriteAllText($shippingReviewInput, ($composite | ConvertTo-Json -Depth 14))
     & python (Join-Path $projectRoot 'scripts/ue/package/release_shipping.py') `
         --receipt $shippingReviewInput --source-root $projectRoot | Out-Null
     Assert-PlayableTour ($LASTEXITCODE -eq 0) 'Both-city Shipping artifact authentication failed.'
-    if ($AcceptInconclusivePerformance) {
+    if ($AcceptInconclusivePerformance -or $SkipPerformanceBenchmark) {
         $reviewInput = Join-Path $workRoot 'performance-review-input.json'
         [IO.File]::WriteAllText($reviewInput, ($composite | ConvertTo-Json -Depth 12))
         $review = @(& python $performancePolicy compose --receipt $reviewInput `

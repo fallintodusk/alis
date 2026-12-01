@@ -8,7 +8,9 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')]
     [string]$ReleaseVersion,
-    [switch]$AcceptInconclusivePerformance
+    [switch]$AcceptInconclusivePerformance,
+    [switch]$SkipPerformanceBenchmark,
+    [switch]$RequireMeasuredPerformance
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,6 +77,11 @@ function Test-CurrentAcceptance {
 
 function Test-ReleaseMachineAcceptance {
     param([string]$Path)
+    $document = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    if ($SkipPerformanceBenchmark -ne ($document.development_performance -ceq 'off') -or
+        ($RequireMeasuredPerformance -and $document.performance_review.status -cnotin @('accepted', 'inconclusive'))) {
+        return $false
+    }
     $arguments = @('validate', '--receipt', $Path, '--source-root', $ProjectRoot)
     if ($AcceptInconclusivePerformance) { $arguments += '--accept-inconclusive-performance' }
     & python (Join-Path $ProjectRoot 'scripts/ue/package/release_performance.py') @arguments > $null 2>$null

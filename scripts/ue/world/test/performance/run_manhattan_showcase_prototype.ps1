@@ -27,6 +27,7 @@ param(
     [switch]$SkipShipping,
     [switch]$DescribeOperation,
     [switch]$AcceptInconclusivePerformance,
+    [switch]$SkipPerformanceBenchmark,
     [switch]$ReportPerformanceMiss,
     [string]$ExistingDevelopmentPackageRoot,
     [string]$ExistingShippingPackageRoot,
@@ -57,6 +58,7 @@ $packageRoot = Join-Path $projectRoot 'Saved\PackageRelease\ManhattanShowcase'
 $finalPackage = Join-Path $packageRoot 'Candidate'
 . (Join-Path $PSScriptRoot 'project_world_performance_evidence.ps1')
 . (Join-Path $PSScriptRoot 'project_world_product_route_arguments.ps1')
+. (Join-Path $PSScriptRoot 'project_world_packaged_game.ps1')
 . (Join-Path $PSScriptRoot 'project_world_shipping_water_proof.ps1')
 . (Join-Path $PSScriptRoot 'project_world_existing_shipping.ps1')
 . (Join-Path $PSScriptRoot 'project_world_building_evidence.ps1')
@@ -158,7 +160,8 @@ function Invoke-ManhattanShowcaseGame {
         [string]$PerformancePath,
         [string]$CsvPath,
         [string]$SamplePath,
-        [string]$ScreenshotPath
+        [string]$ScreenshotPath,
+        [string]$Stage = "Manhattan $Configuration gameplay"
     )
     if ($PerformancePath -and ([string]::IsNullOrWhiteSpace($CsvPath) -or
             [string]::IsNullOrWhiteSpace($SamplePath) -or
@@ -182,13 +185,10 @@ function Invoke-ManhattanShowcaseGame {
     }
     $routeParameters.SkipInteraction = $true
     $arguments = @(Get-ProjectWorldProductRouteArguments @routeParameters)
-    $process = Start-Process -FilePath $Executable -ArgumentList $arguments `
-        -WorkingDirectory (Split-Path -Parent $Executable) -WindowStyle Hidden -PassThru
-    if (-not $process.WaitForExit($GameTimeoutSeconds * 1000)) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        throw "$Configuration Manhattan showcase process exceeded the bounded timeout."
-    }
-    return $process.ExitCode
+    Invoke-ProjectWorldPackagedGame -Executable $Executable -Arguments $arguments -Stage $Stage `
+        -LogPath $(if ($Configuration -ceq 'Development') { $LogPath }) `
+        -TimeoutSeconds $GameTimeoutSeconds `
+        -TimeoutMessage "$Configuration Manhattan showcase process exceeded the bounded timeout."
 }
 
 function Read-ManhattanShowcaseCorrectness {
@@ -334,15 +334,19 @@ function Assert-ManhattanNormalExit {
 function Assert-ManhattanEvidenceInventory {
     param([Parameter(Mandatory = $true)][string]$ReceiptPath)
     $receipt = Get-Content -LiteralPath $ReceiptPath -Raw | ConvertFrom-Json
-    $suffixes = @('correctness', 'product_screenshot', 'performance', 'samples',
-        'csv', 'playable_screenshot', 'log')
-    $expectedCount = 3 * $suffixes.Count
+    $suffixes = @('correctness', 'product_screenshot', 'log')
+    $runCount = 1
+    if ($receipt.development_performance -cne 'off') {
+        $suffixes += @('performance', 'samples', 'csv', 'playable_screenshot')
+        $runCount = 3
+    }
+    $expectedCount = $runCount * $suffixes.Count
     Assert-ManhattanShowcase ($null -ne $receipt.artifacts -and
         $null -ne $receipt.artifact_sha256 -and
         @($receipt.artifacts.PSObject.Properties.Name).Count -eq $expectedCount -and
         @($receipt.artifact_sha256.PSObject.Properties.Name).Count -eq $expectedCount) `
         'Manhattan evidence inventory is incomplete.'
-    for ($index = 1; $index -le 3; ++$index) {
+    for ($index = 1; $index -le $runCount; ++$index) {
         $name = 'run-{0:D2}' -f $index
         foreach ($suffix in $suffixes) {
             $key = "${name}_$suffix"
@@ -364,6 +368,8 @@ function Invoke-ManhattanExistingPackagePerformance {
     )
     Assert-ManhattanShowcase (Test-Path -LiteralPath $PackageRoot -PathType Container) `
         'Existing Development package root is missing.'
+    $developmentStage = if ($SkipPerformanceBenchmark) { 'Manhattan Development correctness' } else { 'Manhattan Development performance' }
+    Write-ProjectWorldPackagedStage -Name "Preparing $developmentStage"
     $resolvedPackage = (Resolve-Path -LiteralPath $PackageRoot).Path
     $executable = Get-ManhattanShowcaseExecutable -PackageRoot $resolvedPackage
     $packageHash = Get-ProjectWorldPackagePayloadDigest -Path $resolvedPackage
@@ -393,7 +399,8 @@ function Invoke-ManhattanExistingPackagePerformance {
     $hostLoadWindows = [Collections.Generic.List[object]]::new()
     $artifactPaths = [ordered]@{}
     $artifactHashes = [ordered]@{}
-    for ($index = 1; $index -le 3; ++$index) {
+    $developmentRunCount = if ($SkipPerformanceBenchmark) { 1 } else { 3 }
+    for ($index = 1; $index -le $developmentRunCount; ++$index) {
         $name = 'run-{0:D2}' -f $index
         $childRoot = Join-Path $evidenceRoot $name
         New-Item -ItemType Directory -Path $childRoot -Force | Out-Null
@@ -404,44 +411,42 @@ function Invoke-ManhattanExistingPackagePerformance {
         $samplePath = Join-Path $childRoot 'performance.samples.csv'
         $screenshotPath = Join-Path $childRoot 'playable-tour.png'
         $logPath = Join-Path $childRoot 'game.log'
-        foreach ($phase in @('before', 'after')) {
-            if ($phase -ceq 'before') {
-                $load = Measure-ProjectWorldPerformanceHostLoad
-                $hostLoadWindows.Add([pscustomobject]@{
-                    phase = "$name-before"; cpu_percent = $load.cpu_percent;
-                    gpu_percent = $load.gpu_percent })
-                $exitCode = Invoke-ManhattanShowcaseGame -Executable $executable `
-                    -Configuration Development -RunOperationId $childOperation `
-                    -CorrectnessPath $correctnessPath -LogPath $logPath `
-                    -PerformancePath $performancePath -CsvPath $csvPath `
-                    -SamplePath $samplePath -ScreenshotPath $screenshotPath
-            }
-            else {
-                $load = Measure-ProjectWorldPerformanceHostLoad
-                $hostLoadWindows.Add([pscustomobject]@{
-                    phase = "$name-after"; cpu_percent = $load.cpu_percent;
-                    gpu_percent = $load.gpu_percent })
-            }
+        $benchmarkArguments = @{}
+        if (!$SkipPerformanceBenchmark) {
+            $benchmarkArguments = @{ PerformancePath = $performancePath; CsvPath = $csvPath
+                SamplePath = $samplePath; ScreenshotPath = $screenshotPath }
+            $load = Measure-ProjectWorldPerformanceHostLoad
+            $hostLoadWindows.Add([pscustomobject]@{ phase = "$name-before"; cpu_percent = $load.cpu_percent
+                gpu_percent = $load.gpu_percent })
         }
-        Assert-ManhattanShowcase ($exitCode -eq 0 -or $exitCode -eq 10) `
+        $exitCode = Invoke-ManhattanShowcaseGame -Executable $executable `
+            -Configuration Development -RunOperationId $childOperation `
+            -Stage "$developmentStage - run $index of $developmentRunCount" `
+            -CorrectnessPath $correctnessPath -LogPath $logPath @benchmarkArguments
+        if (!$SkipPerformanceBenchmark) {
+            $load = Measure-ProjectWorldPerformanceHostLoad
+            $hostLoadWindows.Add([pscustomobject]@{ phase = "$name-after"; cpu_percent = $load.cpu_percent
+                gpu_percent = $load.gpu_percent })
+        }
+        Assert-ManhattanShowcase ($exitCode -eq 0 -or (!$SkipPerformanceBenchmark -and $exitCode -eq 10)) `
             "Manhattan Development child $name exited abnormally with code $exitCode."
         Assert-ManhattanNormalExit -LogPath $logPath -ChildName $name
         $correctness = Read-ManhattanShowcaseCorrectness -Path $correctnessPath `
             -Configuration Development -ExpectedOperationId $childOperation
-        $performance = Assert-ManhattanPerformanceChild -Path $performancePath `
-            -CorrectnessPath $correctnessPath -Operation $childOperation `
-            -Executable $executable -SamplePath $samplePath -CsvPath $csvPath `
-            -ScreenshotPath $screenshotPath -ProcessExitCode $exitCode
         $artifactPaths["${name}_correctness"] = $correctnessPath
         $artifactPaths["${name}_product_screenshot"] = [string]$correctness.screenshot
-        $artifactPaths["${name}_performance"] = $performancePath
-        $artifactPaths["${name}_samples"] = $samplePath
-        $artifactPaths["${name}_csv"] = $csvPath
-        $artifactPaths["${name}_playable_screenshot"] = [string]$performance.playable_tour_screenshot
         $artifactPaths["${name}_log"] = $logPath
-        foreach ($suffix in @('correctness', 'product_screenshot', 'performance',
-                'samples', 'csv', 'playable_screenshot', 'log')) {
-            $key = "${name}_$suffix"
+        if (!$SkipPerformanceBenchmark) {
+            $performance = Assert-ManhattanPerformanceChild -Path $performancePath `
+                -CorrectnessPath $correctnessPath -Operation $childOperation `
+                -Executable $executable -SamplePath $samplePath -CsvPath $csvPath `
+                -ScreenshotPath $screenshotPath -ProcessExitCode $exitCode
+            $artifactPaths["${name}_performance"] = $performancePath
+            $artifactPaths["${name}_samples"] = $samplePath
+            $artifactPaths["${name}_csv"] = $csvPath
+            $artifactPaths["${name}_playable_screenshot"] = [string]$performance.playable_tour_screenshot
+        }
+        foreach ($key in @($artifactPaths.Keys | Where-Object { $_.StartsWith("${name}_") })) {
             $artifactPaths[$key] = [IO.Path]::GetFullPath([string]$artifactPaths[$key])
             $artifactHashes[$key] = Get-ProjectWorldPerformanceFileHash -Path $artifactPaths[$key]
         }
@@ -458,14 +463,17 @@ function Invoke-ManhattanExistingPackagePerformance {
             RichCsvPath = $csvPath
         })
     }
-    $aggregate = New-ProjectWorldPerformanceAggregate -Children @($children) `
-        -OperationId $operationId -SourceRevision $revision `
-        -SourceStateSha256 $sourceState[0] -RuntimeProfileSha256 $script:runtimeProfileHash `
-        -ExpectedExecutable $executable -ExpectedExecutableSha256 $executableHash `
-        -ExpectedPackage $resolvedPackage -ExpectedPackageSha256 $packageHash `
-        -HostLoadWindows @($hostLoadWindows) -ExpectedMapPackage $mapPackage `
-        -ExpectedRuntimeProfile 'manhattan_showcase_512_1536_v1' `
-        -RequireCorrectnessBinding -RequireNonInteractivePolicy
+    if (!$SkipPerformanceBenchmark) {
+        Write-ProjectWorldPackagedStage -Name 'Evaluating Manhattan Development performance'
+        $aggregate = New-ProjectWorldPerformanceAggregate -Children @($children) `
+            -OperationId $operationId -SourceRevision $revision `
+            -SourceStateSha256 $sourceState[0] -RuntimeProfileSha256 $script:runtimeProfileHash `
+            -ExpectedExecutable $executable -ExpectedExecutableSha256 $executableHash `
+            -ExpectedPackage $resolvedPackage -ExpectedPackageSha256 $packageHash `
+            -HostLoadWindows @($hostLoadWindows) -ExpectedMapPackage $mapPackage `
+            -ExpectedRuntimeProfile 'manhattan_showcase_512_1536_v1' `
+            -RequireCorrectnessBinding -RequireNonInteractivePolicy
+    }
     Assert-ManhattanShowcase ((Get-ProjectWorldPackagePayloadDigest -Path $resolvedPackage) -ceq
         $packageHash) 'Existing package payload changed after aggregation.'
     $finalSourceState = @(& python $sourceTool source-state --source-root $projectRoot)
@@ -474,7 +482,7 @@ function Invoke-ManhattanExistingPackagePerformance {
         (Get-FileHash -LiteralPath $runtimeProfile -Algorithm SHA256).Hash.ToLowerInvariant() -ceq
         $script:runtimeProfileHash) 'Source or runtime profile changed during Manhattan performance.'
     $receipt = [ordered]@{
-        status = [string]$aggregate.status
+        status = if ($SkipPerformanceBenchmark) { 'accepted' } else { [string]$aggregate.status }
         operation_id = $operationId
         source_revision = $revision
         source_state_sha256 = $sourceState[0]
@@ -486,14 +494,17 @@ function Invoke-ManhattanExistingPackagePerformance {
         runtime_profile = 'manhattan_showcase_512_1536_v1'
         runtime_profile_sha256 = $script:runtimeProfileHash
         gameplay_interaction_required = $false
-        performance = $aggregate
         artifacts = $artifactPaths
         artifact_sha256 = $artifactHashes
     }
-    $receiptPath = Join-Path $evidenceRoot 'manhattan-release-performance.json'
+    if ($SkipPerformanceBenchmark) { $receipt.development_performance = 'off' }
+    else { $receipt.performance = $aggregate }
+    $receiptName = if ($SkipPerformanceBenchmark) { 'manhattan-release-correctness.json' } else { 'manhattan-release-performance.json' }
+    $receiptPath = Join-Path $evidenceRoot $receiptName
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 14) + "`n",
         [Text.UTF8Encoding]::new($false))
     Assert-ManhattanEvidenceInventory -ReceiptPath $receiptPath
+    if ($SkipPerformanceBenchmark) { return $receiptPath }
     if ($AcceptInconclusivePerformance) {
         $aggregatePath = Join-Path $evidenceRoot 'performance-aggregate.json'
         [IO.File]::WriteAllText($aggregatePath, ($aggregate | ConvertTo-Json -Depth 12))
@@ -525,8 +536,10 @@ if ($DescribeOperation) {
 }
 
 Assert-ManhattanShowcase (-not $ReportPerformanceMiss -or
-    ($ExistingDevelopmentPackageRoot -and -not $ExistingShippingPackageRoot -and -not $AcceptInconclusivePerformance)) `
+    ($ExistingDevelopmentPackageRoot -and -not $ExistingShippingPackageRoot -and -not $AcceptInconclusivePerformance -and -not $SkipPerformanceBenchmark)) `
     'Reporting a performance miss requires an existing Development package and no performance waiver.'
+Assert-ManhattanShowcase (-not $SkipPerformanceBenchmark -or ($ExistingDevelopmentPackageRoot -and -not $ExistingShippingPackageRoot)) `
+    'Skipping the benchmark requires an existing Development package.'
 if ($PSBoundParameters.ContainsKey('ExistingShippingPackageRoot')) {
     Assert-ManhattanShowcase (-not $ExistingDevelopmentPackageRoot -and -not $SkipShipping -and
         -not $AcceptInconclusivePerformance -and $ExpectedPackagePayloadSha256 -and $ExpectedExecutableSha256) `
@@ -577,7 +590,7 @@ foreach ($configuration in @('Development', 'Shipping')) {
         continue
     }
 
-    Write-Host "=== Manhattan showcase $configuration ===" -ForegroundColor Cyan
+    Write-ProjectWorldPackagedStage -Name "Building Manhattan $configuration package"
     $stagingRoot = Join-Path $runtimeRoot $configuration.ToLowerInvariant()
     Invoke-ManhattanShowcasePackage -OutputRoot $stagingRoot -Configuration $configuration
 

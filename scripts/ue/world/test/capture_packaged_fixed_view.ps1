@@ -62,6 +62,7 @@ $operationId = 'fixed_view_' + (Get-Date).ToUniversalTime().ToString('yyyyMMdd_H
 $resultPath = Join-Path $outputRoot 'fixed-view.json'
 $screenshotPath = Join-Path $outputRoot 'fixed-view.png'
 $logPath = Join-Path $outputRoot 'fixed-view.log'
+$userDir = Join-Path $outputRoot $operationId
 Remove-Item -LiteralPath $resultPath, $screenshotPath, $logPath -Force -ErrorAction SilentlyContinue
 
 $arguments = @(
@@ -79,6 +80,7 @@ $arguments = @(
     "-ProjectWorldFixedViewTolerance=$SubjectToleranceCentimeters",
     '-ResX=1920', '-ResY=1080', '-Windowed', '-ForceRes',
     '-RenderOffScreen', '-unattended', '-nosplash', '-NoSound', '-NoMessaging',
+    "-UserDir=$userDir",
     "-abslog=$logPath"
 )
 if ($BaseColor) {

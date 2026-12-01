@@ -60,6 +60,7 @@ function Invoke-ManhattanExistingShippingProof {
     $referencePath = Join-Path $evidenceRoot 'water.png'
     $repeatPath = Join-Path $evidenceRoot 'water.control.png'
     $productPath = Join-Path $evidenceRoot 'water-product.png'
+    Write-ProjectWorldPackagedStage -Name 'Manhattan Shipping water validation'
     $waterExitCode = Invoke-ProjectWorldShippingWaterProof -OperationId $operationId `
         -Experience $experienceId -MapPackage $mapPackage -RuntimeProfileId 'manhattan_showcase_512_1536_v1' `
         -RuntimeProfileHash $script:runtimeProfileHash -Target $target -GameTimeoutSeconds $GameTimeoutSeconds `
