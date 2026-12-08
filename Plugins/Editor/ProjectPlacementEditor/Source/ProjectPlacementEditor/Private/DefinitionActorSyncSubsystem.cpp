@@ -15,6 +15,7 @@
 #include "ScopedTransaction.h"
 #include "Subsystems/EditorActorSubsystem.h"
 #include "TimerManager.h"
+#include "UObject/Script.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Logging/MessageLog.h"
@@ -863,6 +864,8 @@ bool UDefinitionActorSyncSubsystem::ApplyDefinitionToActor(AActor* Actor, UPrima
 
 	// Call the interface method - actor handles its specific definition type
 	// Example: AInteractableActor casts to UObjectDefinition
+	// The countdown runs in a non-playing editor world. ProcessEvent otherwise skips the actor event.
+	FEditorScriptExecutionGuard ScriptGuard;
 	const bool bSuccess = IDefinitionApplicable::Execute_ApplyDefinition(Actor, Def);
 
 	if (!bSuccess)

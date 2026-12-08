@@ -56,7 +56,9 @@ ProjectDefinitionGenerator    ProjectPlacementEditor
 
 ### 1. Reapply (default) - `ReapplyDefinition()`
 
-Subsystem's in-place property update. Actor is just a container being manipulated.
+The host applies compatible definition changes to its existing components.
+The editor countdown dispatches the host event inside an editor script execution
+guard so a non-playing editor world can execute the reflected call.
 
 **Preserves:**
 - Actor references (other actors referencing this one)

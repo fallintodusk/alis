@@ -26,11 +26,13 @@ This plugin knows about specific skeletons, bone names, and curve names.
 
 ## Key Principle
 
-**This is an asset library, NOT a character repository.**
-
-- **Composed characters** (player, NPCs, creatures) go to **ProjectObject** (`Human/`, `Animal/`)
-- **Reusable animation assets** stay here
-- Depends on **ProjectMotionSystem**, NOT gameplay modules
+ProjectAnimation publishes reusable rigs, skeletal meshes, animation clips,
+and related skeleton-bound assets. Complete character definitions, their
+bindings, and assets specific to one character belong in
+[ProjectObject](../ProjectObject/README.md#design-specific-resources). The
+[resource ownership rule](../../../docs/architecture/principles.md#resource-ownership)
+applies to the animation assets independently of how many characters are spawned.
+The dependency on ProjectMotionSystem supplies reusable motion support.
 
 If you find yourself importing ProjectCharacter or ProjectGAS, STOP and move that logic to ProjectMotionSystem or ProjectCharacter.
 
@@ -103,7 +105,8 @@ Content/
 
 1. **May depend on Foundation + Systems only** - no Gameplay imports
 2. **If gameplay logic creeps in, move it** - to ProjectMotionSystem or ProjectCharacter
-3. **Skeleton-specific data stays here** - bone names, curve names, animation assets
+3. Keep reusable skeleton-family bindings and animation assets here. Keep bindings
+   specific to a concrete character with its ProjectObject definition.
 
 ## Dependencies
 
@@ -161,12 +164,11 @@ Content/
  2.  Use the `MotionPose` variables (Speed, Gait, Stance) to drive your State Machine.
  3.  **Do not cast to Character** inside the AnimBP (strict decoupling).
 
-## Orchestrator Registration
+## Module and Activation
 
-This plugin is registered via `dev_manifest.json`, NOT `Alis.uproject`.
-
-- `ProjectMotionSystem` - **AlwaysOn** (small code, many uses)
-- `ProjectAnimation` - **OnDemand** (heavy content)
+The [project descriptor](../../../Alis.uproject) enables ProjectAnimation.
+The [plugin descriptor](ProjectAnimation.uplugin) declares its runtime module
+and its ProjectMotionSystem dependency.
 
 ## Related Documentation
 

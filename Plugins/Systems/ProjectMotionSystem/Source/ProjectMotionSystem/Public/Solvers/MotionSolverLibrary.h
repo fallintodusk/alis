@@ -21,7 +21,7 @@ public:
 	 * @param Velocity Current velocity (modified)
 	 * @param DeltaTime Frame delta time
 	 * @param Stiffness Spring stiffness
-	 * @param Damping Damping ratio
+	 * @param Damping Unit-mass damping coefficient. Critical damping is 2 * sqrt(Stiffness).
 	 * @return Smoothed value
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Motion|Solvers")

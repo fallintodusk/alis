@@ -142,6 +142,16 @@
       "source_sha256": "1ea7f5e0d1693fabe47ebcda64513d0a356243cd0aa73e46c18339abd6c1e1f2"
     },
     {
+      "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige_Angled.uasset",
+      "artifact_sha256": "987ad44ba4dc2a301313926425808856386d85ba0e78e0842a4baf6b4d932c85",
+      "asset_class": "ObjectDefinition",
+      "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige_Angled",
+      "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
+      "source_json_hash_md5": "81f755d678e47999d1c5e0add8a45c70",
+      "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige_Angled.json",
+      "source_sha256": "18d93673806312fe7a7e7a869c201cebcd8cdb3d04f6dbbc46ee41bbca326628"
+    },
+    {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown.uasset",
       "artifact_sha256": "6d7b7ac31f5de6478ec05c0121b2721f7fc49b86373f70b393466da982480c68",
       "asset_class": "ObjectDefinition",
@@ -150,6 +160,16 @@
       "source_json_hash_md5": "fcbb53c8b8e86018ead569cf0805431a",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown.json",
       "source_sha256": "99749446ba703e985562073535bf2a61ecf598475befbd0ea8af63b91856f3b7"
+    },
+    {
+      "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown_Reverse.uasset",
+      "artifact_sha256": "1f93ac063f923fe77111091ca3a26217550e4c9249c99125d8156b7cc22a583b",
+      "asset_class": "ObjectDefinition",
+      "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown_Reverse",
+      "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
+      "source_json_hash_md5": "6d3ce25716bfccdd50df5d2a466ec101",
+      "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown_Reverse.json",
+      "source_sha256": "175e3f7e9dbdae7711f346818b3b41bdd9e45c9e00b645d88ca52657b96d64f6"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Frame/ComplexFrame_Inner_4_Slide/Door_Slide.uasset",
@@ -622,6 +642,16 @@
       "source_sha256": "4c0bf23f9469dfb882889f95eacd7560993c9ad0bd2d2ec8643042d3c7dd08ed"
     },
     {
+      "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Lay/Bed/DoubleBed/DoubleBed_2_Wooden/DoubleBed_2_Wooden.uasset",
+      "artifact_sha256": "12254f245d36af83759fccc972007e1aebafedcf64dca6c352966fe33252900a",
+      "asset_class": "ObjectDefinition",
+      "package_name": "/ProjectObject/HumanMade/Furniture/Lay/Bed/DoubleBed/DoubleBed_2_Wooden/DoubleBed_2_Wooden",
+      "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
+      "source_json_hash_md5": "951e6af18f1311bf9852ea320cc1a2ce",
+      "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Lay/Bed/DoubleBed/DoubleBed_2_Wooden/DoubleBed_2_Wooden.json",
+      "source_sha256": "a3df438d09a79d9695148bf82751e35888a5f3b4588d72fc5e77b4ebf55b3dcd"
+    },
+    {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Lay/Bed/SingleBed/BedBaby/BedBaby.uasset",
       "artifact_sha256": "77ab1a8132c8e4a4db9f50826ad90fb7ed4a15060e091dee3b0b60045fbac6b6",
       "asset_class": "ObjectDefinition",
@@ -702,6 +732,16 @@
       "source_sha256": "2ca720ce79fd6956577ea49918453195962de98c8bc5c710987d87d7c924c042"
     },
     {
+      "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenCabinet_Wall_OneDoor_Reverse.uasset",
+      "artifact_sha256": "f538d66f24dca80439eb1a9f47e3b966099f4e513e8fcece455a15901dac8392",
+      "asset_class": "ObjectDefinition",
+      "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenCabinet_Wall_OneDoor_Reverse",
+      "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
+      "source_json_hash_md5": "31dd44e3d3019bfedb37ca020e851d50",
+      "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenCabinet_Wall_OneDoor_Reverse.json",
+      "source_sha256": "8c634510372826faafd8138fbe3bdda310efa31b0078550cc3a255bd34140be4"
+    },
+    {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_8/KitchenCabinet_Base_TwoDoor_B_Set_1.uasset",
       "artifact_sha256": "e256ad3d9cdf78c25e010d78e09adad22a4d6946bc8c59feaa9039be5f87550d",
       "asset_class": "ObjectDefinition",
@@ -710,6 +750,16 @@
       "source_json_hash_md5": "8b4f0760ddb0b804dafb73227ea16cb6",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_8/KitchenCabinet_Base_TwoDoor_B_Set_1.json",
       "source_sha256": "d676c14fa720969372271d8711ef9e3616a7c1ac24eff3d655d0dd6bc8c4a678"
+    },
+    {
+      "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_1/Dresser_Classic.uasset",
+      "artifact_sha256": "f83753bd64206b406ec362c1e37f418d918de5938435d4e496d2cff00c454b2d",
+      "asset_class": "ObjectDefinition",
+      "package_name": "/ProjectObject/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_1/Dresser_Classic",
+      "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
+      "source_json_hash_md5": "229f067da2c3df759c515bae109e62ce",
+      "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_1/Dresser_Classic.json",
+      "source_sha256": "4735fb1ab3feba1fdf87232179a1cd26695eeb9c0b01f176f1e322f64917838e"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_2/Dresser_Classic_Wide.uasset",
@@ -740,6 +790,16 @@
       "source_json_hash_md5": "5ccd0a8266fcb941508a89dd03119c90",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Wardrobe/Hutch_Cabinet/WardrobeSlider2.json",
       "source_sha256": "d181ca26be58ecdd835f18e6e544cb6edd7f88e7d228649742cbc05bd7698197"
+    },
+    {
+      "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Wardrobe/Wardrobe_3/Wardrobe_Classic.uasset",
+      "artifact_sha256": "563cb2c00cbee03831602dd8e243f003c7991bddce16cdc71af18d92d86f6f1f",
+      "asset_class": "ObjectDefinition",
+      "package_name": "/ProjectObject/HumanMade/Furniture/Store/Wardrobe/Wardrobe_3/Wardrobe_Classic",
+      "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
+      "source_json_hash_md5": "d1580fa182245958377d2b9a0fd9eaf6",
+      "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Wardrobe/Wardrobe_3/Wardrobe_Classic.json",
+      "source_sha256": "813ab638bbb629d1794c6f5b96865759cfd3d04638bcd0ca4e6c6b2533f48d8c"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Table/Dining/Occasional/BedsideTable/BedsideTable.uasset",

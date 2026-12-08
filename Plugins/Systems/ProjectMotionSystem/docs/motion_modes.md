@@ -14,6 +14,9 @@ experimental, and the signals to watch in logs.
 - If MotionMode is omitted, kinematic is used and only KinematicConfig values apply.
 - Chaos config values in JSON do not enable Chaos by themselves.
 - Defaults come from component CDO (KinematicConfig Stiffness 100, Damping 20).
+- The kinematic hinge and slider use unit-mass spring coefficients.
+  Critical damping is `2 * sqrt(Stiffness)`. Unreal's spring solver advances
+  the motion across frame hitches while preserving the configured damping.
 - Legacy: Force Chaos Mode (bForceChaosMode) is deprecated, avoid in new content.
 - JSON overrides can still use legacy keys (e.g., Stiffness, HingePivotLocal);
   they map to KinematicConfig/ChaosConfig fields.

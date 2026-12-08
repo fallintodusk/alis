@@ -61,6 +61,8 @@ Optional fields on `FObjectMeshEntry` for skeletal assembly:
 An **item** is an ObjectDefinition that has `sections.item`.
 
 A **world pickup item** is an item that also has `Pickup` capability (can be picked up from world).
+Give the visible pickup a queryable collision shape that the player's simple overlap can find.
+For a static mesh using default collision complexity, author simple collision in the mesh.
 
 **Items without Pickup capability:** Vendor rewards, quest rewards, crafting outputs - they exist in inventory but may never exist as world actors.
 

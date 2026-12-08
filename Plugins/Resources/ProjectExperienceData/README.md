@@ -16,6 +16,10 @@ the component that interprets them: ProjectCore owns the `UProjectExperienceDefi
 data contract, ProjectLoading owns discovery/registration and load-request projection, and
 ProjectSinglePlay owns what a traversal token such as `PreviewFlight` means.
 
+Under the [resource ownership rule](../../../docs/architecture/principles.md#resource-ownership),
+an experience owns product configuration and references the world or other assets
+that it selects. Each referenced asset keeps its own authoring and acceptance owner.
+
 ## Why this is not ProjectWorldData
 
 ProjectWorldData owns geography and sourced semantic facts only. A traversal or product

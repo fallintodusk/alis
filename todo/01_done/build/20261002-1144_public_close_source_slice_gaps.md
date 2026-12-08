@@ -24,7 +24,7 @@ character's GASP dependency, and one operator-local environment fix.
   developers to create the Game Animation Sample project for the release's engine version and to
   move the content ALIS uses into the `MotionMatching` content plugin by hand (D5).
 
-**Still owned by the [3.0.0 release plan](../../00_current/00_release_3.0.0.md):**
+**Still owned by the [3.0.0 release plan](00_release_3.0.0.md):**
 - its Pre-candidate items: the payload closure, which adds a machine-readable external-dependency
   declaration for `/MotionMatching`, and the packaged console-variable checks;
 - R5.

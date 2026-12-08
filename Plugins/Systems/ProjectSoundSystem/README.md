@@ -4,7 +4,12 @@ Audio subsystem and sound orchestration for the Alis project.
 
 ## Purpose
 
-Provides game-wide audio logic: music management, ambient zones, occlusion, and sound coordination. **This plugin contains logic only - sound assets live in [ProjectAudio](../../Resources/ProjectAudio/README.md).**
+Owns game-wide playback, music transitions, ambient zones, and occlusion.
+[ProjectAudio](../../Resources/ProjectAudio/README.md) publishes shared audio
+assets and recipes. [ProjectObject](../../Resources/ProjectObject/README.md#design-specific-resources)
+owns concrete emitter definitions and sounds private to them. Territory data
+owns geographic assignments. See the
+[resource ownership rule](../../../docs/architecture/principles.md#resource-ownership).
 
 ### Procedural ambience
 
@@ -20,16 +25,6 @@ calls and one raven call. Each family has independent gain. The descriptor
 contains the controls owned by the
 [ProjectAudio source recipe](../../Resources/ProjectAudio/docs/audio_assets.md#procedural-ambience).
 Set the recipe on the actor and let the level own its lifetime.
-
-## Key Principle
-
-**Logic, not assets.** This plugin:
-- Manages music transitions (combat -> exploration -> menu)
-- Controls ambient sound zones
-- Handles audio occlusion and propagation
-- Provides sound playback utilities
-
-Does NOT contain WAV files, Sound Cues, or audio configuration assets.
 
 ## Folder Structure
 
@@ -80,10 +75,9 @@ Source/ProjectSoundSystem/
 
 ## Hard Rules
 
-1. **No audio assets** - WAVs, Cues, Attenuation go in ProjectAudio
-2. **No gameplay dependencies** - Don't import Combat, Vitals, etc.
-3. **GameInstance subsystem** - Lives for entire game session
-4. **Soft references** - Load sounds from ProjectAudio via soft refs
+1. Use soft references to published audio assets from their owning plugin.
+2. Keep SoundSystem independent of gameplay modules. Consuming features own their audio triggers.
+3. Keep session-wide playback state in the GameInstance subsystem and local playback lifetime with its owner.
 
 ## Dependencies
 

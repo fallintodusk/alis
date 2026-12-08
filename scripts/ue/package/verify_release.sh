@@ -12,7 +12,7 @@ MANIFEST="$ROOT/${VERIFICATION_PREFIX}SHA256SUMS.txt"
 SIGNATURE="$ROOT/${VERIFICATION_PREFIX}SHA256SUMS.txt.asc"
 PUBLIC_KEY="$ROOT/${VERIFICATION_PREFIX}ALIS_PUBLIC_KEY.asc"
 
-for tool in gpg gpgv sha256sum find sort sed grep cmp mktemp mkdir chmod rm head tr; do
+for tool in gpg gpgv sha256sum find sort sed grep cmp mktemp mkdir chmod rm awk; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "[FAIL] Required verification tool is missing: $tool" >&2
         exit 1
@@ -31,15 +31,27 @@ GNUPGHOME="$WORK/gnupg"
 mkdir "$GNUPGHOME"
 chmod 700 "$GNUPGHOME"
 
-FINGERPRINT=$(gpg --homedir "$GNUPGHOME" --batch --show-keys --with-colons "$PUBLIC_KEY" |
-    sed -n 's/^fpr:::::::::\([0-9A-Fa-f]*\):$/\1/p' | head -n 1 | tr '[:lower:]' '[:upper:]')
+KEYRING="$WORK/alis-public-keyring.gpg"
+gpg --homedir "$GNUPGHOME" --batch --dearmor --yes --output "$KEYRING" "$PUBLIC_KEY"
+KEY_RECORDS=$(gpg --homedir "$GNUPGHOME" --batch --with-colons --with-fingerprint --show-keys "$KEYRING")
+FINGERPRINT=$(printf '%s\n' "$KEY_RECORDS" | awk -F: '
+    $1 == "pub" { primaries++; awaiting = 1 }
+    $1 == "sec" { primaries++; awaiting = 0 }
+    $1 == "sub" { awaiting = 0 }
+    $1 == "fpr" && awaiting { fingerprint = $10; awaiting = 0 }
+    END {
+        if (primaries != 1 || fingerprint !~ /^[[:xdigit:]]+$/) exit 1
+        print toupper(fingerprint)
+    }
+') || {
+    echo "[FAIL] Public key bundle must contain exactly one primary key with a fingerprint." >&2
+    exit 1
+}
 [ "$FINGERPRINT" = "$EXPECTED_FINGERPRINT" ] || {
     echo "[FAIL] ALIS public-key fingerprint mismatch." >&2
     exit 1
 }
 
-KEYRING="$WORK/alis-public-keyring.gpg"
-gpg --homedir "$GNUPGHOME" --batch --dearmor --yes --output "$KEYRING" "$PUBLIC_KEY"
 gpgv --homedir "$GNUPGHOME" --keyring "$KEYRING" "$SIGNATURE" "$MANIFEST"
 
 (

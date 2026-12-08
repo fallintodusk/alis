@@ -6,7 +6,7 @@ This README describes the code-side composition model. Some folder examples refe
 
 ## Purpose
 
-- **ACTORS ONLY** - this plugin contains AActor classes that compose components
+- Owns concrete object definitions and composed actors
 - Placeable C++ actors for world objects
 - Composes capability components from ProjectObjectCapabilities
 - Composes motion components from ProjectMotionSystem
@@ -26,8 +26,9 @@ AHingedOpenable (+ Rotator)          UPowerableComponent (future)
 ASlidingOpenable (+ Slider)
 ```
 
-**Rule:** If you're creating a placeable world object, put it HERE.
-If you're creating a reusable capability (lock, health, power), put it in ProjectObjectCapabilities.
+ProjectObject owns the definition of a concrete placeable object. Reusable
+capabilities such as locks belong to ProjectObjectCapabilities. The system that
+interprets the definition owns its execution and runtime lifecycle.
 
 ## Architecture
 
@@ -89,20 +90,34 @@ relevant JSON files are staged.
 | `Template/` | Man-made static/interactive objects | Buildings, furniture, doors |
 | `Nature/` | Natural world objects | Rocks, trees (non-animated) |
 
-**NOTE:** Characters in `Human/` and `Animal/` REFERENCE assets from **universal asset libraries**:
+Concrete objects and characters reference assets from shared resource libraries:
 - ProjectAnimation (skeletal templates, animations, blendspaces)
 - ProjectMesh (static mesh parts)
 - ProjectMaterial (materials)
 - ProjectTexture (textures)
+- [ProjectElement](../ProjectElement/README.md) (reusable surface elements)
 
 They **compose** these universal assets into complete characters/objects.
 
-Material ownership follows the same universal/concrete split. A reusable material
-family, graph, or compiler archetype belongs to ProjectMaterial. A genuinely
-ObjectId-specific material or texture may remain beside that concrete entity and be
-selected by its mesh override. If the resource becomes reused, generalize and promote
-it to ProjectMaterial instead of teaching ProjectMaterial about the concrete object.
-ProjectObject never owns material compiler or archetype logic.
+### Design-specific resources
+
+The concrete design owns its `ObjectId`, composition, and private assets. Keep a
+private mesh, sound, effect, or animation close to the definition that uses it.
+The design owns which finish each mesh slot uses and any design-specific
+overrides. Keep a private atlas tied to the design's UV layout with its material
+binding and matching geometry. A roof design that uses shared rough asphalt
+references the published finish in its slot. All instances of the roof design
+can share that binding. [Surface ownership](../../../docs/architecture/principles.md#surface-ownership)
+
+Reference published shared assets from the corresponding [resource library](../README.md).
+An authored crow creature or placeable ambient emitter belongs here as a concrete
+definition. Its JSON selects shared calls from ProjectAudio and visual effects from
+ProjectVFX when those resources fit the design. Territory data owns the placement.
+A building design can similarly reference a standard frame from ProjectMesh and a
+procedural brick family from ProjectMaterial. Apply the
+[resource ownership rule](../../../docs/architecture/principles.md#resource-ownership)
+when promoting private assets. Compilers and runtime systems keep their own
+execution responsibilities.
 
 ## Dependency Flow
 

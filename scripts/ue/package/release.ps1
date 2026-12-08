@@ -23,8 +23,6 @@ param(
     [string]$MapLoadReport,
     [string]$ProductTerms,
     [string]$FinalPublicSourceRoot,
-    [string]$PublicRemoteUrl = "https://github.com/fallintodusk/alis.git",
-    [string]$PublicBranch = "main",
     [string]$GpgPath,
     [string]$GpgHome,
     [string]$SigningKeyFingerprint
@@ -173,11 +171,12 @@ function Remove-ObsoleteUnsignedRelease {
 function Remove-AutomaticReleaseInputs {
     param(
         [string]$InputRoot,
+        [string]$VersionInputRoot,
         [string]$ProjectTmpRoot,
         [bool]$UsesExplicitInputs
     )
 
-    if ($UsesExplicitInputs -or -not (Test-Path -LiteralPath $InputRoot)) {
+    if ($UsesExplicitInputs -or $InputRoot -ine $VersionInputRoot -or -not (Test-Path -LiteralPath $InputRoot)) {
         return
     }
     Assert-PathUnderRoot -Path $InputRoot -Root $ProjectTmpRoot -Description "Automatic release inputs"
@@ -185,13 +184,30 @@ function Remove-AutomaticReleaseInputs {
 }
 
 $ReleaseTag = "v$ReleaseVersion"
-$ResolvedInputRoot = Resolve-ProjectPath -Path $InputRoot -DefaultPath "tmp\release\inputs\$ReleaseTag"
+$ProjectTmpRoot = Join-Path $ProjectRoot "tmp"
+$ReleaseRoot = Join-Path $ProjectTmpRoot "release"
+$ManagedInputStore = Join-Path $ReleaseRoot "inputs"
+$VersionInputRoot = Join-Path $ManagedInputStore $ReleaseTag
+$ResolvedInputRoot = (Resolve-ProjectPath -Path $InputRoot -DefaultPath $VersionInputRoot).TrimEnd('\', '/')
+if ($InputRoot -and $ResolvedInputRoot -ine $VersionInputRoot) {
+    $Comparison = [StringComparison]::OrdinalIgnoreCase
+    if ($ResolvedInputRoot -ieq $ManagedInputStore -or
+        $ResolvedInputRoot.StartsWith("$ManagedInputStore\", $Comparison) -or
+        $ManagedInputStore.StartsWith("$ResolvedInputRoot\", $Comparison)) {
+        throw "InputRoot overlaps the managed release input store. Use $VersionInputRoot or a separate directory."
+    }
+}
 $ResolvedReleaseDir = Resolve-ProjectPath -Path $ReleaseDir -DefaultPath "tmp\release\$ReleaseTag"
 if ($CheckPolicy.DiagnosticOnly) {
     $DiagnosticRoot = Join-Path $ProjectRoot ('tmp/release/diagnostic/' + [Guid]::NewGuid().ToString('N'))
     $ResolvedInputRoot = Join-Path $DiagnosticRoot 'inputs'
     $ResolvedReleaseDir = Join-Path $DiagnosticRoot 'workspace'
 }
+Assert-PathUnderRoot -Path $ResolvedReleaseDir -Root $ProjectTmpRoot -Description "ReleaseDir"
+. (Join-Path $ScriptDir 'release_workspace_lock.ps1')
+$WorkspaceLock = Enter-ProjectReleaseWorkspaceLock -WorkspaceRoot $ResolvedReleaseDir
+try {
+
 $ExistingWorkspaceStatePath = Join-Path $ResolvedReleaseDir "release-workspace.json"
 $PolicyJson = & $Python.Source (Join-Path $ScriptDir "release_platforms.py") policy
 if ($LASTEXITCODE -ne 0) { throw "Unable to resolve release platform policy." }
@@ -215,9 +231,6 @@ else {
     Resolve-ProjectPath -Path $LinuxAcceptance -DefaultPath ""
 }
 $WorkspaceTool = Join-Path $ScriptDir "release_workspace.py"
-$ProjectTmpRoot = Join-Path $ProjectRoot "tmp"
-$ReleaseRoot = Join-Path $ProjectTmpRoot "release"
-Assert-PathUnderRoot -Path $ResolvedReleaseDir -Root $ProjectTmpRoot -Description "ReleaseDir"
 if ($Target -eq "Game" -and $SkipSigning) {
     throw "TARGET=game is a signing command and cannot be combined with RELEASE_SIGN=0."
 }
@@ -274,7 +287,7 @@ if ([version]$ReleaseVersion -ge [version]'3.0.0' -and
 }
 $SigningManifest = Join-Path $ResolvedGitHubDir "SHA256SUMS.txt"
 $Signature = Join-Path $ResolvedGitHubDir "SHA256SUMS.txt.asc"
-$GitHubVerifyArguments = @{ ReleaseDir = $ResolvedGitHubDir }
+$GitHubVerifyArguments = @{ ReleaseDir = $ResolvedGitHubDir; RequireExactInventory = $true }
 $GameProjections = @(if ($UseMultiPlatformSchema) {
     @(
         [PSCustomObject]@{ Platform = "windows-x86_64"; Directory = (Join-Path $ResolvedGameDir "windows-x86_64") },
@@ -397,11 +410,8 @@ if (-not (Test-Path -LiteralPath $ResolvedReleaseDir -PathType Container)) {
                 [string]::IsNullOrWhiteSpace([string]$AcceptanceStatus.composite))) {
             throw 'Performance reuse requires a current candidate with verified benchmark evidence.'
         }
-        $InputsToReplace = if ([string]::IsNullOrWhiteSpace($InputRoot)) { Join-Path $ReleaseRoot 'inputs' } else { $ResolvedInputRoot }
-        if (Test-Path -LiteralPath $InputsToReplace) {
-            Assert-PathUnderRoot -Path $InputsToReplace -Root $ProjectTmpRoot -Description 'InputRoot'
-            Remove-Item -LiteralPath $InputsToReplace -Recurse -Force
-        }
+        Remove-AutomaticReleaseInputs -InputRoot $ResolvedInputRoot -VersionInputRoot $VersionInputRoot `
+            -ProjectTmpRoot $ProjectTmpRoot -UsesExplicitInputs $UsesExplicitInputs
         Invoke-ProjectReleaseStage -Stage 'Public release inputs' -Operation {
             & (Join-Path $ScriptDir 'prepare_release_inputs.ps1') @PublicInputArguments
             if ($LASTEXITCODE -ne 0) { throw 'Automatic release input preparation failed.' }
@@ -546,18 +556,20 @@ $SignedGameProjectionCount = 0
 foreach ($GameProjection in $GameProjections) {
     $HasProjectionManifest = Test-Path -LiteralPath $GameProjection.Manifest -PathType Leaf
     $HasProjectionSignature = Test-Path -LiteralPath $GameProjection.Signature -PathType Leaf
-    if ($HasProjectionManifest -ne $HasProjectionSignature) {
+    $CanRetryChecksum = $HasProjectionManifest -and !$HasProjectionSignature -and !$HasSigningManifest -and
+        $Manifest.status -eq "ready_for_signature"
+    if ($HasProjectionManifest -ne $HasProjectionSignature -and -not $CanRetryChecksum) {
         throw "Game projection contains an incomplete signing result: $($GameProjection.Directory)"
     }
-    if ($HasProjectionManifest) {
+    if ($CanRetryChecksum -and -not $SkipSigning) {
+        Write-ProjectReleaseProgress -Status INFO -Stage "Game signing recovery" `
+            -Message "Found a game checksum from an interrupted signing attempt: $($GameProjection.Directory)."
+    }
+    if ($HasProjectionSignature) {
         $SignedGameProjectionCount++
     }
 }
 $AllGameProjectionsSigned = $SignedGameProjectionCount -eq $GameProjections.Count
-$AnyGameProjectionSigned = $SignedGameProjectionCount -gt 0
-if ($AnyGameProjectionSigned -and -not $AllGameProjectionsSigned) {
-    throw "Release workspace contains only a partially signed platform set."
-}
 
 if ($HasSigningManifest) {
     if ($SkipSigning) {
@@ -579,11 +591,8 @@ if ($HasSigningManifest) {
             }
         }
     }
-    Remove-AutomaticReleaseInputs `
-        -InputRoot $ResolvedInputRoot `
-        -ProjectTmpRoot $ProjectTmpRoot `
-        -UsesExplicitInputs $UsesExplicitInputs
     Write-Host "[OK] Existing signed release verified: $ResolvedReleaseDir" -ForegroundColor Green
+    Write-Host "Publish the source and verify the tag with: make mirror RTAG=$ReleaseTag"
     Complete-ProjectReleaseAttempt -Outcome 'signed_release_verified'
     exit 0
 }
@@ -607,7 +616,7 @@ elseif ($Manifest.performance_review.status -ceq 'not_run') {
 if ($PreparedThisRun -and -not $SkipSigning) {
     Write-ProjectReleaseProgress -Status WAIT -Stage 'Release review'
     Write-Host "[CHECKPOINT] Unsigned release prepared and verified: $ResolvedReleaseDir" -ForegroundColor Yellow
-    Write-Host "Review game\ and github\, then rerun:"
+    Write-Host "Review game\ and github\, then sign and verify locally:"
     Write-Host "  make release $ReleaseVersion"
     Complete-ProjectReleaseAttempt -Outcome 'review_pending'
     exit 0
@@ -623,51 +632,30 @@ if ($SkipSigning) {
     exit 0
 }
 
-$OwnedFinalPublicSource = $null
-$OwnedFinalPublicSourceParent = $null
-$SigningStage = 'Local signing and verification'
-$SigningClock = [Diagnostics.Stopwatch]::StartNew()
-$SigningFailure = $null
-Write-ProjectReleaseProgress -Status RUN -Stage $SigningStage
-try {
-    if ($Target -eq "All" -and $Manifest.status -eq "pending_owner_approval") {
-        $ResolvedFinalPublicSource = if ([string]::IsNullOrWhiteSpace($FinalPublicSourceRoot)) {
-            $FinalSourceParent = Join-Path $ProjectRoot "tmp\release\final-public-source"
-            $FinalSource = Join-Path $FinalSourceParent $ReleaseTag
-            $ResolvedFinal = [IO.Path]::GetFullPath($FinalSource)
-            Assert-PathUnderRoot `
-                -Path $ResolvedFinal `
-                -Root $FinalSourceParent `
-                -Description "Final public source checkout"
-            $OwnedFinalPublicSource = $ResolvedFinal
-            $OwnedFinalPublicSourceParent = $FinalSourceParent
-            if (Test-Path -LiteralPath $ResolvedFinal) {
-                Remove-Item -LiteralPath $ResolvedFinal -Recurse -Force
-            }
-            New-Item -ItemType Directory -Path $FinalSourceParent -Force | Out-Null
-            & git -c core.longpaths=true clone --no-tags --depth 1 --branch $PublicBranch `
-                $PublicRemoteUrl $ResolvedFinal
-            if ($LASTEXITCODE -ne 0) {
-                throw "Unable to resolve final public source branch $PublicBranch."
-            }
-            & git -C $ResolvedFinal config core.longpaths true
-            if ($LASTEXITCODE -ne 0) {
-                throw "Unable to persist long-path support in the final public source checkout."
-            }
-            $ResolvedFinal
-        }
-        else {
+if ($Target -eq "All") {
+    Invoke-ProjectReleaseStage -Stage 'Retained release source verification' -Operation {
+        $SourceRepository = if (-not [string]::IsNullOrWhiteSpace($FinalPublicSourceRoot)) {
             Resolve-ProjectPath -Path $FinalPublicSourceRoot -DefaultPath ""
         }
-        & $Python.Source (Join-Path $ScriptDir "finalize_release.py") `
-            --release-dir $ResolvedGitHubDir `
-            --final-public-source $ResolvedFinalPublicSource `
-            --branch $PublicBranch
-        if ($LASTEXITCODE -ne 0) {
-            throw "Final public source binding failed."
+        else {
+            Resolve-ProjectPath -Path $PublicSourceRoot -DefaultPath (Join-Path $ResolvedInputRoot "public-source")
         }
-        $Manifest = Read-ReleaseManifest -Directory $ResolvedGitHubDir
+        & {
+            $ErrorActionPreference = 'Continue'
+            $BindingOutput = @(& $Python.Source $WorkspaceTool reviewed-source --workspace-root $ResolvedReleaseDir `
+                --release-tag $ReleaseTag --source-root $SourceRepository 2>&1)
+            if ($LASTEXITCODE -ne 0) {
+                throw (($BindingOutput -join " ") -replace '^\[FAIL\] ', '')
+            }
+            Write-Host "[OK] Reviewed source for $ReleaseTag matches the retained Git tag."
+        }
     }
+}
+
+$SigningStage = 'Local signing and verification'
+$SigningClock = [Diagnostics.Stopwatch]::StartNew()
+Write-ProjectReleaseProgress -Status RUN -Stage $SigningStage
+try {
     if ($Manifest.status -eq "pending_owner_approval") {
         Invoke-PythonReleaseTool -Arguments @(
             "approve", "--release-dir", $ResolvedGitHubDir,
@@ -680,6 +668,7 @@ try {
     Invoke-PythonReleaseTool -Arguments @("verify", "--release-dir", $ResolvedGitHubDir, "--require-ready")
     if (-not $AllGameProjectionsSigned) {
         foreach ($GameProjection in $GameProjections) {
+            if (Test-Path -LiteralPath $GameProjection.Signature -PathType Leaf) { continue }
             $GameSignArguments = @{
                 ReleaseDir = $GameProjection.Directory
                 ApprovalDir = $ResolvedGitHubDir
@@ -706,6 +695,7 @@ try {
     if ($Target -eq "Game") {
         Remove-AutomaticReleaseInputs `
             -InputRoot $ResolvedInputRoot `
+            -VersionInputRoot $VersionInputRoot `
             -ProjectTmpRoot $ProjectTmpRoot `
             -UsesExplicitInputs $UsesExplicitInputs
         Write-Host "[OK] Signed game release is ready for distribution: $ResolvedGameDir" -ForegroundColor Green
@@ -764,6 +754,20 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "GitHub projection refresh failed."
         }
+        $SignArguments = @{ ReleaseDir = $RefreshedGitHub }
+        if ($GpgPath) { $SignArguments.GpgPath = $GpgPath }
+        if ($GpgHome) { $SignArguments.GpgHome = $GpgHome }
+        if ($SigningKeyFingerprint) { $SignArguments.SigningKeyFingerprint = $SigningKeyFingerprint }
+        & (Join-Path $ScriptDir "sign_release.ps1") @SignArguments
+        if (-not $?) {
+            throw "Release signing failed."
+        }
+        $GitHubVerifyArguments.ReleaseDir = $RefreshedGitHub
+        & (Join-Path $ScriptDir "verify_release.ps1") @GitHubVerifyArguments
+        if (-not $?) {
+            throw "Consumer-side release verification failed."
+        }
+
         Move-Item -LiteralPath $ResolvedGitHubDir -Destination $PreviousGitHub
         try {
             Move-Item -LiteralPath $RefreshedGitHub -Destination $ResolvedGitHubDir
@@ -780,58 +784,18 @@ try {
         }
     }
 
-    $SignArguments = @{ ReleaseDir = $ResolvedGitHubDir }
-    if ($GpgPath) { $SignArguments.GpgPath = $GpgPath }
-    if ($GpgHome) { $SignArguments.GpgHome = $GpgHome }
-    if ($SigningKeyFingerprint) { $SignArguments.SigningKeyFingerprint = $SigningKeyFingerprint }
-    & (Join-Path $ScriptDir "sign_release.ps1") @SignArguments
-    if (-not $?) {
-        throw "Release signing failed."
-    }
-    & (Join-Path $ScriptDir "verify_release.ps1") @GitHubVerifyArguments
-    if (-not $?) {
-        throw "Consumer-side release verification failed."
-    }
-    foreach ($GameProjection in $GameProjections) {
-        $ProjectionVerifyArguments = $GameProjection.VerifyArguments
-        & (Join-Path $ScriptDir "verify_release.ps1") @ProjectionVerifyArguments
-        if (-not $?) {
-            throw "Game projection verification failed: $($GameProjection.Platform)"
-        }
-    }
 }
 catch {
-    $SigningFailure = $_
     Write-ProjectReleaseProgress -Status FAIL -Stage $SigningStage -Clock $SigningClock `
         -ErrorMessage $_.Exception.Message
     throw
 }
-finally {
-    try {
-        if ($OwnedFinalPublicSource -and (Test-Path -LiteralPath $OwnedFinalPublicSource)) {
-            Assert-PathUnderRoot `
-                -Path $OwnedFinalPublicSource `
-                -Root $OwnedFinalPublicSourceParent `
-                -Description "Final public source checkout"
-            Remove-Item -LiteralPath $OwnedFinalPublicSource -Recurse -Force
-        }
-    }
-    catch {
-        if (!$SigningFailure) {
-            Write-ProjectReleaseProgress -Status FAIL -Stage $SigningStage -Clock $SigningClock `
-                -ErrorMessage $_.Exception.Message
-            throw
-        }
-        Write-ProjectReleaseProgress -Status FAIL -Stage 'Final public source cleanup' -ErrorMessage $_.Exception.Message
-    }
-}
 Write-ProjectReleaseProgress -Status PASS -Stage $SigningStage -Clock $SigningClock
 
-Remove-AutomaticReleaseInputs `
-    -InputRoot $ResolvedInputRoot `
-    -ProjectTmpRoot $ProjectTmpRoot `
-    -UsesExplicitInputs $UsesExplicitInputs
-
-Write-Host "[OK] Signed release is ready for upload: $ResolvedReleaseDir" -ForegroundColor Green
-Write-Host "[OK] No remote write was performed." -ForegroundColor Green
+Write-Host "[OK] Signed release verified locally: $ResolvedReleaseDir" -ForegroundColor Green
+Write-Host "Publish the source and verify the tag before uploading assets: make mirror RTAG=$ReleaseTag"
 Complete-ProjectReleaseAttempt -Outcome 'release_signed'
+}
+finally {
+    $WorkspaceLock.Dispose()
+}

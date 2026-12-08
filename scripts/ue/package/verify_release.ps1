@@ -178,17 +178,17 @@ function Resolve-PublicKeyPath {
     return $DownloadedPath
 }
 
-function Get-KeyFingerprint {
+function Get-PrimaryKeyFingerprint {
     param(
         [string]$ResolvedGpgPath,
-        [string]$ResolvedPublicKeyPath,
+        [string]$KeyringPath,
         [string]$TempGpgHomeArgument
     )
 
     $PreviousErrorActionPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $Output = & $ResolvedGpgPath --homedir $TempGpgHomeArgument --with-colons --show-keys $ResolvedPublicKeyPath 2>&1
+        $Output = & $ResolvedGpgPath --homedir $TempGpgHomeArgument --batch --with-colons --with-fingerprint --show-keys $KeyringPath 2>&1
         $GpgExitCode = $LASTEXITCODE
     }
     finally {
@@ -196,15 +196,18 @@ function Get-KeyFingerprint {
     }
 
     if ($GpgExitCode -ne 0) {
-        throw "gpg failed while reading the public key file: $ResolvedPublicKeyPath"
+        throw "gpg failed while inspecting the verification keyring: $KeyringPath"
     }
 
-    $FingerprintLine = $Output | Where-Object { $_ -like "fpr:*" } | Select-Object -First 1
-    if (-not $FingerprintLine) {
-        throw "No fingerprint was found in public key file: $ResolvedPublicKeyPath"
+    $KeyRecords = @($Output | ForEach-Object { [string]$_ } | Where-Object { $_ -cmatch '^(pub|sec|sub|fpr):' })
+    if (@($KeyRecords -cmatch '^(pub|sec):').Count -ne 1 -or $KeyRecords[0] -cnotlike 'pub:*') {
+        throw "Public key bundle must contain exactly one primary key."
+    }
+    if ($KeyRecords.Count -lt 2 -or $KeyRecords[1] -cnotmatch '^fpr:::::::::[0-9A-Fa-f]+:') {
+        throw "Public key bundle is missing the primary key fingerprint."
     }
 
-    return ($FingerprintLine -split ":")[9]
+    return ($KeyRecords[1] -split ":")[9]
 }
 
 function Build-VerificationKeyring {
@@ -215,7 +218,7 @@ function Build-VerificationKeyring {
         [string]$TempGpgHomeArgument
     )
 
-    & $ResolvedGpgPath --homedir $TempGpgHomeArgument --dearmor --yes --output $KeyringPath $ResolvedPublicKeyPath
+    & $ResolvedGpgPath --homedir $TempGpgHomeArgument --batch --dearmor --yes --output $KeyringPath $ResolvedPublicKeyPath
     if ($LASTEXITCODE -ne 0) {
         throw "gpg failed while building the verification keyring from $ResolvedPublicKeyPath."
     }
@@ -341,15 +344,14 @@ $TempGpgHomeArgument = ConvertTo-GpgHomeArgument -ResolvedGpgPath $ResolvedGpgPa
 
 try {
     $ResolvedPublicKeyPath = Resolve-PublicKeyPath -RequestedPath $PublicKeyPath -ResolvedReleaseDir $ResolvedReleaseDir -BundledFileName $BundledPublicKeyName -DownloadUrl $PublicKeyUrl -DownloadRoot $WorkingRoot
-    $ActualFingerprint = Get-NormalizedFingerprint -Fingerprint (Get-KeyFingerprint -ResolvedGpgPath $ResolvedGpgPath -ResolvedPublicKeyPath $ResolvedPublicKeyPath -TempGpgHomeArgument $TempGpgHomeArgument)
+    $VerificationKeyringPath = Join-Path $ResolvedTempGpgHome "alis-public-keyring.gpg"
+    Build-VerificationKeyring -ResolvedGpgPath $ResolvedGpgPath -ResolvedPublicKeyPath $ResolvedPublicKeyPath -KeyringPath $VerificationKeyringPath -TempGpgHomeArgument $TempGpgHomeArgument
+    $ActualFingerprint = Get-NormalizedFingerprint -Fingerprint (Get-PrimaryKeyFingerprint -ResolvedGpgPath $ResolvedGpgPath -KeyringPath $VerificationKeyringPath -TempGpgHomeArgument $TempGpgHomeArgument)
     $ExpectedNormalizedFingerprint = Get-NormalizedFingerprint -Fingerprint $ExpectedFingerprint
 
     if ($ActualFingerprint -ne $ExpectedNormalizedFingerprint) {
         throw "Public key fingerprint mismatch. Expected $ExpectedNormalizedFingerprint but found $ActualFingerprint."
     }
-
-    $VerificationKeyringPath = Join-Path $ResolvedTempGpgHome "alis-public-keyring.gpg"
-    Build-VerificationKeyring -ResolvedGpgPath $ResolvedGpgPath -ResolvedPublicKeyPath $ResolvedPublicKeyPath -KeyringPath $VerificationKeyringPath -TempGpgHomeArgument $TempGpgHomeArgument
 
     Write-Host ""
     Write-Host "============================================================" -ForegroundColor Cyan

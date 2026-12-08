@@ -1516,12 +1516,13 @@ bool FInteractionTargetResolver_AuthorityInteractRejectsOutOfRangeTargetTest::Ru
 {
 	(void)Parameters;
 
-	UWorld* World = InteractionTargetResolverTests::ResolveWorld(this);
-	TestNotNull(TEXT("Interaction targeting test world should resolve"), World);
-	if (!World)
+	FTestWorldWrapper Fixture;
+	if (!TestTrue(TEXT("Create an initialized game world"), Fixture.CreateTestWorld(EWorldType::Game))
+		|| !TestTrue(TEXT("Begin play before dispatching interface events"), Fixture.BeginPlayInTestWorld()))
 	{
 		return false;
 	}
+	UWorld* World = Fixture.GetTestWorld();
 
 	// Anti-cheat: server validation must reject a focused target that the pawn
 	// cannot plausibly reach. Range gate is InteractionRadius * 1.5 (default
@@ -1559,6 +1560,43 @@ bool FInteractionTargetResolver_AuthorityInteractRejectsOutOfRangeTargetTest::Ru
 		TEXT("Server validation must reject a target beyond InteractionRadius * 1.5"),
 		FarTarget.Capability->InteractionCallCount,
 		0);
+
+	FarTarget.Box->SetBoxExtent(FVector(650.0, 8.0, 8.0));
+	IInteractionComponentInterface::Execute_TryInteract(Interaction);
+	TestEqual(TEXT("The near face of an offset or large target is reachable"),
+		FarTarget.Capability->InteractionCallCount, 1);
+
+	FarTarget.Box->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
+	Interaction->Server_TryInteract(FarTarget.Actor, FarTarget.Box);
+	TestEqual(TEXT("A physics-only surface cannot extend reach"), FarTarget.Capability->InteractionCallCount, 1);
+	FarTarget.Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	FarTarget.Box->SetBoxExtent(FVector(900.0, 8.0, 8.0));
+	FVector ClosestPoint;
+	TestEqual(TEXT("The containing box produces the ambiguous zero result"),
+		FarTarget.Box->GetClosestPointOnCollision(ViewOrigin, ClosestPoint), 0.0f);
+	Interaction->Server_TryInteract(FarTarget.Actor, FarTarget.Box);
+	TestEqual(TEXT("Zero distance cannot extend reach to a distant origin"), FarTarget.Capability->InteractionCallCount, 1);
+	FarTarget.Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Interaction->Server_TryInteract(FarTarget.Actor, FarTarget.Box);
+	TestEqual(TEXT("Unavailable collision cannot extend reach"), FarTarget.Capability->InteractionCallCount, 1);
+
+	auto NearTarget = InteractionTargetResolverTests::SpawnInteractable(
+		World, TEXT("SOT_NearRangeTarget"), ViewOrigin + FVector(100.0, 0.0, 0.0), FVector(8.0));
+	ON_SCOPE_EXIT { if (NearTarget.Actor) { NearTarget.Actor->Destroy(); } };
+	if (!TestNotNull(TEXT("Nearby target capability"), NearTarget.Capability))
+	{
+		return false;
+	}
+	Interaction->Server_TryInteract(NearTarget.Actor, FarTarget.Box);
+	TestEqual(TEXT("A primitive owned by another actor cannot authorize interaction"),
+		NearTarget.Capability->InteractionCallCount, 0);
+	Interaction->Server_TryInteract(NearTarget.Actor, NearTarget.Box);
+	TestEqual(TEXT("The same target accepts its own reachable primitive"),
+		NearTarget.Capability->InteractionCallCount, 1);
+	NearTarget.Box->SetBoxExtent(FVector(150.0));
+	Interaction->Server_TryInteract(NearTarget.Actor, NearTarget.Box);
+	TestEqual(TEXT("An ambiguous distance still permits a nearby origin and bounds"),
+		NearTarget.Capability->InteractionCallCount, 2);
 	return true;
 }
 

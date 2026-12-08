@@ -14,8 +14,14 @@ to visual appearance; it does not infer geography, classification, physics, or
 gameplay truth. ProjectWorld consumes the accepted material manifest through a stable
 binding and never depends on `ProjectMaterialEditor`.
 
-Reusable material behavior belongs here. A visual that is meaningful only to one
-concrete object remains with that object's owner until reuse is demonstrated.
+ProjectMaterial owns shared shader graphs, functions, and layers, including
+tiling, blending, and wetness response. A recipe-backed family and the presets
+published through its accepted manifest stay together here. The aggregate
+family publishes a usable asphalt preset.
+[Asphalt preset recipe](Data/SurfaceRecipes/Aggregate/MI_ProjectAsphalt_Default.surface.json)
+
+See the [surface ownership rule](../../../docs/architecture/principles.md#surface-ownership)
+for standalone authored finishes, texture inputs, and object-specific bindings.
 
 ## Runtime boundary
 

@@ -737,7 +737,7 @@ def prepare_release(inputs: ReleaseInputs, output: Path, archive_paths: Iterable
         raise
 
 
-def verify_artifacts(root: Path, manifest: dict[str, Any]) -> None:
+def verify_artifacts(root: Path, manifest: dict[str, Any], *, allow_signing_files: bool = False) -> None:
     artifacts = manifest.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
         raise ReleaseError("Release manifest contains no artifacts")
@@ -766,6 +766,8 @@ def verify_artifacts(root: Path, manifest: dict[str, Any]) -> None:
         for path in root.rglob("*")
         if path.is_file()
     }
+    if allow_signing_files:
+        actual -= GENERATED_SIGNING_FILES - expected
     directories = [path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_dir()]
     if directories or actual != expected:
         raise ReleaseError(
@@ -775,7 +777,9 @@ def verify_artifacts(root: Path, manifest: dict[str, Any]) -> None:
         )
 
 
-def verify_release_manifest(root: Path, require_ready: bool = False) -> dict[str, Any]:
+def verify_release_manifest(
+    root: Path, require_ready: bool = False, *, allow_signing_files: bool = False
+) -> dict[str, Any]:
     manifest = read_json(root / "release_manifest.json")
     from release_performance import validate_release_performance
     try:
@@ -844,7 +848,7 @@ def verify_release_manifest(root: Path, require_ready: bool = False) -> dict[str
         if not isinstance(rights, dict) or rights.get("status") != "accepted":
             raise ReleaseError("Release rights review is not accepted")
     require_equal(manifest.get("unresolved_count"), 0, "release unresolved count")
-    verify_artifacts(root, manifest)
+    verify_artifacts(root, manifest, allow_signing_files=allow_signing_files)
     return manifest
 
 

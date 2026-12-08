@@ -86,12 +86,13 @@ IInteractionService::OnInteraction.Broadcast(Target, Instigator)
   (`GetActorEyesViewPoint`, no FOV interp / camera lag, BaseEyeHeight
   offset) landed the cone on slot B and either opened the wrong drawer or
   rejected everything as out-of-cone.
-- Server-side `ExecuteInteraction_ServerAuth` is now a validation gate, not
-  a re-resolver. It checks: target non-null, distance from pawn within
-  `InteractionRadius * 1.5` (anti-cheat range bound), target is actually
-  interactable (actor interface or capability components present). If
-  validation passes, dispatch goes through actor interface or capability
-  selector; the server then broadcasts `OnInteraction`.
+- The server checks reach from the pawn to the focused primitive's collision
+  surface, with a limit of `InteractionRadius * 1.5`. The primitive must
+  be registered and belong to the target. Only a positive, finite distance
+  from query-enabled collision can extend reach beyond the actor origin.
+  Otherwise both the component bounds and actor origin must be in range.
+  Actor-only interactions use the actor origin. The server broadcasts
+  `OnInteraction` after the actor interface or capability handles the input.
 - Hold interactions capture `(HoldTargetActor, HoldTargetComponent)` at
   hold start and dispatch that captured target on completion - the SOT
   for a hold is the target the player started the hold on, not whatever

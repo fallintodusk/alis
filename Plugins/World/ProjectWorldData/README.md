@@ -32,6 +32,11 @@ realization, manifest contracts/lifecycle logic, and runtime integration. The
 durable manifest documents produced by that logic stay in this data plugin.
 Generic schemas, generators, serializers, and validators are never copied here.
 
+The [resource ownership rule](../../../docs/architecture/principles.md#resource-ownership)
+applies when a territory places an ambient emitter, creature, or other object.
+WorldData owns the placement and site assignment. The object or resource owner
+keeps the definition and accepted assets referenced by that placement.
+
 The detailed authority, persistence, regeneration, and geospatial contracts
 live in
 [territory_generation.md](../ProjectWorld/docs/territory_generation.md).

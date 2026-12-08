@@ -1,34 +1,28 @@
 {
-  "$schema": "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
-  "schema_version": 1,
-  "scope_id": "actor_placement_territory_l_projectworldkazanterritory",
-  "generation": 1,
-  "owning_layer": "actor_placement",
-  "accepted_operation_id": "847ebc047d4f411bace460cb7bf5da36",
-  "accepted_at_utc": "2026-12-01T19:26:24.3279772+00:00",
-  "generator_fingerprint": "9896d142cc21cf4241b74d2403de2dc8d079a45aa4851391033d2e5c193b4c8a",
-  "input_identity": {
-    "compile_result_sha256": "none",
-    "actor_placement_profile_sha256": "d42e6e16637b9ad67a75dc1dc92b7a4053d437093dae9033c8abdf4cb2868d08",
-    "map_package": "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
-    "runtime_profile_sha256": "none",
-    "presentation_profile_sha256": "none"
-  },
-  "artifacts": [
-    {
-      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/7/MZ/2WZ1IZ25KALJUIH7QGSD81.uasset",
-      "kind": "external_actor",
-      "digest_kind": "sha256",
-      "digest": "01139026af15719df7cd81d2c9636361f92251a5b0430a56c16824664728ff83"
-    },
-    {
-      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/D/KT/972IN80PBVVR79RMFBHIV7.uasset",
-      "kind": "external_actor",
-      "digest_kind": "sha256",
-      "digest": "e7f30517d6436e579b07b9e96440b2952c09c41431939a9be9e18004b8d79b70"
-    }
-  ],
-  "consumer_references": [
-    "map_territory_l_projectworldkazanterritory"
-  ]
+    "$schema":  "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
+    "schema_version":  1,
+    "scope_id":  "actor_placement_territory_l_projectworldkazanterritory",
+    "generation":  1,
+    "owning_layer":  "actor_placement",
+    "accepted_operation_id":  "4ed3243531eb4e4abec0010eb5b57945",
+    "accepted_at_utc":  "2026-11-26T13:26:05.7967413+00:00",
+    "generator_fingerprint":  "9896d142cc21cf4241b74d2403de2dc8d079a45aa4851391033d2e5c193b4c8a",
+    "input_identity":  {
+                           "compile_result_sha256":  "none",
+                           "actor_placement_profile_sha256":  "b9fd82a4e3c2f108af6f844eee2fb6f4cf72db2cbf2f7dc2d675ad2bbc00ec5c",
+                           "map_package":  "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
+                           "runtime_profile_sha256":  "none",
+                           "presentation_profile_sha256":  "none"
+                       },
+    "artifacts":  [
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/7/MZ/2WZ1IZ25KALJUIH7QGSD81.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "ed5475ea8e397f2056eb6be293404b70cc55a51d96cf35133c4182c7eb641509"
+                      }
+                  ],
+    "consumer_references":  [
+                                "map_territory_l_projectworldkazanterritory"
+                            ]
 }

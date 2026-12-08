@@ -3,7 +3,7 @@
 	"Version": 1,
 	"VersionName": "1.0",
 	"FriendlyName": "ProjectElement",
-	"Description": "Common UI elements and widgets for ALIS",
+	"Description": "Reusable surface elements composed from materials and textures.",
 	"Category": "Resources",
 	"CreatedBy": "ALIS",
 	"CreatedByURL": "",

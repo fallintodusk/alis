@@ -2,12 +2,26 @@
 
 Reusable visual effect resources and the Editor compiler for ambient passages.
 
+## Ownership
+
+ProjectVFX publishes independently reusable effects and their recipes. An effect
+whose assets and attachment points only make sense for one concrete object stays
+beside that object's definition in [ProjectObject](../ProjectObject/README.md#design-specific-resources).
+An effect may package private render inputs, such as its own silhouette mesh, with
+its definition. Consumers reference the accepted effect. ProjectVFXSystem owns
+managed playback and lifetime. See the [resource ownership rule](../../../docs/architecture/principles.md#resource-ownership).
+
 The [passage schema](Data/Schemas/ambient-passage.schema.json) owns the JSON
 shape. The compiler builds a passage asset with an embedded native Niagara
 system, mesh, and material. The current renderer uses the original bird
 silhouette. Independent recipes can use that renderer with their own bands.
 [ProjectVFXSystem](../../Systems/ProjectVFXSystem/README.md) owns the runtime
 asset type and the actor that plays it.
+
+The [VisualBirds recipe](Data/Recipes/Ambient/VisualBirds.passage.json) defines a
+visual passage using distance, count, timing, and movement parameters. If a
+concrete crow design uses a shared flight effect, its definition and private
+assets belong to ProjectObject. ProjectVFX owns the independently reusable effect.
 
 ```mermaid
 flowchart LR

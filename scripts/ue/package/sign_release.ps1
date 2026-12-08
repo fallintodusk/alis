@@ -510,7 +510,6 @@ $ManifestRelativePath = if ($Projection -eq "Game") { "Verification\SHA256SUMS.t
 $SignatureRelativePath = if ($Projection -eq "Game") { "Verification\SHA256SUMS.txt.asc" } else { "SHA256SUMS.txt.asc" }
 $ManifestPath = Join-Path $ResolvedReleaseDir $ManifestRelativePath
 $SignaturePath = Join-Path $ResolvedReleaseDir $SignatureRelativePath
-Remove-Item $ManifestPath, $SignaturePath -Force -ErrorAction SilentlyContinue
 
 $HashLines = foreach ($Asset in $Assets) {
     $Hash = (Get-FileHash $Asset.FullName -Algorithm SHA256).Hash.ToLower()
@@ -522,12 +521,6 @@ $HashLines = foreach ($Asset in $Assets) {
     }
     "{0} *{1}" -f $Hash, $AssetName
 }
-
-[IO.File]::WriteAllText(
-    $ManifestPath,
-    (($HashLines -join "`n") + "`n"),
-    [Text.Encoding]::ASCII
-)
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
@@ -544,31 +537,48 @@ Write-Host "KEY_MIRROR    = $PublicKeyUrl"
 Write-Host "VERIFY_AFTER  = $(-not $SkipVerify)"
 Write-Host ""
 
-$SignArgs = @()
-if ($GpgHomeArgument) {
-    $SignArgs += @("--homedir", $GpgHomeArgument)
-}
-$SignArgs += @("--yes", "--armor", "--detach-sign", "--local-user", $SigningKeyFingerprint, $ManifestPath)
-
-& $ResolvedGpgPath @SignArgs
-if ($LASTEXITCODE -ne 0) {
-    throw "gpg failed while creating detached signature for $ManifestPath."
-}
-
+$EnvelopeStage = Join-Path (Join-Path $ProjectRoot "tmp\release\signing") ([Guid]::NewGuid().ToString("N"))
+[void][IO.Directory]::CreateDirectory($EnvelopeStage)
+$StagedManifest = Join-Path $EnvelopeStage "SHA256SUMS.txt"
+$StagedSignature = Join-Path $EnvelopeStage "SHA256SUMS.txt.asc"
 $Verified = $false
-if (-not $SkipVerify) {
-    $VerifyArgs = @()
+try {
+    [IO.File]::WriteAllText($StagedManifest, (($HashLines -join "`n") + "`n"), [Text.Encoding]::ASCII)
+    $GpgArgs = @()
     if ($GpgHomeArgument) {
-        $VerifyArgs += @("--homedir", $GpgHomeArgument)
+        $GpgArgs += @("--homedir", $GpgHomeArgument)
     }
-    $VerifyArgs += @("--verify", $SignaturePath, $ManifestPath)
-
-    & $ResolvedGpgPath @VerifyArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw "gpg failed while verifying $SignaturePath."
+    & $ResolvedGpgPath @GpgArgs --yes --armor --detach-sign --local-user $SigningKeyFingerprint $StagedManifest
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $StagedSignature -PathType Leaf)) {
+        throw "gpg failed while creating detached signature for $ManifestPath."
+    }
+    if (-not $SkipVerify) {
+        & $ResolvedGpgPath @GpgArgs --verify $StagedSignature $StagedManifest
+        if ($LASTEXITCODE -ne 0) {
+            throw "gpg failed while verifying $SignaturePath."
+        }
+        $Verified = $true
     }
 
-    $Verified = $true
+    # Move the signature last so an interrupted game promotion leaves a retryable checksum.
+    if (Test-Path -LiteralPath $SignaturePath -PathType Leaf) {
+        Remove-Item -LiteralPath $SignaturePath -Force
+    }
+    Move-Item -LiteralPath $StagedManifest -Destination $ManifestPath -Force
+    Move-Item -LiteralPath $StagedSignature -Destination $SignaturePath
+}
+finally {
+    try {
+        foreach ($stagedFile in $StagedManifest, $StagedSignature) {
+            if (Test-Path -LiteralPath $stagedFile -PathType Leaf) {
+                Remove-Item -LiteralPath $stagedFile -Force
+            }
+        }
+        [IO.Directory]::Delete($EnvelopeStage)
+    }
+    catch {
+        Write-Warning "Unable to clean signing scratch directory ${EnvelopeStage}: $($_.Exception.Message)"
+    }
 }
 
 $SummaryLines = @(

@@ -14,6 +14,11 @@ scratches. It does not own surface meaning, tint, roughness, wetness, metric sca
 consumer-specific blend policy; those belong to ProjectMaterial or the canonical
 domain owner.
 
+Publish a texture or atlas here when it has a reusable sampling contract of its
+own. An asphalt grain map that several finishes sample is a shared texture.
+Use the [surface ownership rule](../../../docs/architecture/principles.md#surface-ownership)
+for textures specific to an individual finish or to an object's UV layout.
+
 Closed JSON recipes select a reviewed algorithm and bounded structural parameters.
 They never serialize arbitrary Unreal expression graphs. Ordinary appearance changes
 therefore do not create another texture or function asset.

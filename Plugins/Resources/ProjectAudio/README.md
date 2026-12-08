@@ -4,11 +4,24 @@ Sound assets and audio utilities for the Alis project.
 
 ## Purpose
 
-Contains sound assets (WAV, Cues, Attenuation, SoundClasses) plus audio-specific utilities. **This plugin holds assets only - playback logic lives in [ProjectSoundSystem](../../Systems/ProjectSoundSystem/README.md).**
+Contains sound assets (WAV, Cues, Attenuation, SoundClasses) and resource-facing
+utilities. Managed playback lives in [ProjectSoundSystem](../../Systems/ProjectSoundSystem/README.md).
 
-## Key Principle
+## Ownership
 
-**Assets, not logic.** If you need audio managers, music transitions, or occlusion systems, put them in ProjectSoundSystem. This plugin only stores sound files and their immediate UE configurations.
+ProjectAudio owns independently reusable sounds, cues, and their native settings.
+A sound asset whose meaning depends on one concrete object, such as a signature
+sound synchronized to that object's animation, belongs beside that object in
+[ProjectObject](../ProjectObject/README.md#design-specific-resources). Object
+definitions select sounds and declare when to request them. ProjectSoundSystem
+owns managed playback, transitions, and occlusion. See the
+[resource ownership rule](../../../docs/architecture/principles.md#resource-ownership).
+
+A shared bird call and a reusable ambience with several layers both belong here.
+The [outdoor ambience recipe](Data/ProceduralAmbient/outdoor_ambience.json) defines
+a reusable wind and bird mix. A concrete emitter definition can select that mix.
+The [procedural ambience contract](docs/audio_assets.md#procedural-ambience) describes
+the existing cooked recipe and playback route.
 
 ## Folder Structure
 
@@ -57,7 +70,9 @@ Content/
 
 ## Dependencies
 
-- `ProjectCore` - Foundation (logging only)
+The [plugin descriptor](ProjectAudio.uplugin) declares the ProjectSoundSystem
+dependency. The [Runtime module](Source/ProjectAudio/ProjectAudio.Build.cs) uses
+Unreal's Core, CoreUObject, and Engine modules.
 
 ## Consumers
 
@@ -95,11 +110,10 @@ if (auto* SoundSystem = GetGameInstance()->GetSubsystem<UProjectSoundSubsystem>(
 // -> References /ProjectAudio/SFX/Impact/SC_Impact_Physical.uasset
 ```
 
-## Orchestrator Registration
+## Module and Activation
 
-This plugin is content-only and registered via `dev_manifest.json`.
-
-- **OnDemand** - Heavy audio content, loaded when needed
+The [plugin descriptor](ProjectAudio.uplugin) declares the ProjectAudio Runtime
+module. The [project descriptor](../../../Alis.uproject) controls project enablement.
 
 ## Documentation
 

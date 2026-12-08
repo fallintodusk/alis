@@ -34,6 +34,12 @@ remain persistent, versioned build products when downstream cook or runtime
 systems depend on them. They are replaced only by an accepted regeneration;
 scratch data and rejected candidates are the disposable outputs.
 
+Apply the [resource ownership rule](../architecture/principles.md#resource-ownership)
+to source recipes, authored assets, cooked projections, and accepted manifests.
+A concrete definition references published resources and keeps its private inputs
+with the definition. Schemas, execution configuration, and tests belong to the
+owners of the contracts they describe.
+
 Public transport follows the same ownership. The Git branch carries text that
 is inside its mirror boundary; approved persistent binaries and excluded source
 JSON travel in the verified developer payload selected by

@@ -32,12 +32,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $MirrorRoot 'mirror_to_github.sh') -Destination $scriptDir
 
     function Invoke-LinkedMirror {
+        param([string[]]$ExtraArguments = @())
+
         $priorPreference = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
             $output = @(& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass `
                 -File (Join-Path $scriptDir 'mirror_to_github.ps1') `
-                --dry-run --ephemeral-preview --force 2>&1)
+                --dry-run --ephemeral-preview --force @ExtraArguments 2>&1)
             return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = $output -join "`n" }
         }
         finally { $ErrorActionPreference = $priorPreference }
@@ -83,6 +85,16 @@ try {
         throw "Safe candidate did not pass through the main worktree patterns: $($run.Text)"
     }
     Write-Host '[OK] Linked worktree reads the main worktree patterns and passes a safe candidate.'
+
+    $previousMirrorSsh = $env:MIRROR_GIT_SSH_COMMAND
+    try {
+        $env:MIRROR_GIT_SSH_COMMAND = "sh -c 'echo mirror-ssh-fixture >&2; exit 53' --"
+        $run = Invoke-LinkedMirror -ExtraArguments @('--remote-url', 'git@mirror-probe.invalid:fixture.git')
+        if ($run.ExitCode -eq 0 -or $run.Text -notmatch 'mirror-ssh-fixture') {
+            throw "Generic mirror ignored the shared SSH command: $($run.Text)"
+        }
+    }
+    finally { $env:MIRROR_GIT_SSH_COMMAND = $previousMirrorSsh }
 
     $failures = New-Object System.Collections.Generic.List[string]
     function Test-MarkerRejected {

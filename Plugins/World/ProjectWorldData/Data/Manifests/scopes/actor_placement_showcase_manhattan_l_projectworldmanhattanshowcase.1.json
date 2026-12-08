@@ -1,34 +1,28 @@
 {
-  "$schema": "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
-  "schema_version": 1,
-  "scope_id": "actor_placement_showcase_manhattan_l_projectworldmanhattanshowcase",
-  "generation": 1,
-  "owning_layer": "actor_placement",
-  "accepted_operation_id": "2f481ea6856e4d9fa9176808e2e0f8d4",
-  "accepted_at_utc": "2026-12-01T19:33:15.0966931+00:00",
-  "generator_fingerprint": "9896d142cc21cf4241b74d2403de2dc8d079a45aa4851391033d2e5c193b4c8a",
-  "input_identity": {
-    "compile_result_sha256": "none",
-    "actor_placement_profile_sha256": "2bda71071d6670efb3dfb20586058bd67635838d07aa7889eaaee1107a8cdfa1",
-    "map_package": "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
-    "runtime_profile_sha256": "none",
-    "presentation_profile_sha256": "none"
-  },
-  "artifacts": [
-    {
-      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/2/H9/ZCBIR4SP1AKA29V2FNYDWR.uasset",
-      "kind": "external_actor",
-      "digest_kind": "sha256",
-      "digest": "bbc058b5897b38aa71f8f370e812a8443e339ab50bab670bf75bd7d9d36a6ffd"
-    },
-    {
-      "path": "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/DB/IY12IG5VNUCZ1WD3LJS0BG.uasset",
-      "kind": "external_actor",
-      "digest_kind": "sha256",
-      "digest": "4b12f2d92eb6966d1a2b0824d2691117d81efacff7af10fadf37650c112df438"
-    }
-  ],
-  "consumer_references": [
-    "map_showcase_manhattan_l_projectworldmanhattanshowcase"
-  ]
+    "$schema":  "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
+    "schema_version":  1,
+    "scope_id":  "actor_placement_showcase_manhattan_l_projectworldmanhattanshowcase",
+    "generation":  1,
+    "owning_layer":  "actor_placement",
+    "accepted_operation_id":  "90c54240972245979c13c2e999603a1d",
+    "accepted_at_utc":  "2026-11-26T13:27:04.7801035+00:00",
+    "generator_fingerprint":  "9896d142cc21cf4241b74d2403de2dc8d079a45aa4851391033d2e5c193b4c8a",
+    "input_identity":  {
+                           "compile_result_sha256":  "none",
+                           "actor_placement_profile_sha256":  "375bafb7cbafb10fedf50baa008b5731b3efd671fc7a54f667dd6e30f975b3a1",
+                           "map_package":  "/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase",
+                           "runtime_profile_sha256":  "none",
+                           "presentation_profile_sha256":  "none"
+                       },
+    "artifacts":  [
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase/3/DB/IY12IG5VNUCZ1WD3LJS0BG.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "eb6b2979d4942bbaa46b668c5520cc7ee7f9bbba077e437ed183bfd78f6453cc"
+                      }
+                  ],
+    "consumer_references":  [
+                                "map_showcase_manhattan_l_projectworldmanhattanshowcase"
+                            ]
 }

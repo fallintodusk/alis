@@ -12,7 +12,6 @@ $ReleaseDir = $TestRoot
 $WorkspaceRoot = Join-Path $TestParent "v2.0.98"
 $SchemaMismatchRoot = Join-Path $TestParent ("schema-mismatch-" + [Guid]::NewGuid().ToString("N"))
 $FinalRemote = Join-Path $TestParent ("final-source-fixture-" + [Guid]::NewGuid().ToString("N"))
-$FinalCheckout = Join-Path $TestParent "final-public-source\v2.0.97"
 $GuardCheckout = Join-Path $TestParent ('source-fixture-' + [Guid]::NewGuid().ToString('N'))
 $GuardPackageDir = Join-Path $GuardCheckout 'scripts\ue\package'
 $GuardScript = Join-Path $GuardPackageDir 'release.ps1'
@@ -37,24 +36,6 @@ if ($ReleaseSource -match '\bRead-Host\b' -or
 if ($ReleaseSource -notmatch '(?s)Invoke-PythonReleaseTool\s+-Arguments\s+@\(\s*"approve".*?"--approve-product-terms-and-rights"') {
     throw "The signed release command must record Product, terms, and rights approval automatically."
 }
-if ($ReleaseSource -notmatch 'git\s+-c\s+core\.longpaths=true\s+clone' -or
-    $ReleaseSource -notmatch 'git\s+-C\s+\$ResolvedFinal\s+config\s+core\.longpaths\s+true') {
-    throw "Final public checkout must enable and persist Windows long-path support."
-}
-if ($ReleaseSource -notmatch '(?s)finally\s*\{.*Remove-Item\s+-LiteralPath\s+\$OwnedFinalPublicSource\s+-Recurse\s+-Force') {
-    throw "Final public checkout must be removed after final source validation."
-}
-if ($ReleaseSource -notmatch '(?s)if \(\$HasSigningManifest\).*Consumer-side release verification failed.*Remove-AutomaticReleaseInputs' -or
-    $ReleaseSource -notmatch '(?s)sign_release\.ps1.*Consumer-side release verification failed.*Remove-AutomaticReleaseInputs') {
-    throw "Verified signed releases must remove their superseded automatic inputs."
-}
-$InputsCleanupIndex = $ReleaseSource.IndexOf('$InputsToReplace')
-$PublicGateIndex = $ReleaseSource.IndexOf("-Stage 'Public release inputs'")
-$PlayerGateIndex = $ReleaseSource.IndexOf("-Stage 'Player candidate validation'")
-if ($InputsCleanupIndex -lt 0 -or $PublicGateIndex -le $InputsCleanupIndex -or $PlayerGateIndex -le $PublicGateIndex) {
-    throw "Fresh automatic preparation must replace stale public inputs before the player build."
-}
-
 function Write-PendingRelease {
     param(
         [string]$Directory,
@@ -98,6 +79,7 @@ function Write-PendingRelease {
         status = $Status
         release_version = $ReleaseVersion
         release_tag = "v$ReleaseVersion"
+        public_source = @{ revision = ('a' * 40); tree = ('b' * 40) }
         unresolved_count = 0
         product_review = if ($Status -eq "ready_for_signature") {
             @{ status = "accepted" }
@@ -169,6 +151,7 @@ try {
     '# Fixture' | Set-Content -LiteralPath (Join-Path $GuardConfigDir 'ue_env.mk') -Encoding Ascii
     Copy-Item -LiteralPath $ReleaseScript, (Join-Path $PackageDir 'release_platforms.py'), `
         (Join-Path $PackageDir 'release_check_policy.ps1'), `
+        (Join-Path $PackageDir 'release_workspace_lock.ps1'), `
         (Join-Path $PackageDir 'release_progress.ps1'), (Join-Path $PackageDir 'prepare_release.py'), `
         (Join-Path $PackageDir 'release_workspace.py'), (Join-Path $PackageDir 'release_performance.py') `
         -Destination $GuardPackageDir
@@ -203,6 +186,7 @@ if ($ReleaseVersion -ne '3.0.2' -and -not (Test-Path -LiteralPath (Join-Path $ro
     throw "Fixture received source commit: $SourceCommit"
 }
 if ($SourceCommit -cne (& git -C $root rev-parse HEAD)) { throw 'Fixture received wrong source commit.' }
+if (Test-Path -LiteralPath $InputRoot) { throw 'Public input preparation received a nonempty destination.' }
 foreach ($directory in 'public-source', 'developer', 'reports') {
     New-Item -ItemType Directory -Path (Join-Path $InputRoot $directory) -Force | Out-Null
 }
@@ -283,8 +267,35 @@ exit 0
     Assert-Fails -MessagePattern "Fixture received source commit: $GuardHead" -Action {
         & $GuardScript -ReleaseVersion '3.0.0' -SkipSigning -SourceCommit $GuardHead
     }
+    $RetainedSource = Join-Path $GuardInputRoot 'v3.0.1\public-source'
+    $StaleInputRoot = Join-Path $GuardInputRoot 'v3.0.2'
+    New-Item -ItemType Directory -Path $RetainedSource, $StaleInputRoot | Out-Null
+    'retained reviewed source' | Set-Content -LiteralPath (Join-Path $RetainedSource 'fixture.txt') -Encoding Ascii
+    $RetainedBefore = Get-InventoryDigest -Directory $RetainedSource
+    $StaleInput = Join-Path $StaleInputRoot 'stale.txt'
+    'stale source' | Set-Content -LiteralPath $StaleInput -Encoding Ascii
+    foreach ($UnsafeInput in $GuardInputRoot, (Split-Path -Parent $RetainedSource)) {
+        Assert-Fails -MessagePattern '*InputRoot overlaps the managed release input store*' -Action {
+            & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning -InputRoot $UnsafeInput
+        }
+    }
+    $CustomInput = Join-Path $GuardCheckout 'tmp\custom-inputs'
+    New-Item -ItemType Directory -Path $CustomInput | Out-Null
+    'explicit input' | Set-Content -LiteralPath (Join-Path $CustomInput 'fixture.txt') -Encoding Ascii
+    $CustomBefore = Get-InventoryDigest -Directory $CustomInput
+    Assert-Fails -MessagePattern 'Public input preparation received a nonempty destination.' -Action {
+        & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning -InputRoot $CustomInput
+    }
+    if ((Get-InventoryDigest -Directory $CustomInput) -cne $CustomBefore) {
+        throw 'Fresh preparation modified an explicitly supplied input directory.'
+    }
     Assert-Fails -MessagePattern 'Fixture continued after the performance budget miss.' -Action {
         & $GuardScript -ReleaseVersion '3.0.2' -SkipSigning
+    }
+    if (!(Test-Path -LiteralPath $RetainedSource) -or
+        (Get-InventoryDigest -Directory $RetainedSource) -cne $RetainedBefore -or
+        (Test-Path -LiteralPath $StaleInput)) {
+        throw 'Fresh preparation must replace only the requested version inputs.'
     }
     & {
         $ErrorActionPreference = 'Continue'
@@ -436,13 +447,10 @@ exit 0
     if ($LASTEXITCODE -ne 0) {
         throw "Could not prepare final source cleanup fixture."
     }
-    Assert-Fails -MessagePattern "*Final public source binding failed*" -Action {
+    Assert-Fails -MessagePattern "*refs/tags/v2.0.97*" -Action {
         & $ReleaseScript `
             -ReleaseVersion "2.0.97" `
-            -PublicRemoteUrl $FinalRemote
-    }
-    if (Test-Path -LiteralPath $FinalCheckout) {
-        throw "Failed final public source validation left its checkout behind."
+            -FinalPublicSourceRoot $FinalRemote
     }
 
     Remove-Item -LiteralPath $ReleaseDir -Recurse -Force
@@ -522,8 +530,7 @@ exit 0
         & $ReleaseScript `
             -ReleaseVersion "2.0.96" `
             -ReleaseDir (Join-Path $TestParent "v2.0.96") `
-            -Target Game `
-            -PublicRemoteUrl (Join-Path $TestParent "must-not-be-read-public-remote")
+            -Target Game
     }
 
     Write-Host "[OK] Release entrypoint unsigned contract passed"

@@ -23,7 +23,7 @@ was removed. P4 is satisfied. No signing or publication occurred.
 
 The ledger is
 `tmp/release/r5/a4167f43b91403d69da0ad011aa85d319c1453e6/closure.json`.
-The [release router](../../00_current/00_release_3.0.0.md#current-state-and-next-steps) owns the
+The [release router](../build/00_release_3.0.0.md#owners-and-history) owns the
 operator walkthrough/review and R6 boundary. Absolute performance is
 inconclusive with explicit residual-risk acceptance; this is not performance PASS.
 
@@ -53,7 +53,7 @@ not a frozen release. The direct instancing-policy guard was committed at
 and evidence envelope are committed through `c3c006cf12757bf0040ba7e047d1f9476f138e30`.
 Independent focused R2 returned PASS at that clean HEAD. The frozen unsigned route at
 `f4cce29f3b41840790355c18eb5c5fd72cd8a806` stopped in Manhattan performance before the public
-projection. The [release router](../../00_current/00_release_3.0.0.md) owns that failure and the focused correction;
+projection. The [release router](../build/00_release_3.0.0.md) owns that failure and the focused correction;
 this task's P4 remains unverified.
 
 | Step | Runs | Verified by | Starts when |

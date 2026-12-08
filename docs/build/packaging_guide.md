@@ -46,19 +46,15 @@ to run an unsigned rehearsal while keeping local edits in place.
 2. Review `tmp/release/v2.0.0/game/` as the directly runnable game and
    `tmp/release/v2.0.0/github/` as the exact flat GitHub upload inventory.
    Machine reports remain outside `github/`.
-3. From native Windows, run the explicit reviewed release publication command:
+3. Finalize the same workspace with `make release 2.0.0`. That command is the
+   explicit Product/terms/rights approval action and signs and verifies locally.
+   See the [release transaction](../../scripts/ue/package/README.md#release-transaction).
+4. After local signing passes, publish the reviewed source from native Windows:
    ```powershell
    make mirror RTAG=v2.0.0
    ```
-   It publishes the exact reviewed public-source commit and matching tag through
-   the maintainer's SSH identity, then requires remote `main` and `v2.0.0` to
-   resolve to that commit. An existing identical remote tag is an idempotent
-   success; a conflicting tag fails closed and is never moved.
-4. Finalize the same workspace with `make release 2.0.0`. That command is the
-   explicit Product/terms/rights approval action. It refuses a changed public
-   Git tree, adds signed verification material to `game/`, rebuilds only the
-   affected Player archive, signs the flat `github/` inventory, verifies both
-   projections, and passes the only interactive prompt directly to GPG.
+   The [reviewed mirror contract](../../scripts/git/mirror/README.md#make-wrapper)
+   describes repository selection, publication, and retries.
 5. Ensure GitHub release immutability is enabled for the repository. Create a
    draft release using the signed `github/README.txt` as its body. Upload every
    signed file from `tmp/release/v2.0.0/github/`, compare each uploaded asset digest
@@ -268,16 +264,12 @@ Important implementation note:
 2. Run and inspect each exact unsigned platform below `game/`, then review the
    exact flat `github/` projection including its Developer payload, README, and
    terms.
-3. Commit/freeze the reviewed tracked source without changing the reviewed
-   public tree. Any public content drift returns to step 1.
+3. Run `make release 2.0.0` to approve and sign through the
+   [release transaction](../../scripts/ue/package/README.md#release-transaction).
 4. From native Windows, run `make mirror RTAG=v2.0.0` after the explicit
-   remote-write decision. It publishes and reads back the already-reviewed
-   source commit on `main` and the matching immutable tag.
-5. Run `make release 2.0.0`. The command invocation approves the exact prepared
-   Product, terms, and rights, proves the final public tree is unchanged, signs
-   both projections in one finalization pass, and consumer-verifies both. Only
-   GPG prompts.
-6. Upload only the files under `github/` after explicit remote authorization.
+   remote-write decision.
+5. Upload only the files under `github/` after source publication succeeds and
+   the upload is authorized.
 
 ## User Experience
 

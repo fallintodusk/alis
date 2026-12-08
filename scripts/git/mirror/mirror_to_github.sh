@@ -5,6 +5,10 @@
 # - secrets must stay outside the repository and outside the mirror
 set -euo pipefail
 
+if [[ -n "${MIRROR_GIT_SSH_COMMAND:-}" ]]; then
+  export GIT_SSH_COMMAND="$MIRROR_GIT_SSH_COMMAND"
+fi
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 REMOTE_URL="${MIRROR_REMOTE_URL:-}"

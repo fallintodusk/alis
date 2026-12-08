@@ -89,7 +89,7 @@ try {
         --quick-generate-key `
         "ALIS Release Test <test@localhost>" `
         ed25519 `
-        sign `
+        cert `
         0
     Assert-CommandSucceeded -Action "Test-key generation"
 
@@ -106,6 +106,35 @@ try {
         throw "Generated test key has no fingerprint"
     }
     $Fingerprint = ($FingerprintLine -split ":")[9]
+    & $GpgPath --homedir $GpgHomeArgument --batch --pinentry-mode loopback --passphrase "" `
+        --quick-add-key $Fingerprint ed25519 sign 0
+    Assert-CommandSucceeded -Action "Add legitimate signing subkey"
+
+    $UnrelatedUser = "Unrelated fixture <unrelated@localhost>"
+    & $GpgPath --homedir $GpgHomeArgument --batch --pinentry-mode loopback --passphrase "" `
+        --quick-generate-key $UnrelatedUser ed25519 sign 0
+    Assert-CommandSucceeded -Action "Generate unrelated test key"
+    $UnrelatedListing = & $GpgPath --homedir $GpgHomeArgument --batch --with-colons --list-secret-keys $UnrelatedUser
+    Assert-CommandSucceeded -Action "Inspect unrelated test key"
+    $UnrelatedFingerprint = (($UnrelatedListing | Where-Object { $_ -clike "fpr:*" } | Select-Object -First 1) -split ":")[9]
+    $BundleRoot = Join-Path $TestRoot "unrelated-signer"
+    New-Item -ItemType Directory -Path $BundleRoot | Out-Null
+    $Bundle = Join-Path $BundleRoot "ALIS_PUBLIC_KEY.asc"
+    & $GpgPath --homedir $GpgHomeArgument --armor --output $Bundle --export $Fingerprint $UnrelatedFingerprint
+    Assert-CommandSucceeded -Action "Export trusted and unrelated keys together"
+    $BundleChecksum = (Get-FileHash -LiteralPath $Bundle -Algorithm SHA256).Hash.ToLowerInvariant()
+    $BundleManifest = Join-Path $BundleRoot "SHA256SUMS.txt"
+    [IO.File]::WriteAllText($BundleManifest, "$BundleChecksum *ALIS_PUBLIC_KEY.asc`n", [Text.Encoding]::ASCII)
+    & $GpgPath --homedir $GpgHomeArgument --batch --armor --detach-sign --local-user $UnrelatedFingerprint $BundleManifest
+    Assert-CommandSucceeded -Action "Sign the fixture with the unrelated key"
+    $BundleAccepted = @()
+    try {
+        & $VerifyScript -ReleaseDir $BundleRoot -GpgPath $GpgPath -ExpectedFingerprint $Fingerprint -RequireExactInventory
+        $BundleAccepted += "PowerShell"
+    }
+    catch {
+        if ($_.Exception.Message -notlike "*exactly one primary key*") { throw }
+    }
 
     $ComponentManifestPath = Join-Path $ReleaseDir "effective-component-manifest.json"
     '{"schema":"alis-effective-component-manifest-v1"}' |
@@ -255,7 +284,9 @@ try {
         release_tag = "v2.0.89"
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $CoordinatedWorkspace "release-workspace.json") -Encoding Ascii
 
-    $PendingFullWorkspace = Join-Path $TestRoot "pending-full-workspace"
+    $PublicationRoot = Join-Path $TestRoot "publication"
+    $PendingFullWorkspace = Join-Path $PublicationRoot "v2.0.90"
+    New-Item -ItemType Directory -Path $PublicationRoot | Out-Null
     Copy-Item -LiteralPath $CoordinatedWorkspace -Destination $PendingFullWorkspace -Recurse
     $PendingFullGame = Join-Path $PendingFullWorkspace "game"
     $PendingFullGitHub = Join-Path $PendingFullWorkspace "github"
@@ -272,7 +303,8 @@ try {
         })
     Remove-Item -LiteralPath (Join-Path $PendingFullGitHub "release-rights-review.json")
 
-    $PendingFullSource = Join-Path $TestRoot "pending-full-source"
+    $PendingFullInput = Join-Path $PublicationRoot "inputs\v2.0.90"
+    $PendingFullSource = Join-Path $PendingFullInput "public-source"
     New-Item -ItemType Directory -Path $PendingFullSource -Force | Out-Null
     & git -c init.defaultBranch=main init -q $PendingFullSource
     & git -C $PendingFullSource config user.name "release-test"
@@ -281,14 +313,25 @@ try {
     & git -C $PendingFullSource add README.md
     & git -C $PendingFullSource commit -q -m "fixture"
     Assert-CommandSucceeded -Action "Pending full-release source fixture"
+    & git -C $PendingFullSource tag v2.0.90
+    Assert-CommandSucceeded -Action "Pending full-release tag"
     $PendingFullRevision = [string](& git -C $PendingFullSource rev-parse HEAD)
     $PendingFullTree = [string](& git -C $PendingFullSource rev-parse 'HEAD^{tree}')
     Assert-CommandSucceeded -Action "Pending full-release source identity"
-    $PendingFullManifest | Add-Member -NotePropertyName public_source -NotePropertyValue @{
+    & git -C $PendingFullSource tag v2.0.89 $PendingFullRevision
+    Assert-CommandSucceeded -Action "Approved full-release tag"
+    "later branch content" | Set-Content -LiteralPath (Join-Path $PendingFullSource "README.md") -Encoding Ascii
+    & git -C $PendingFullSource commit -qam "Advance main after tagging"
+    Assert-CommandSucceeded -Action "Pending full-release branch advanced beyond tag"
+    $PublicSource = @{
         revision = $PendingFullRevision
         tree = $PendingFullTree
         branch = "main"
-    } -Force
+    }
+    $CoordinatedManifest | Add-Member -NotePropertyName public_source -NotePropertyValue $PublicSource -Force
+    $CoordinatedManifest | ConvertTo-Json -Depth 10 |
+        Set-Content -LiteralPath $CoordinatedManifestPath -Encoding Ascii
+    $PendingFullManifest | Add-Member -NotePropertyName public_source -NotePropertyValue $PublicSource -Force
     $PendingFullManifest | ConvertTo-Json -Depth 10 |
         Set-Content -LiteralPath $PendingFullManifestPath -Encoding Ascii
     $PendingFullWorkspaceManifest = Get-Content `
@@ -299,10 +342,16 @@ try {
     $PendingFullWorkspaceManifest | ConvertTo-Json -Depth 4 |
         Set-Content -LiteralPath (Join-Path $PendingFullWorkspace "release-workspace.json") -Encoding Ascii
 
+    & python (Join-Path $PackageDir "prepare_release.py") approve --release-dir $PendingFullGitHub --approve-product-terms-and-rights
+    Assert-CommandSucceeded -Action "Approve the interrupted signing fixture"
+    $GameVerification = Join-Path $PendingFullGame "Verification"
+    New-Item -ItemType Directory -Path $GameVerification | Out-Null
+    "interrupted checksum" | Set-Content -LiteralPath (Join-Path $GameVerification "SHA256SUMS.txt") -Encoding Ascii
+
     $SignedOutput = @(& $ReleaseScript `
         -ReleaseVersion "2.0.90" `
         -ReleaseDir $PendingFullWorkspace `
-        -FinalPublicSourceRoot $PendingFullSource `
+        -InputRoot $PendingFullInput `
         -GpgPath $GpgPath `
         -GpgHome $GpgHome `
         -SigningKeyFingerprint $Fingerprint 6>&1)
@@ -313,6 +362,7 @@ try {
         Where-Object { $_ -match '^\[Release\] Progress log ' }) -replace '^\[Release\] Progress log ', ''
     $SignedEvents = @(Get-Content -LiteralPath $SignedJournal | ForEach-Object { $_ | ConvertFrom-Json })
     if ($SignedEvents[-1].outcome -ne 'release_signed' -or $SignedEvents[-1].status -ne 'PASS' -or
+        -not ($SignedEvents | Where-Object { $_.stage -eq 'Game signing recovery' -and $_.status -eq 'INFO' }) -or
         -not ($SignedEvents | Where-Object {
             $_.stage -eq 'Local signing and verification' -and $_.status -eq 'PASS'
         })) {
@@ -323,6 +373,84 @@ try {
         -not (Test-Path -LiteralPath (Join-Path $PendingFullGame "Verification\SHA256SUMS.txt.asc")) -or
         -not (Test-Path -LiteralPath (Join-Path $PendingFullGitHub "SHA256SUMS.txt.asc"))) {
         throw "Pending full release did not record full approval and sign both projections"
+    }
+
+    $Publisher = Join-Path $ProjectRoot "scripts\git\mirror\publish_reviewed_release_source.ps1"
+    $Remote = Join-Path $TestRoot "remote.git"
+    & git init --bare -q $Remote
+    Assert-CommandSucceeded -Action "Local publication remote"
+    $Publication = @{
+        ReleaseRoot = $PublicationRoot; ReleaseTag = "v2.0.90"; RemoteUrl = $Remote
+        GpgPath = $GpgPath; ExpectedFingerprint = $Fingerprint
+    }
+    if (Get-Command wsl.exe -ErrorAction SilentlyContinue) {
+        $SshProbe = Join-Path $TestRoot "fixture ssh.sh"
+        $ProbeBody = @'
+case "$1" in -G) exit 0;; esac
+printf '%s\n' "$@" > "$0.used"
+exit 53
+'@
+        [IO.File]::WriteAllText($SshProbe, $ProbeBody.Replace("`r`n", "`n") + "`n", [Text.Encoding]::ASCII)
+        $ProbeForWsl = "/mnt/" + $SshProbe.Substring(0, 1).ToLowerInvariant() +
+            $SshProbe.Substring(2).Replace('\', '/')
+        $PreviousMirrorSsh = $env:MIRROR_GIT_SSH_COMMAND
+        $PreviousGitSsh = $env:GIT_SSH_COMMAND
+        $RemoteRejected = $false
+        try {
+            $env:MIRROR_GIT_SSH_COMMAND = "sh '$ProbeForWsl'"
+            $env:GIT_SSH_COMMAND = "false"
+            $ProbePublication = $Publication.Clone()
+            $ProbePublication.RemoteUrl = "ssh://git@127.0.0.1:1/fixture.git"
+            try { & $Publisher @ProbePublication }
+            catch { $RemoteRejected = $_.Exception.Message -like "*Unable to resolve public release tag*" }
+            if (!$RemoteRejected -or !(Test-Path -LiteralPath "$SshProbe.used") -or
+                (Get-Content -LiteralPath "$SshProbe.used" -Raw) -notmatch 'fixture\.git' -or
+                $env:GIT_SSH_COMMAND -cne "false") {
+                throw "Reviewed mirror did not use the shared WSL SSH command for the exact remote."
+            }
+        }
+        finally {
+            $env:MIRROR_GIT_SSH_COMMAND = $PreviousMirrorSsh
+            $env:GIT_SSH_COMMAND = $PreviousGitSsh
+        }
+    }
+    $Signature = Join-Path $PendingFullGitHub "SHA256SUMS.txt.asc"
+    $SignatureBytes = [IO.File]::ReadAllBytes($Signature)
+    & $ReleaseScript -ReleaseVersion "2.0.90" -ReleaseDir $PendingFullWorkspace -InputRoot $PendingFullInput `
+        -GpgPath $GpgPath -GpgHome $GpgHome -SigningKeyFingerprint $Fingerprint
+    Assert-CommandSucceeded -Action "Verify an existing signed release"
+    if (!(Test-Path -LiteralPath $PendingFullSource) -or
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($Signature)) -cne [Convert]::ToBase64String($SignatureBytes)) {
+        throw "Rechecking a signed release changed the signature or removed its public source."
+    }
+    [IO.File]::WriteAllText($Signature, "invalid detached signature")
+    $SignatureRejected = $false
+    try { & $Publisher @Publication }
+    catch { $SignatureRejected = $_.Exception.Message -like "*verifying SHA256SUMS.txt.asc*" }
+    finally { [IO.File]::WriteAllBytes($Signature, $SignatureBytes) }
+    if (!$SignatureRejected -or @(& git -C $Remote for-each-ref).Count -ne 0) {
+        throw "An invalid release signature did not prevent publication."
+    }
+    & $Publisher @Publication
+    Assert-CommandSucceeded -Action "Publish signed release source"
+    if ((& git -C $Remote rev-parse 'refs/tags/v2.0.90^{commit}') -cne $PendingFullRevision) {
+        throw "Publication did not tag the exact signed release source."
+    }
+    & git -C $PendingFullSource push $Remote 'HEAD:refs/heads/main'
+    Assert-CommandSucceeded -Action "Advance the disposable public branch"
+    $AdvancedRevision = & git -C $Remote rev-parse refs/heads/main
+    & $Publisher @Publication
+    Assert-CommandSucceeded -Action "Retry reviewed publication"
+    if ((& git -C $Remote rev-parse refs/heads/main) -cne $AdvancedRevision) {
+        throw "A publication retry changed the advanced branch."
+    }
+    & git -C $Remote update-ref refs/tags/v2.0.90 $AdvancedRevision
+    Assert-CommandSucceeded -Action "Seed conflicting local fixture tag"
+    $ConflictRejected = $false
+    try { & $Publisher @Publication }
+    catch { $ConflictRejected = $_.Exception.Message -like "*already points to a different commit*" }
+    if (!$ConflictRejected -or (& git -C $Remote rev-parse refs/tags/v2.0.90) -cne $AdvancedRevision) {
+        throw "Reviewed publication did not preserve the conflicting tag."
     }
 
     $UnexpectedVerification = Join-Path $CoordinatedGame "Verification\unexpected.bin"
@@ -350,7 +478,6 @@ try {
         -ReleaseVersion "2.0.89" `
         -ReleaseDir $CoordinatedWorkspace `
         -Target Game `
-        -PublicRemoteUrl (Join-Path $TestRoot "must-not-be-read-public-remote") `
         -GpgPath $GpgPath `
         -GpgHome $GpgHome `
         -SigningKeyFingerprint $Fingerprint
@@ -366,6 +493,7 @@ try {
     & $ReleaseScript `
         -ReleaseVersion "2.0.89" `
         -ReleaseDir $CoordinatedWorkspace `
+        -FinalPublicSourceRoot $PendingFullSource `
         -GpgPath $GpgPath `
         -GpgHome $GpgHome `
         -SigningKeyFingerprint $Fingerprint
@@ -404,10 +532,7 @@ try {
     $MultiManifest.status = "pending_owner_approval"
     $MultiManifest.product_review = @{ status = "pending_owner_approval" }
     $MultiManifest.rights_review = @{ status = "pending_owner_approval" }
-    $MultiManifest | Add-Member -NotePropertyName public_source -NotePropertyValue @{
-        revision = "cccccccccccccccccccccccccccccccccccccccc"
-        tree = "dddddddddddddddddddddddddddddddddddddddd"
-    } -Force
+    $MultiManifest | Add-Member -NotePropertyName public_source -NotePropertyValue $PublicSource -Force
     $MultiManifest.PSObject.Properties.Remove("approval_scope")
     $MultiManifest.artifacts = @($MultiManifest.artifacts | Where-Object {
             $_.name -ne "release-rights-review.json"
@@ -440,6 +565,17 @@ try {
             shipping_executable_sha256 = (Get-FileHash -LiteralPath (Join-Path $MultiLinux "Alis\Binaries\Linux\Alis-Linux-Shipping") -Algorithm SHA256).Hash.ToLowerInvariant()
         }
     } -Force
+    $LinuxAcceptance = Join-Path $MultiGitHub "linux-acceptance.json"
+    @{ runtime_payload_tree_sha256 = [string]$MultiDigests[1] } | ConvertTo-Json |
+        Set-Content -LiteralPath $LinuxAcceptance -Encoding Ascii
+    $LinuxAcceptanceHash = (Get-FileHash -LiteralPath $LinuxAcceptance -Algorithm SHA256).Hash.ToLowerInvariant()
+    $MultiManifest.player_sources["linux-x86_64"].acceptance_artifact = "linux-acceptance.json"
+    $MultiManifest.player_sources["linux-x86_64"].acceptance_sha256 = $LinuxAcceptanceHash
+    $MultiManifest.artifacts += @{
+        name = "linux-acceptance.json"
+        byte_size = (Get-Item -LiteralPath $LinuxAcceptance).Length
+        sha256 = $LinuxAcceptanceHash
+    }
     $MultiManifest | ConvertTo-Json -Depth 10 |
         Set-Content -LiteralPath $MultiManifestPath -Encoding Ascii
     @{
@@ -451,11 +587,31 @@ try {
     } | ConvertTo-Json -Depth 4 |
         Set-Content -LiteralPath (Join-Path $MultiWorkspace "release-workspace.json") -Encoding Ascii
 
+    $MultiFullWorkspace = Join-Path $PublicationRoot "v9.9.1"
+    Copy-Item -LiteralPath $MultiWorkspace -Destination $MultiFullWorkspace -Recurse
+    $MultiFullInput = Join-Path $PublicationRoot "inputs\v9.9.1"
+    New-Item -ItemType Directory -Path $MultiFullInput | Out-Null
+    & git -C $PendingFullSource tag v9.9.1 $PendingFullRevision
+    Assert-CommandSucceeded -Action "Multi-platform candidate tag"
+    & git clone --quiet --no-hardlinks $PendingFullSource (Join-Path $MultiFullInput "public-source")
+    Assert-CommandSucceeded -Action "Retain multi-platform candidate source"
+    & $ReleaseScript -ReleaseVersion "9.9.1" -ReleaseDir $MultiFullWorkspace -InputRoot $MultiFullInput `
+        -GpgPath $GpgPath -GpgHome $GpgHome -SigningKeyFingerprint $Fingerprint
+    Assert-CommandSucceeded -Action "Sign full multi-platform release before publication"
+    $MultiRemote = Join-Path $TestRoot "multi-remote.git"
+    & git init --bare -q $MultiRemote
+    Assert-CommandSucceeded -Action "Local multi-platform publication remote"
+    & $Publisher -ReleaseRoot $PublicationRoot -ReleaseTag "v9.9.1" -RemoteUrl $MultiRemote `
+        -GpgPath $GpgPath -ExpectedFingerprint $Fingerprint
+    Assert-CommandSucceeded -Action "Publish signed multi-platform release"
+    if ((& git -C $MultiRemote rev-parse 'refs/tags/v9.9.1^{commit}') -cne $PendingFullRevision) {
+        throw "Multi-platform publication did not tag its signed source."
+    }
+
     & $ReleaseScript `
         -ReleaseVersion "9.9.1" `
         -ReleaseDir $MultiWorkspace `
         -Target Game `
-        -PublicRemoteUrl (Join-Path $TestRoot "must-not-be-read-multi-public-remote") `
         -GpgPath $GpgPath `
         -GpgHome $GpgHome `
         -SigningKeyFingerprint $Fingerprint
@@ -494,6 +650,18 @@ try {
             $ShellVerifierFixture.Substring(2).Replace('\', '/')
         & $Wsl.Source sh $WslVerifier $WslRoot
         Assert-CommandSucceeded -Action "Linux shell consumer verification"
+        $WslBundleRoot = "/mnt/" + $BundleRoot.Substring(0, 1).ToLowerInvariant() +
+            $BundleRoot.Substring(2).Replace('\', '/')
+        & {
+            $ErrorActionPreference = 'Continue'
+            $ShellBundleResult = @(& $Wsl.Source sh $WslVerifier $WslBundleRoot 2>&1) -join "`n"
+            if ($LASTEXITCODE -eq 0) {
+                $script:BundleAccepted += "Linux shell"
+            }
+            elseif ($ShellBundleResult -notlike "*exactly one primary key*") {
+                throw "Unexpected shell key-bundle verification result: $ShellBundleResult"
+            }
+        }
         "unexpected" | Set-Content -LiteralPath (Join-Path $MultiLinux "unexpected.bin") -Encoding Ascii
         $PreviousErrorAction = $ErrorActionPreference
         try {
@@ -508,6 +676,9 @@ try {
             throw "Linux shell verifier accepted an unsigned extra file"
         }
         Remove-Item -LiteralPath (Join-Path $MultiLinux "unexpected.bin")
+    }
+    if ($BundleAccepted.Count) {
+        throw "Unrelated signer was accepted from a mixed key bundle by: $($BundleAccepted -join ', ')."
     }
 
     New-Item -ItemType Directory -Path (Join-Path $GameDir "Alis\Content"), (Join-Path $GameDir "Engine\Content") -Force | Out-Null

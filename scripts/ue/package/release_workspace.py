@@ -58,7 +58,9 @@ def write_json_atomic(path: Path, value: dict[str, Any]) -> None:
 
 
 def release_manifest(workspace: Path) -> dict[str, Any]:
-    return release.verify_release_manifest(workspace / GITHUB_DIRECTORY)
+    github = workspace / GITHUB_DIRECTORY
+    signed = (github / "SHA256SUMS.txt").is_file() and (github / "SHA256SUMS.txt.asc").is_file()
+    return release.verify_release_manifest(github, require_ready=signed, allow_signing_files=signed)
 
 
 def platform_game_tree_digest(game: Path, platform: str) -> str:
@@ -255,7 +257,9 @@ def verify_release_identity_v2(workspace: Path, state: dict[str, Any], manifest:
         )
 
 
-def verify_workspace(workspace: Path, allowed_workspace_entries: set[str] | None = None) -> Path:
+def verified_workspace_manifest(
+    workspace: Path, allowed_workspace_entries: set[str] | None = None
+) -> dict[str, Any]:
     workspace = workspace.resolve()
     state_path = workspace / WORKSPACE_FILE
     state = read_json(state_path)
@@ -274,7 +278,57 @@ def verify_workspace(workspace: Path, allowed_workspace_entries: set[str] | None
         verify_release_identity_v2(workspace, state, manifest)
     else:
         raise release.ReleaseError(f"Unsupported release workspace schema: {schema!r}")
-    return state_path
+    return manifest
+
+
+def verify_workspace(workspace: Path, allowed_workspace_entries: set[str] | None = None) -> Path:
+    workspace = workspace.resolve()
+    verified_workspace_manifest(workspace, allowed_workspace_entries)
+    return workspace / WORKSPACE_FILE
+
+
+def reviewed_public_source(workspace: Path, tag: str, repository: Path, require_signed: bool) -> dict[str, str]:
+    github = workspace / GITHUB_DIRECTORY
+    if require_signed and not all((github / name).is_file() for name in ("SHA256SUMS.txt", "SHA256SUMS.txt.asc")):
+        raise release.ReleaseError(f"Finish local signing with make release {tag[1:]} before publishing {tag}")
+    manifest = verified_workspace_manifest(workspace)
+    release.require_equal(manifest.get("release_tag"), tag, "reviewed release tag")
+    release.require_equal(manifest.get("release_version"), tag[1:], "reviewed release version")
+    if require_signed:
+        release.require_equal(manifest.get("status"), "ready_for_signature", "reviewed release status")
+        release.require_equal(manifest.get("approval_scope", "full"), "full", "reviewed release approval scope")
+        distribution = manifest.get("player_distribution")
+        if not isinstance(distribution, dict):
+            raise release.ReleaseError("Reviewed release lacks the signed Player distribution")
+        game = workspace / GAME_DIRECTORY
+        games = (
+            [(game / platform, distribution[platform]) for platform in PLATFORM_KEYS]
+            if manifest["schema"] == "alis-release-manifest-v4"
+            else [(game, distribution)]
+        )
+        for game_root, signed in games:
+            for name, field in (
+                ("SHA256SUMS.txt", "signature_manifest_sha256"),
+                ("SHA256SUMS.txt.asc", "signature_sha256"),
+            ):
+                digest = release.sha256_file(game_root / "Verification" / name)
+                release.require_equal(digest, signed.get(field), f"{game_root.name} {name} distribution hash")
+    source = manifest.get("public_source")
+    if not isinstance(source, dict) or any(
+        re.fullmatch(r"[0-9a-f]{40}", str(source.get(key, ""))) is None
+        for key in ("revision", "tree")
+    ):
+        raise release.ReleaseError("Reviewed release manifest lacks a public Git commit or tree")
+    tag_ref = f"refs/tags/{tag}"
+    try:
+        tag_object = release.git_value(repository, "rev-parse", "--verify", tag_ref)
+    except release.ReleaseError as error:
+        raise release.ReleaseError(f"Unable to resolve retained public source {tag_ref}: {error}") from error
+    revision = release.git_value(repository, "rev-parse", "--verify", f"{tag_object}^{{commit}}")
+    tree = release.git_value(repository, "rev-parse", "--verify", f"{revision}^{{tree}}")
+    release.require_equal(revision, source["revision"], f"Reviewed public tag {tag} commit")
+    release.require_equal(tree, source["tree"], f"Reviewed public tag {tag} tree")
+    return {"revision": revision, "tag_object": tag_object, "github_dir": str(github.resolve())}
 
 
 def recover_github_projection(workspace: Path, accept_inconclusive_performance: bool = False) -> Path:
@@ -320,7 +374,7 @@ def recover_github_projection(workspace: Path, accept_inconclusive_performance: 
         or github.resolve().parent != workspace
     ):
         raise release.ReleaseError("Current GitHub projection is not a normal directory")
-    current_manifest = release.verify_release_manifest(github)
+    current_manifest = release_manifest(workspace)
     if current_manifest.get("performance_review", {}).get("status") == "inconclusive" and not accept_inconclusive_performance:
         raise release.ReleaseError("Recovery requires explicit inconclusive performance acceptance")
     verify_workspace(workspace, {backup.name})
@@ -412,6 +466,11 @@ def main() -> int:
     adopt_v2.add_argument("--linux-candidate-root", type=Path, required=True)
     verify = commands.add_parser("verify")
     verify.add_argument("--workspace-root", type=Path, required=True)
+    reviewed = commands.add_parser("reviewed-source")
+    reviewed.add_argument("--workspace-root", type=Path, required=True)
+    reviewed.add_argument("--release-tag", required=True)
+    reviewed.add_argument("--source-root", required=True, type=Path)
+    reviewed.add_argument("--require-signed", action="store_true")
     recover = commands.add_parser("recover-github")
     recover.add_argument("--workspace-root", type=Path, required=True)
     recover.add_argument("--accept-inconclusive-performance", action="store_true")
@@ -442,6 +501,11 @@ def main() -> int:
             )
         elif args.command == "verify":
             result = verify_workspace(args.workspace_root)
+        elif args.command == "reviewed-source":
+            print(json.dumps(reviewed_public_source(
+                args.workspace_root, args.release_tag, args.source_root, args.require_signed
+            )))
+            return 0
         elif args.command == "recover-github":
             result = recover_github_projection(args.workspace_root, args.accept_inconclusive_performance)
         else:

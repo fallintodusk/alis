@@ -53,6 +53,44 @@ published file.
 - Let code, schemas, configuration, and tests own machine-provable facts.
 - Use stable documentation for cross-file semantics, invariants, and rationale.
 
+### Resource Ownership
+
+- Own a resource by its semantic purpose. Publish independently reusable resources
+  through the matching [resource library](../../Plugins/Resources/README.md).
+  Keep resources specific to a concrete definition with that definition's owner.
+  File format, generation method, and the number of placed instances are independent
+  of ownership.
+- A composition can itself be a shared resource when consumers can use it
+  independently of a concrete definition. It references published shared inputs
+  and owns inputs specific to that composition.
+- Consumers use stable public references to published resources. Promote a private
+  asset when its inputs, identity, and lifecycle can be defined independently of
+  the original object. Migrate references and accepted manifests together so the
+  resource has one authoritative owner and, where generated, one write route.
+- Keep authoritative recipes and authored assets with their logical owner. That
+  owner controls acceptance of generated outputs and manifests. Compilers execute
+  the declared write route. Runtime systems own execution and runtime lifetime.
+- A concrete creature, prop, building design, or ambient emitter with an authored
+  object identity follows [ProjectObject's definition boundary](../../Plugins/Resources/ProjectObject/README.md#design-specific-resources).
+  Its definition can reference a shared sound mix, effect, mesh, or material. A
+  territory profile owns the geographic placement and site assignments.
+- A runtime actor that hosts a system's playback or generation belongs to that
+  system, including when the actor is placed directly in a level.
+
+#### Surface ownership
+
+| What the asset owns | Owner |
+|---|---|
+| An independently reusable texture, mask, or structural pattern that a shader samples | [ProjectTexture](../../Plugins/Resources/ProjectTexture/README.md#ownership) |
+| Shared shader behavior such as tiling, blending, or wetness, plus surface families and presets published through their recipe and manifest | [ProjectMaterial](../../Plugins/Resources/ProjectMaterial/README.md#ownership) |
+| A standalone authored finish that binds material behavior to chosen textures and settings, including inputs specific to that finish | [ProjectElement](../../Plugins/Resources/ProjectElement/README.md#ownership) |
+| A concrete object's surface assignment, object-specific overrides, and private inputs such as an atlas tied to its geometry or UVs | [ProjectObject](../../Plugins/Resources/ProjectObject/README.md#design-specific-resources) |
+
+A road and a roof can reference the same rough asphalt element. The element owns
+the finish and textures specific to it. Each object owns its material slot binding.
+A generated asphalt preset in a ProjectMaterial family stays with its recipe and
+accepted manifest. The publishing contract determines who owns the asset.
+
 ## Native Engine First
 
 Maximum reuse of relevant out-of-box Unreal Engine capabilities is mandatory.

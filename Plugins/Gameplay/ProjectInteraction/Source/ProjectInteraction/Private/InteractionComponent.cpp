@@ -656,19 +656,38 @@ void UInteractionComponent::ExecuteInteraction_ServerAuth(AActor* Target, UPrimi
 		return;
 	}
 
-	// Anti-cheat range gate. The client picked this target under aim cone + LOS;
-	// here we only need a generous bound so a malicious or stale client can't
-	// trigger interactions across the map. Use 1.5x InteractionRadius to absorb
-	// timing and pawn-vs-actor-origin offsets.
 	const float MaxInteractRange = FMath::Max(InteractionRadius, 1.0f) * 1.5f;
-	const float DistSq = FVector::DistSquared(Pawn->GetActorLocation(), Target->GetActorLocation());
-	if (DistSq > MaxInteractRange * MaxInteractRange)
+	const FVector PawnLocation = Pawn->GetActorLocation();
+	double Distance = FVector::Distance(PawnLocation, Target->GetActorLocation());
+	if (HitComponent)
+	{
+		if (!IsValid(HitComponent) || HitComponent->GetOwner() != Target || !HitComponent->IsRegistered())
+		{
+			UE_LOG(LogInteraction, Warning, TEXT("[%s] Rejected invalid interaction component on '%s'"),
+				*GetName(), *Target->GetActorNameOrLabel());
+			return;
+		}
+
+		const double BoundsDistance = FMath::Sqrt(HitComponent->Bounds.GetBox().ComputeSquaredDistanceToPoint(PawnLocation));
+		if (HitComponent->IsQueryCollisionEnabled())
+		{
+			FVector ClosestPoint;
+			const float SurfaceDistance = HitComponent->GetClosestPointOnCollision(PawnLocation, ClosestPoint);
+			// Zero can also mean non-convex geometry. Only a measured surface can extend reach.
+			if (FMath::IsFinite(SurfaceDistance) && SurfaceDistance > 0.0f)
+			{
+				Distance = SurfaceDistance;
+			}
+		}
+		Distance = FMath::Max(BoundsDistance, Distance);
+	}
+	if (!FMath::IsFinite(Distance) || Distance > MaxInteractRange)
 	{
 		UE_LOG(LogInteraction, Warning,
 			TEXT("[%s] ExecuteInteraction_ServerAuth: Target '%s' out of range (%.1f > %.1f cm)"),
 			*GetName(),
 			*Target->GetActorNameOrLabel(),
-			FMath::Sqrt(DistSq),
+			Distance,
 			MaxInteractRange);
 		return;
 	}

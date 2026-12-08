@@ -127,7 +127,7 @@ preference within their scope. Cite IDs elsewhere; never restate or renumber the
 Items owned elsewhere, named here so they are not lost:
 
 - The mirror manifest path defect, the hard-coded 2.0.0 release highlights, and the stale 2.0.0
-  default version belong to R4 in the [3.0.0 release router](../../00_current/00_release_3.0.0.md).
+  default version belong to R4 in the [3.0.0 release router](../../01_done/build/00_release_3.0.0.md).
 - The Linux acceptance route mismatch (WSL-only receipts in code against the native-host decision)
   and the hard-coded "tested ... under WSL2/WSLg" README line belong to the
   [parked Linux task](../../03_parked/build/20260917-1719_release_add_linux_player_support.md).

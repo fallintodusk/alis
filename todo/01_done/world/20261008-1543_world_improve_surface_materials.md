@@ -2,7 +2,7 @@
 
 **Status:** DONE - four defaults adopted; current packaged material-development proof and independent R2 PASS; Alignment/Q5 and final release remain separate
 **Scope:** recipe-owned surface integration and authorized Building/Road/Water corrections in Kazan/Manhattan; terrain conditioning, unknown crossings, optional backend activation and release acceptance remain gated
-**Release:** required 3.0.0 concern; release authority stays in the [release plan](../../00_current/00_release_3.0.0.md#authority-register)  
+**Release:** required 3.0.0 concern; release authority stays in the [release plan](../build/00_release_3.0.0.md#owners-and-history)\
 **Stable documentation owners:** [material generation](../../../Plugins/Resources/ProjectMaterial/docs/material_generation.md), [pattern generation](../../../Plugins/Resources/ProjectTexture/docs/pattern_generation.md), and [World territory contract](../../../Plugins/World/ProjectWorld/docs/territory_contract.md)
 
 ## Accepted material-development outcome
@@ -470,7 +470,7 @@ policy are owned by release-plan D19-D22. This task does not authorize those ope
     2026-10-15. Supersedes the preceding stub-only timing for this work.
 
 - **D50** Complete both required World concerns and final technical release
-  readiness under [release-plan D25](../../00_current/00_release_3.0.0.md#authority-register).
+  readiness under [release-plan D25](../build/00_release_3.0.0.md#owners-and-history).
   - Effect: finish exact packaged consumption/cost, collision, visibility and
     required integration while preserving the four accepted defaults and the
     accepted production texture backend. Necessary gated owner transactions,
@@ -486,7 +486,7 @@ policy are owned by release-plan D19-D22. This task does not authorize those ope
   correct demonstrated acceptance-probe defects at their existing owner. This
   does not adopt a new source, waive GPU limits or resolve geographic risk.
   - Source: operator's source-recovery reinvestigation and architecture correction,
-    2026-10-16; [release authority](../../00_current/00_release_3.0.0.md#authority-register).
+    2026-10-16; [release authority](../build/00_release_3.0.0.md#owners-and-history).
 
 - **D52** Resume full completion under release-plan D27, preserving accepted
   appearances and the production texture backend. Complete the independent
@@ -495,7 +495,7 @@ policy are owned by release-plan D19-D22. This task does not authorize those ope
   disposition. A diagnostic package does not close final geometry acceptance;
   no new performance waiver, artistic cycle or publication is authorized.
   - Source: operator's resume-and-complete request, 2026-10-16;
-    [release authority](../../00_current/00_release_3.0.0.md#authority-register).
+    [release authority](../build/00_release_3.0.0.md#owners-and-history).
 
 D50 supersedes the following historical stop-before-rollout qualification for
 necessary operations whose source/acceptance gates pass. D42 continues the readiness work beyond material-only implementation. D39 remains

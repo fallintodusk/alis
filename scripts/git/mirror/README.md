@@ -440,18 +440,22 @@ make mirror RTAG=v2.0.0
 ```
 
 `RTAG` is the only switch into reviewed release publication. It is valid only as
-`vX.Y.Z` and must match the pending reviewed release.
-The command requires the local tag and reviewed manifest to identify the same
-commit. It preflights the remote tag, publishes the branch and an absent tag in
-one atomic push, and reads both identities back. An existing tag on the same
-commit is an idempotent success. A tag on any other commit fails closed and is
-never force-moved. `RTAG` cannot be combined with `force` or generic `MIRROR_*`
-projection arguments, and the release-tag route is native Windows only.
+`vX.Y.Z` and selects that exact signed workspace. Before contacting the remote,
+publication requires full release approval, verifies the signed GitHub
+inventory with the release key, and checks that the retained local tag
+identifies the commit and tree in the signed release manifest. Publication
+preflights the remote tag, publishes the branch and
+an absent tag atomically, and reads both identities back. A matching remote
+tag already in the branch history makes a retry a no-op, even after the
+branch advances. A conflicting tag blocks publication.
 
-The later `make release X.Y.Z` still compares the final public Git tree before
-recording the operator's approval and signing. Only GPG prompts. The complete
-operator sequence is owned by the
-[release transaction](../../ue/package/README.md#release-transaction).
+Both Make modes use the same mirror remote and WSL SSH configuration.
+Set `MIRROR_REMOTE_URL` to select another repository. Set
+`MIRROR_GIT_SSH_COMMAND` to override the SSH command in WSL for either mode.
+Reviewed publication keeps workspace and signature verification on Windows.
+`RTAG` requires native Windows and cannot be combined
+with `force` or generic mirror projection arguments. Follow the
+[release transaction](../../ue/package/README.md#release-transaction) for signing.
 
 The 2.0.0 release acceptance route uses native Windows PowerShell/Make. The WSL
 Make branch remains the generic mirror route and is not evidence for this

@@ -10,8 +10,8 @@ may publish the same signed game to another authorized channel:
 ```powershell
 make release X.Y.Z RELEASE_SIGN=0
 # Review tmp/release/vX.Y.Z/game and tmp/release/vX.Y.Z/github.
-make mirror RTAG=vX.Y.Z
 make release X.Y.Z
+make mirror RTAG=vX.Y.Z
 # Manually upload every file from tmp/release/vX.Y.Z/github.
 make publish itch
 ```
@@ -29,14 +29,29 @@ review directory in either signing mode.
 Fresh 3.0.0 or later releases check the pinned World Python immediately after
 source admission. A host failure stops before candidate validation or input
 replacement.
-After human review, explicit `RTAG` selects the mirror-owned reviewed publication
-route; bare `make mirror` remains generic. The final signed invocation is the
-explicit Product/terms/rights approval action: it refuses a changed public Git
-tree, records approval, signs the exact prepared bytes, and consumer-verifies
-both projections. It adds verification sidecars to `game/`, rebuilds only the
-Player transport archive in `github/`, then signs the flat GitHub inventory.
-The only interactive prompt is GPG itself. See the
-[mirror command contract](../../git/mirror/README.md#make-wrapper).
+After human review, rerun `make release X.Y.Z` to approve the exact Product,
+terms, and rights and sign locally. Full signing checks the retained local Git
+tag against the reviewed commit and tree before approval or GPG. It signs and
+verifies `game/`, then signs and verifies a staged `github/` projection before
+replacing the workspace's unsigned projection. GPG writes and verifies the
+checksum and signature in scratch before promotion. On retry, an approved
+workspace with an unsigned GitHub projection can regenerate a game checksum
+left without its signature. An unmatched signature requires inspection.
+Full signing keeps its local inputs available for publication.
+
+Release and reviewed mirror publication share an exclusive workspace lock.
+The OS releases its handle when the operation finishes or exits. When a
+command reports that the workspace is busy, retry after the active operation
+finishes.
+
+Run `make mirror RTAG=vX.Y.Z` after local signing and verification. Upload the
+signed assets after that command confirms the public tag. The
+[mirror command contract](../../git/mirror/README.md#make-wrapper) owns publication
+checks and retries.
+
+Run the Windows handoff regression with
+`python -m unittest discover -s scripts/ue/package/tests -p test_reviewed_release_handoff.py`.
+It assembles both supported workspace generations and uses a disposable Git remote.
 
 To check a commit while keeping local edits in place, run:
 
@@ -236,7 +251,7 @@ key input. Developers and players run the bundled public verifier; they never
 need the private key.
 
 For a tagged public source release, generate
-`effective-component-manifest.json` from the clean public tag before signing:
+`effective-component-manifest.json` from the clean local candidate tag before signing:
 
 ```powershell
 python scripts/ue/check/governance/generate_component_manifest.py `
@@ -313,10 +328,12 @@ after every check passes. The promoted reports record the source commit. Caught
 failures remove only their own worktree and verification checkout. An interrupted
 projection checkout is recovered on the next run only when its receipt, Git
 registration, HEAD, detached state, and dead owner agree; ambiguous or active
-paths are left for inspection. Starting a fresh automatic review replaces prior
-automatic input trees, so only its promoted public-source repository remains.
-That input tree is retained for reviewed mirror publication, then removed after
-the signed release passes consumer verification.
+paths are left for inspection. Fresh automatic preparation replaces only the
+requested version's input tree. Each version retains its own public-source
+repository for publication and retry. A custom input destination for fresh
+preparation must be absent.
+Keep the input tree with the signed full release through mirror publication
+and any publication retry.
 `-PublicAssetRoot` is an explicit test/diagnostic seam for asset discovery.
 Resume/signing uses the already reviewed workspace.
 [World pipeline layers](../../../docs/testing/world_pipeline_layers.md) owns
@@ -651,7 +668,9 @@ Defaults:
 
 - uses explicit `-PublicKeyPath` first, then bundled `ALIS_PUBLIC_KEY.asc`
 - falls back to `https://fall.is/assets/security/public-key.asc` only for older releases without a bundled key
-- checks fingerprint `3B9885F0C2D8D927C27FAB58F61A530034CFB5E7`
+- requires exactly one primary key in the verification keyring and pins it to
+  fingerprint `3B9885F0C2D8D927C27FAB58F61A530034CFB5E7` by default
+- accepts signing subkeys that GPG validates under that primary key
 - passes a temporary GPG home explicitly to all public-key operations, so it does not initialize or modify the user's main keyring
 - verifies both the detached signature and every asset hash listed in
   `SHA256SUMS.txt` by default
@@ -706,7 +725,8 @@ scripts\ue\package\verify_release.bat -ReleaseDir <release-dir>
 
 Linux-native consumer verification for the flat GitHub asset set and the
 signed Linux game tree. It checks the canonical ALIS key fingerprint, detached
-signature, every SHA-256 entry, and exact inventory without PowerShell.
+signature, every SHA-256 entry, and exact inventory without PowerShell. It
+applies the same single-primary-key policy as the PowerShell verifier.
 
 Linux release eligibility requires copying the GitHub-shaped TAR parts to the
 native Ubuntu acceptance host's local Linux filesystem before verification,
