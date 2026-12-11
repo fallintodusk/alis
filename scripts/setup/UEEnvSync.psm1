@@ -188,29 +188,6 @@ function Get-UEMachineLocalJsonPlan {
                     -NotePropertyValue $winRoot
             }
         }
-        if ($item.Kind -eq "mcp" -and $doc.PSObject.Properties["mcpServers"]) {
-            # Expansion branch (single derivation path): UE_EDITOR_CMD uses
-            # ${UE_PATH}; env comes from settings env + persistent user env.
-            $mcpProjectRoot = (Split-Path -Parent `
-                ([IO.Path]::GetFullPath($item.Path))) -replace '\\', '/'
-            foreach ($srv in $doc.mcpServers.PSObject.Properties) {
-                $envNode = $srv.Value.PSObject.Properties["env"]
-                if ($envNode -and $envNode.Value.PSObject.Properties["UE_EDITOR_CMD"]) {
-                    $envNode.Value.UE_EDITOR_CMD =
-                        '${UE_PATH}/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
-                }
-                if ($srv.Name -eq "blueprint-mcp" -and $envNode) {
-                    if ($envNode.Value.PSObject.Properties["UE_PROJECT_DIR"]) {
-                        $envNode.Value.UE_PROJECT_DIR = $mcpProjectRoot
-                    } else {
-                        $envNode.Value | Add-Member `
-                            -NotePropertyName "UE_PROJECT_DIR" `
-                            -NotePropertyValue $mcpProjectRoot
-                    }
-                }
-            }
-        }
-
         $newRaw = ($doc | ConvertTo-Json -Depth 32) + "`n"
         # Compare parsed forms to stay idempotent across formatting.
         $oldNorm = ($raw | ConvertFrom-Json | ConvertTo-Json -Depth 32)
@@ -316,6 +293,25 @@ function Sync-UEMachineLocalJson {
     return @{ Changed = @($applied | ForEach-Object { $_.Path }); Blockers = @() }
 }
 
+function Get-UEBundledDotnetRelativePath {
+    param([Parameter(Mandatory)][string]$LauncherRoot)
+
+    $root = [IO.Path]::GetFullPath($LauncherRoot).TrimEnd('\')
+    Push-Location -LiteralPath (Join-Path $root 'Engine\Build\BatchFiles') -ErrorAction Stop
+    try {
+        $result = & $env:ComSpec /d /c 'set "UE_DOTNET_VERSION="&&set "UE_USE_SYSTEM_DOTNET=0"&&set "DOTNET_ROOT="&&call GetDotnetPath.bat >nul &&set DOTNET_ROOT'
+        if ($LASTEXITCODE -ne 0) { throw "GetDotnetPath.bat failed for $root" }
+    } finally { Pop-Location }
+    $selection = @($result | Where-Object { $_ -like 'DOTNET_ROOT=*' })
+    if ($selection.Count -ne 1) { throw "Expected one bundled DOTNET_ROOT from $root" }
+    $sdk = [IO.Path]::GetFullPath($selection[0].Substring('DOTNET_ROOT='.Length))
+    if (!$sdk.StartsWith("$root\Engine\Binaries\ThirdParty\DotNet\", [StringComparison]::OrdinalIgnoreCase) -or
+        !(Test-Path -LiteralPath (Join-Path $sdk 'dotnet.exe') -PathType Leaf)) {
+        throw "Invalid bundled .NET SDK returned by GetDotnetPath.bat: $sdk"
+    }
+    return $sdk.Substring($root.Length)
+}
+
 function Sync-UEUserEnv {
     # Persistent env cache writer. Process scope exists for tests and for
     # the orchestrator's same-session consistency.
@@ -324,20 +320,10 @@ function Sync-UEUserEnv {
         [Parameter()][ValidateSet("User", "Process")][string]$Scope = "User"
     )
     $winRoot = ($NewLauncherRoot -replace '/', '\')
-    # UE_EDITOR_CMD is DERIVED from the same root, never configured separately.
-    # Consumers that cannot expand ${UE_PATH} in their own config (Codex MCP
-    # env blocks) inherit this instead of pinning a versioned literal, which
-    # is how a stale engine silently drove the wrong execution envelope.
-    $editorCmd = Join-Path $winRoot "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-    if ($Scope -eq "Process") {
-        $Env:UE_PATH = $winRoot
-        $Env:UE_EDITOR_CMD = $editorCmd
-    } else {
+    if ($Scope -eq "User") {
         [Environment]::SetEnvironmentVariable("UE_PATH", $winRoot, "User")
-        [Environment]::SetEnvironmentVariable("UE_EDITOR_CMD", $editorCmd, "User")
-        $Env:UE_PATH = $winRoot
-        $Env:UE_EDITOR_CMD = $editorCmd
     }
+    $Env:UE_PATH = $winRoot
     return $winRoot
 }
 
@@ -348,6 +334,7 @@ Export-ModuleMember -Function @(
     "Get-UEMachineLocalJsonPlan",
     "Invoke-UEFileMutationPlan",
     "Restore-UEFileMutationPlan",
+    "Get-UEBundledDotnetRelativePath",
     "Sync-UEMachineLocalJson",
     "Sync-UEUserEnv"
 )

@@ -2,14 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "audio.schema.json",
   "title": "Audio Preset Definition",
-  "description": "Schema for ALIS audio presets. Field names must match USTRUCT property names (case-insensitive) for FJsonObjectConverter auto-parsing. Every AUDIO_*.json file MUST include a $schema field pointing to this file (relative path).",
+  "description": "Schema for ALIS audio presets. Field names must match USTRUCT property names (case-insensitive) for FJsonObjectConverter auto-parsing. Every audio preset source MUST include a $schema field pointing to this file (relative path).",
 
   "x-alis-generator": {
     "TypeName": "Audio",
     "DefinitionClass": "/Script/ProjectObjectCapabilities.AudioPresetDefinition",
     "PluginName": "ProjectObject",
     "SourceSubDir": "../Content",
-    "SourceFileGlob": "AUDIO_*.json",
     "GeneratedContentPath": "/ProjectObject",
     "IdPropertyName": "AudioId",
     "GeneratorVersion": 2
@@ -21,7 +20,7 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "JSON Schema reference (ignored by generator)"
+      "description": "Relative path to the schema that selects the definition writer"
     },
     "id": {
       "type": "string",

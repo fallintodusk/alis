@@ -19,7 +19,7 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "JSON Schema reference (ignored by generator)"
+      "description": "Relative path to the schema that selects the definition writer"
     },
     "profileId": {
       "type": "string",

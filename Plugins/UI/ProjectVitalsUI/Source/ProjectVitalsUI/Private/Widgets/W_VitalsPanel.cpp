@@ -11,7 +11,7 @@
 #include "Theme/ProjectUIThemeData.h"
 #include "Layout/ProjectWidgetLayoutLoader.h"
 #include "Presentation/ProjectUIWidgetBinder.h"
-#include "Types/VitalsConfig.h"
+#include "ProjectVitalsTuning.h"
 
 DEFINE_LOG_CATEGORY(LogVitalsPanel);
 
@@ -355,9 +355,8 @@ UWidget* UW_VitalsPanel::CreateTooltipWidget(const FText& Text)
 
 void UW_VitalsPanel::SetupRowTooltips()
 {
-	const FVitalsConfig& Config = FVitalsConfigLoader::Get();
-	const FVitalsConditionConfig& C = Config.Condition;
-	const FVitalsMetabolism& M = C.Metabolism;
+	const FProjectVitalsTuning& Tuning = UVitalsViewModel::GetTuning();
+	const FVitalsMetabolism& M = Tuning.Metabolism;
 	const FVitalsActivity& A = M.Activity;
 
 	auto SetTooltip = [this](UWidget* W, const FText& Tip)
@@ -374,13 +373,13 @@ void UW_VitalsPanel::SetupRowTooltips()
 		TEXT("  Dehydration: %.6f HP/s\n")
 		TEXT("  Starvation: %.6f HP/s\n")
 		TEXT("  Exhaustion: %.6f HP/s"),
-		C.BaseRegenPerSec,
-		C.DehydrationDrainPerSec, C.StarvationDrainPerSec, C.ExhaustionDrainPerSec)));
+		Tuning.BaseRegenPerSec,
+		Tuning.DrainRates.DehydrationDrainPerSec, Tuning.DrainRates.StarvationDrainPerSec, Tuning.DrainRates.ExhaustionDrainPerSec)));
 
 	SetTooltip(ConditionRegenDays, FText::FromString(FString::Printf(
 		TEXT("Time to regenerate 0->100 when all vitals healthy\n")
 		TEXT("Rate: %.6f HP/s"),
-		C.BaseRegenPerSec)));
+		Tuning.BaseRegenPerSec)));
 
 	// Stamina
 	SetTooltip(StaminaBar, FText::FromString(
@@ -402,8 +401,8 @@ void UW_VitalsPanel::SetupRowTooltips()
 	SetTooltip(CaloriesLifeDays, FText::FromString(FString::Printf(
 		TEXT("Survival time from Calories=0%% until death\n")
 		TEXT("Total: %.0f + %.0f = %.0f days (drain + condition death)"),
-		1.f, C.Survival.Calories.ConditionDeathDays,
-		1.f + C.Survival.Calories.ConditionDeathDays)));
+		1.f, Tuning.StarvationDays,
+		1.f + Tuning.StarvationDays)));
 
 	// Hydration
 	SetTooltip(HydrationBar, FText::FromString(FString::Printf(
@@ -415,8 +414,8 @@ void UW_VitalsPanel::SetupRowTooltips()
 	SetTooltip(HydrationLifeDays, FText::FromString(FString::Printf(
 		TEXT("Survival time from Hydration=0%% until death\n")
 		TEXT("Total: %.0f + %.0f = %.0f days (drain + condition death)"),
-		1.f, C.Survival.Hydration.ConditionDeathDays,
-		1.f + C.Survival.Hydration.ConditionDeathDays)));
+		1.f, Tuning.DehydrationDays,
+		1.f + Tuning.DehydrationDays)));
 
 	// Fatigue
 	SetTooltip(FatigueBar, FText::FromString(FString::Printf(
@@ -424,12 +423,12 @@ void UW_VitalsPanel::SetupRowTooltips()
 		TEXT("%.0fh to full exhaustion\n")
 		TEXT("High fatigue reduces stamina regen\n")
 		TEXT("Sleep to reduce fatigue"),
-		C.Survival.Fatigue.HoursToEmpty)));
+		Tuning.HoursToExhaustion)));
 
 	SetTooltip(FatigueTimeline, FText::FromString(FString::Printf(
 		TEXT("Hours of wakefulness until fatigue reaches 100%%\n")
 		TEXT("Then condition drains over %.0f days"),
-		C.Survival.Fatigue.ConditionDeathDays)));
+		Tuning.ExhaustionDays)));
 
 	// Status effects
 	SetTooltip(BleedingValue, FText::FromString(
@@ -472,31 +471,29 @@ void UW_VitalsPanel::SetupRowTooltips()
 
 void UW_VitalsPanel::PopulateStaticValues()
 {
-	const FVitalsConfig& Config = FVitalsConfigLoader::Get();
-	const FVitalsConditionConfig& C = Config.Condition;
-	const FVitalsStaminaConfig& S = Config.Stamina;
-	const FVitalsMetabolism& M = C.Metabolism;
+	const FProjectVitalsTuning& Tuning = UVitalsViewModel::GetTuning();
+	const FVitalsMetabolism& M = Tuning.Metabolism;
 	const FVitalsActivity& A = M.Activity;
 
 	// Condition regen info
 	if (ConditionRegenLabel)
 	{
-		ConditionRegenLabel->SetText(FText::FromString(FString::Printf(TEXT("Regen %.1fx"), C.RegenRate)));
+		ConditionRegenLabel->SetText(FText::FromString(FString::Printf(TEXT("Regen %.1fx"), Tuning.ConditionRegenMultiplier)));
 	}
 	if (ConditionRegenDays)
 	{
-		ConditionRegenDays->SetText(FText::FromString(FString::Printf(TEXT("%.1f days"), C.BaseRegenDays)));
+		ConditionRegenDays->SetText(FText::FromString(FString::Printf(TEXT("%.1f days"), Tuning.BaseRegenDays)));
 	}
 
 	// Life days (total = drain time + condition death)
 	if (CaloriesLifeDays)
 	{
-		float Total = 1.f + C.Survival.Calories.ConditionDeathDays;
+		float Total = 1.f + Tuning.StarvationDays;
 		CaloriesLifeDays->SetText(FText::FromString(FString::Printf(TEXT("Life: %.0f days"), Total)));
 	}
 	if (HydrationLifeDays)
 	{
-		float Total = 1.f + C.Survival.Hydration.ConditionDeathDays;
+		float Total = 1.f + Tuning.DehydrationDays;
 		HydrationLifeDays->SetText(FText::FromString(
 			(Total > 1.5f) ? FString::Printf(TEXT("Life: %.0f days"), Total) : FString::Printf(TEXT("Life: %.0f day"), Total)));
 	}
@@ -504,8 +501,8 @@ void UW_VitalsPanel::PopulateStaticValues()
 	{
 		FatigueTimeline->SetText(FText::FromString(FString::Printf(
 			TEXT("%.0fh to empty | Life: %.0fd"),
-			C.Survival.Fatigue.HoursToEmpty,
-			C.Survival.Fatigue.HoursToEmpty / 24.f + C.Survival.Fatigue.ConditionDeathDays)));
+			Tuning.HoursToExhaustion,
+			Tuning.HoursToExhaustion / 24.f + Tuning.ExhaustionDays)));
 	}
 
 	// Metabolism section
@@ -537,31 +534,31 @@ void UW_VitalsPanel::PopulateStaticValues()
 	// Stamina right column static values
 	if (MovementSprint)
 	{
-		MovementSprint->SetText(FText::FromString(FString::Printf(TEXT("Sprint  %.1f /s"), S.Movement.SprintDrainPerSec)));
+		MovementSprint->SetText(FText::FromString(FString::Printf(TEXT("Sprint  %.1f /s"), Tuning.Movement.SprintDrainPerSec)));
 	}
 	if (MovementJog)
 	{
-		MovementJog->SetText(FText::FromString(FString::Printf(TEXT("Jog      %.1f /s"), S.Movement.JogDrainPerSec)));
+		MovementJog->SetText(FText::FromString(FString::Printf(TEXT("Jog      %.1f /s"), Tuning.Movement.JogDrainPerSec)));
 	}
 	if (MovementRegen)
 	{
-		MovementRegen->SetText(FText::FromString(FString::Printf(TEXT("Regen    %.2f /s"), S.Movement.BaseRegenPerSec)));
+		MovementRegen->SetText(FText::FromString(FString::Printf(TEXT("Regen    %.2f /s"), Tuning.Movement.BaseRegenPerSec)));
 	}
 	if (InteractionsRow1)
 	{
-		InteractionsRow1->SetText(FText::FromString(FString::Printf(TEXT("Light %.1f  Medium %.1f"), S.Interactions.Light, S.Interactions.Medium)));
+		InteractionsRow1->SetText(FText::FromString(FString::Printf(TEXT("Light %.1f  Medium %.1f"), Tuning.Interactions.Light, Tuning.Interactions.Medium)));
 	}
 	if (InteractionsRow2)
 	{
-		InteractionsRow2->SetText(FText::FromString(FString::Printf(TEXT("Heavy %.1f Min Req %.1f"), S.Interactions.Heavy, S.Interactions.MinRequired)));
+		InteractionsRow2->SetText(FText::FromString(FString::Printf(TEXT("Heavy %.1f Min Req %.1f"), Tuning.Interactions.Heavy, Tuning.Interactions.MinRequired)));
 	}
 	if (CombatRow1)
 	{
-		CombatRow1->SetText(FText::FromString(FString::Printf(TEXT("Light Atk %.1f  Heavy Atk %.1f"), S.Combat.LightAttack, S.Combat.HeavyAttack)));
+		CombatRow1->SetText(FText::FromString(FString::Printf(TEXT("Light Atk %.1f  Heavy Atk %.1f"), Tuning.Combat.LightAttack, Tuning.Combat.HeavyAttack)));
 	}
 	if (CombatRow2)
 	{
-		CombatRow2->SetText(FText::FromString(FString::Printf(TEXT("Dodge %.1f      Block %.1f/s"), S.Combat.Dodge, S.Combat.BlockPerSec)));
+		CombatRow2->SetText(FText::FromString(FString::Printf(TEXT("Dodge %.1f      Block %.1f/s"), Tuning.Combat.Dodge, Tuning.Combat.BlockPerSec)));
 	}
 }
 

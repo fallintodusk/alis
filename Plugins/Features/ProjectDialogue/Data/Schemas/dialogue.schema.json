@@ -2,14 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "dialogue.schema.json",
   "title": "Dialogue Tree Definition",
-  "description": "Schema for ALIS dialogue trees. Field names must match USTRUCT property names (case-insensitive) for FJsonObjectConverter auto-parsing. Every DLG_*.json file MUST include a $schema field pointing to this file (relative path). See FDialogueNode, FDialogueOption in DialogueTypes.h.",
+  "description": "Schema for ALIS dialogue trees. Field names must match USTRUCT property names (case-insensitive) for FJsonObjectConverter auto-parsing. Every dialogue source MUST include a $schema field pointing to this file (relative path). See FDialogueNode, FDialogueOption in DialogueTypes.h.",
 
   "x-alis-generator": {
     "TypeName": "Dialogue",
     "DefinitionClass": "/Script/ProjectDialogue.DialogueTreeDefinition",
     "PluginName": "ProjectObject",
     "SourceSubDir": "../Content",
-    "SourceFileGlob": "DLG_*.json",
     "GeneratedContentPath": "/ProjectObject",
     "IdPropertyName": "TreeId",
     "GeneratorVersion": 2
@@ -21,7 +20,7 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "JSON Schema reference (ignored by generator)"
+      "description": "Relative path to the schema that selects the definition writer"
     },
     "id": {
       "type": "string",
@@ -124,7 +123,7 @@
           "actions": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "Action strings dispatched on node entry to IProjectActionReceiver components on ActionTarget (or owner), owner fallback, and instigator. Format: namespace.command[:argument]. Examples: lock.unlock, motion.open, inventory.consume:WaterBottle*, dialogue.set_tree:/ProjectObject/.../DLG_X.DLG_X. RENAME WARNING: inventory.consume references object definition IDs, dialogue.set_tree references DLG_*.json asset paths. Renaming either causes silent runtime failure."
+            "description": "Action strings dispatched on node entry to IProjectActionReceiver components on ActionTarget (or owner), owner fallback, and instigator. Format: namespace.command[:argument]. Examples: lock.unlock, motion.open, inventory.consume:WaterBottle*, dialogue.set_tree:/ProjectObject/.../DLG_X.DLG_X. RENAME WARNING: inventory.consume references object definition IDs, dialogue.set_tree references generated dialogue asset paths. Update consumers when changing a published ID or package path."
           }
         }
       }

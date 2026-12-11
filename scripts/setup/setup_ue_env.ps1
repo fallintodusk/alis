@@ -1,9 +1,9 @@
 # scripts/setup/setup_ue_env.ps1
 # Synchronizes ALL machine-local derived state from the conf SOT:
 #   - persistent env UE_PATH (derived cache; resolvers hard-fail on drift)
-#   - .vscode configs (${env:UE_PATH} + compileCommands literal paths)
+#   - local VS Code folder settings and launch tasks
 #   - .claude/settings.local.json (env block + engine-path grants)
-#   - .mcp.json (engine path plus absolute project root for commandlets)
+#   - .mcp.json (rebase any engine paths present in machine-local settings)
 # Run once after cloning and after every engine change (the engine-update
 # orchestrator invokes this automatically).
 #
@@ -61,8 +61,7 @@ if (-not $PreviousSourceRoot -and $Env:UE_SOURCE_PATH -and
 
 $MachineValue = [Environment]::GetEnvironmentVariable("UE_PATH", "Machine")
 if ($MachineValue -and $EnvScope -eq "User") {
-    $winRoot = ($UePath -replace '/', '\')
-    if ($MachineValue -ne $winRoot) {
+    if ((Get-UENormalizedPath $MachineValue) -ne (Get-UENormalizedPath $UePath)) {
         Write-Host "UE_PATH is set at Machine level: $MachineValue" -ForegroundColor Yellow
         Write-Host "To change, edit System Environment Variables or run as Admin."
         exit 1
@@ -81,34 +80,42 @@ $jsonPlan = Get-UEMachineLocalJsonPlan -NewLauncherRoot $UePath `
     -PreviousLauncherRoot $PreviousLauncherRoot `
     -PreviousSourceRoot $PreviousSourceRoot `
     -SettingsPath $SettingsPath -McpPath $McpPath
-$blockers = @($jsonPlan.Blockers)
+$blockers = New-Object System.Collections.ArrayList
+$blockers.AddRange($jsonPlan.Blockers)
 $mutations = @($jsonPlan.Mutations)
 
 if (-not $SkipVsCode) {
     $VsCodeDir = Join-Path $ProjectRoot ".vscode"
     if (Test-Path $VsCodeDir) {
-        $vsCodeFiles = @(
-            @{ Name = "launch.json"; Root = '${env:UE_PATH}' },
-            @{ Name = "tasks.json"; Root = '${env:UE_PATH}' },
-            @{ Name = "settings.json"; Root = '${env:UE_PATH}' }
-        )
-        $vsCodeFiles += @(Get-ChildItem $VsCodeDir -Filter "compileCommands*.json" |
-            ForEach-Object { @{ Name = $_.Name; Root = $UePath } })
-        foreach ($item in $vsCodeFiles) {
-            $filePath = Join-Path $VsCodeDir $item.Name
+        $bundledSdkPattern = [regex]'(?i)\$\{env:UE_PATH\}(?<sep>\\\\|/)Engine\k<sep>Binaries\k<sep>ThirdParty\k<sep>DotNet\k<sep>[\d.]+\k<sep>win-(?:x64|arm64)(?=[";/\\]|$)'
+        $sdkRelativePath = $null
+        foreach ($name in @("launch.json", "tasks.json", "settings.json")) {
+            $filePath = Join-Path $VsCodeDir $name
             if (-not (Test-Path -LiteralPath $filePath)) { continue }
             $content = Get-Content -LiteralPath $filePath -Raw
-            try { $null = $content | ConvertFrom-Json }
+            try { $document = $content | ConvertFrom-Json }
             catch {
-                $blockers += "$filePath`: invalid JSON - $($_.Exception.Message)"
+                [void]$blockers.Add("$filePath`: invalid JSON - $($_.Exception.Message)")
                 continue
             }
-            $r = Update-EngineRootsInString -Text $content `
-                -NewLauncherRoot $item.Root -NewSourceRoot $item.Root `
+            $before = ConvertTo-Json $document -Depth 100
+            $document = Update-JsonTreeEngineRoots -Node $document `
+                -NewLauncherRoot '${env:UE_PATH}' -NewSourceRoot $config.UE_SOURCE_PATH -Blockers $blockers `
                 -PreviousLauncherRoot $PreviousLauncherRoot `
                 -PreviousSourceRoot $PreviousSourceRoot
-            if ($r.Text -ne $content) {
-                $mutations += @{ Path = $filePath; Old = $content; New = $r.Text }
+            $after = ConvertTo-Json $document -Depth 100
+            if ($after -ceq $before) { $after = $content }
+            if ($bundledSdkPattern.IsMatch($after)) {
+                if (!$sdkRelativePath) {
+                    $sdkRelativePath = Get-UEBundledDotnetRelativePath -LauncherRoot $UePath
+                }
+                $after = $bundledSdkPattern.Replace($after, {
+                    param($match)
+                    '${env:UE_PATH}' + $sdkRelativePath.Replace('\', $match.Groups['sep'].Value)
+                })
+            }
+            if ($after -cne $content) {
+                $mutations += @{ Path = $filePath; Old = $content; New = $after }
             }
         }
     }
@@ -124,7 +131,9 @@ if ($blockers.Count -gt 0) {
 # --- 2. Apply files atomically, then update the environment last ---
 try {
     $applied = @(Invoke-UEFileMutationPlan -Mutations $mutations)
-    if (-not ($MachineValue -and $EnvScope -eq "User")) {
+    if ($MachineValue -and $EnvScope -eq "User" -and ![Environment]::GetEnvironmentVariable("UE_PATH", "User")) {
+        $written = Sync-UEUserEnv -NewLauncherRoot $UePath -Scope Process
+    } else {
         $written = Sync-UEUserEnv -NewLauncherRoot $UePath -Scope $EnvScope
     }
 } catch {
@@ -137,7 +146,7 @@ foreach ($f in $applied.Path) {
     Write-Host "  [OK] updated $f" -ForegroundColor Green
 }
 if ($written) {
-    Write-Host "  [OK] env UE_PATH ($EnvScope) = $written" -ForegroundColor Green
+    Write-Host "  [OK] current PowerShell UE_PATH = $written" -ForegroundColor Green
 }
 
 # Codex reads repo skills from .agents/skills; the canonical bodies live in

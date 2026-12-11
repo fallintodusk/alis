@@ -13,11 +13,24 @@
 #include "Attributes/StatusAttributeSet.h"
 #include "ProjectGameplayTags.h"
 #include "Subsystems/ProjectTagTextSubsystem.h"
-#include "Types/VitalsConfig.h"
+#include "ProjectVitalsTuning.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogVitalsViewModel, Log, All);
+
+static FText FormatConditionRate(bool bBleeding, TOptional<float> DrainPerSecond, float BaseRegenPerSecond)
+{
+	if (bBleeding)
+	{
+		return FText::FromString(TEXT("Draining (bleeding)"));
+	}
+	const float Rate = DrainPerSecond.IsSet() ? -DrainPerSecond.GetValue() : BaseRegenPerSecond;
+	return FText::FromString(Rate == 0.f ? TEXT("0 HP/s") : FString::Printf(TEXT("%+.6f HP/s"), Rate));
+}
 
 // Notify-if-changed helper: assigns NewVal to Member and fires OnPropertyChanged if different
 #define SET_VM_PROP(Member, NewVal) \
@@ -27,72 +40,74 @@ void UVitalsViewModel::Initialize(UObject* Context)
 {
 	Super::Initialize(Context);
 
-	// Resolve ASC from various context types (ViewModel handles game entity access, not widgets)
-	UAbilitySystemComponent* ASC = nullptr;
-
-	if (UAbilitySystemComponent* DirectASC = Cast<UAbilitySystemComponent>(Context))
+	if (UUserWidget* Widget = Cast<UUserWidget>(Context))
 	{
-		ASC = DirectASC;
-		UE_LOG(LogVitalsViewModel, Log, TEXT("Initialize: ASC from direct context [%s]"), *GetNameSafe(ASC->GetOwner()));
+		ObservePlayerController(Widget->GetOwningPlayer());
+	}
+	else if (APlayerController* Controller = Cast<APlayerController>(Context))
+	{
+		ObservePlayerController(Controller);
+	}
+	else if (UGameInstance* GameInstance = Cast<UGameInstance>(Context))
+	{
+		ObservePlayerController(GameInstance->GetFirstLocalPlayerController());
 	}
 	else if (APawn* Pawn = Cast<APawn>(Context))
 	{
-		ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn);
-		UE_LOG(LogVitalsViewModel, Log, TEXT("Initialize: ASC from Pawn [%s]"), *GetNameSafe(Pawn));
-	}
-	else if (APlayerController* PC = Cast<APlayerController>(Context))
-	{
-		if (APawn* ControlledPawn = PC->GetPawn())
-		{
-			ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(ControlledPawn);
-			UE_LOG(LogVitalsViewModel, Log, TEXT("Initialize: ASC from PC->Pawn [%s]"), *GetNameSafe(ControlledPawn));
-		}
-	}
-	else if (UUserWidget* Widget = Cast<UUserWidget>(Context))
-	{
-		if (APlayerController* OwningPC = Widget->GetOwningPlayer())
-		{
-			if (APawn* ControlledPawn = OwningPC->GetPawn())
-			{
-				ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(ControlledPawn);
-				UE_LOG(LogVitalsViewModel, Log, TEXT("Initialize: ASC from Widget->PC->Pawn [%s]"), *GetNameSafe(ControlledPawn));
-			}
-		}
-	}
-
-	if (ASC)
-	{
-		SetAbilitySystemComponent(ASC);
+		SetAbilitySystemComponent(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn));
 	}
 	else
 	{
-		UE_LOG(LogVitalsViewModel, Warning, TEXT("Initialize: Could not resolve ASC from context [%s], call SetAbilitySystemComponent manually"), *GetNameSafe(Context));
+		SetAbilitySystemComponent(Cast<UAbilitySystemComponent>(Context));
 	}
+}
+
+void UVitalsViewModel::ObservePlayerController(APlayerController* Controller)
+{
+	if (ObservedController.Get() != Controller)
+	{
+		StopObservingController();
+		ObservedController = Controller;
+		if (Controller)
+		{
+			Controller->OnPossessedPawnChanged.AddUniqueDynamic(this, &ThisClass::HandlePawnChanged);
+		}
+	}
+	HandlePawnChanged(nullptr, Controller ? Controller->GetPawn() : nullptr);
+}
+
+void UVitalsViewModel::HandlePawnChanged(APawn* PreviousPawn, APawn* NewPawn)
+{
+	BindSource(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(NewPawn));
+}
+
+void UVitalsViewModel::StopObservingController()
+{
+	if (APlayerController* Controller = ObservedController.Get())
+	{
+		Controller->OnPossessedPawnChanged.RemoveDynamic(this, &ThisClass::HandlePawnChanged);
+	}
+	ObservedController.Reset();
 }
 
 void UVitalsViewModel::Shutdown()
 {
-	UE_LOG(LogVitalsViewModel, Log, TEXT("Shutdown"));
-	StopRefreshTimer();
-	CachedASC.Reset();
+	SetAbilitySystemComponent(nullptr);
 	Super::Shutdown();
 }
 
 void UVitalsViewModel::SetAbilitySystemComponent(UAbilitySystemComponent* InASC)
 {
+	StopObservingController();
+	BindSource(InASC);
+}
+
+void UVitalsViewModel::BindSource(UAbilitySystemComponent* InASC)
+{
 	StopRefreshTimer();
 	CachedASC = InASC;
-
-	if (InASC)
-	{
-		UE_LOG(LogVitalsViewModel, Verbose, TEXT("SetAbilitySystemComponent: Bound to [%s]"), *GetNameSafe(InASC->GetOwner()));
-		RefreshFromASC();
-		StartRefreshTimer();
-	}
-	else
-	{
-		UE_LOG(LogVitalsViewModel, Warning, TEXT("SetAbilitySystemComponent: Called with null ASC"));
-	}
+	RefreshFromASC();
+	StartRefreshTimer();
 }
 
 void UVitalsViewModel::StartRefreshTimer()
@@ -105,6 +120,7 @@ void UVitalsViewModel::StartRefreshTimer()
 
 	if (UWorld* World = ASC->GetWorld())
 	{
+		RefreshTimerWorld = World;
 		World->GetTimerManager().SetTimer(
 			RefreshTimerHandle,
 			FTimerDelegate::CreateUObject(this, &UVitalsViewModel::RefreshFromASC),
@@ -116,17 +132,12 @@ void UVitalsViewModel::StartRefreshTimer()
 
 void UVitalsViewModel::StopRefreshTimer()
 {
-	if (RefreshTimerHandle.IsValid())
+	if (UWorld* World = RefreshTimerWorld.Get())
 	{
-		if (UAbilitySystemComponent* ASC = CachedASC.Get())
-		{
-			if (UWorld* World = ASC->GetWorld())
-			{
-				World->GetTimerManager().ClearTimer(RefreshTimerHandle);
-			}
-		}
-		RefreshTimerHandle.Invalidate();
+		World->GetTimerManager().ClearTimer(RefreshTimerHandle);
 	}
+	RefreshTimerHandle.Invalidate();
+	RefreshTimerWorld.Reset();
 }
 
 void UVitalsViewModel::RefreshFromASC()
@@ -134,17 +145,16 @@ void UVitalsViewModel::RefreshFromASC()
 	UAbilitySystemComponent* ASC = CachedASC.Get();
 	if (!ASC)
 	{
-		UE_LOG(LogVitalsViewModel, Warning, TEXT("RefreshFromASC: Cached ASC is stale/null, skipping refresh"));
-		return;
+		StopRefreshTimer();
 	}
 
 	// Condition
-	if (const UHealthAttributeSet* HealthSet = ASC->GetSet<UHealthAttributeSet>())
 	{
-		float Current = HealthSet->GetCondition();
-		float Max = HealthSet->GetMaxCondition();
+		const UHealthAttributeSet* HealthSet = ASC ? ASC->GetSet<UHealthAttributeSet>() : nullptr;
+		float Current = HealthSet ? HealthSet->GetCondition() : 0.f;
+		float Max = HealthSet ? HealthSet->GetMaxCondition() : 0.f;
 		float Percent = (Max > 0.f) ? (Current / Max) : 0.f;
-		EVitalState State = ReadVitalStateFromTags(ASC, ProjectTags::State_Condition, Percent);
+		EVitalState State = HealthSet ? ReadVitalStateFromTags(ASC, ProjectTags::State_Condition, Percent) : EVitalState::OK;
 		SET_VM_PROP(ConditionCurrent, Current);
 		SET_VM_PROP(ConditionMax, Max);
 		SET_VM_PROP(ConditionPercent, Percent);
@@ -152,12 +162,12 @@ void UVitalsViewModel::RefreshFromASC()
 	}
 
 	// Stamina
-	if (const UStaminaAttributeSet* StaminaSet = ASC->GetSet<UStaminaAttributeSet>())
 	{
-		float Current = StaminaSet->GetStamina();
-		float Max = StaminaSet->GetMaxStamina();
+		const UStaminaAttributeSet* StaminaSet = ASC ? ASC->GetSet<UStaminaAttributeSet>() : nullptr;
+		float Current = StaminaSet ? StaminaSet->GetStamina() : 0.f;
+		float Max = StaminaSet ? StaminaSet->GetMaxStamina() : 0.f;
 		float Percent = (Max > 0.f) ? (Current / Max) : 0.f;
-		EVitalState State = ReadVitalStateFromTags(ASC, ProjectTags::State_Stamina, Percent);
+		EVitalState State = StaminaSet ? ReadVitalStateFromTags(ASC, ProjectTags::State_Stamina, Percent) : EVitalState::OK;
 		SET_VM_PROP(StaminaCurrent, Current);
 		SET_VM_PROP(StaminaMax, Max);
 		SET_VM_PROP(StaminaPercent, Percent);
@@ -165,14 +175,14 @@ void UVitalsViewModel::RefreshFromASC()
 	}
 
 	// Survival Vitals
-	if (const USurvivalAttributeSet* SurvivalSet = ASC->GetSet<USurvivalAttributeSet>())
 	{
+		const USurvivalAttributeSet* SurvivalSet = ASC ? ASC->GetSet<USurvivalAttributeSet>() : nullptr;
 		// Calories
 		{
-			float Current = SurvivalSet->GetCalories();
-			float Max = SurvivalSet->GetMaxCalories();
+			float Current = SurvivalSet ? SurvivalSet->GetCalories() : 0.f;
+			float Max = SurvivalSet ? SurvivalSet->GetMaxCalories() : 0.f;
 			float Percent = (Max > 0.f) ? (Current / Max) : 0.f;
-			EVitalState State = ReadVitalStateFromTags(ASC, ProjectTags::State_Calories, Percent);
+			EVitalState State = SurvivalSet ? ReadVitalStateFromTags(ASC, ProjectTags::State_Calories, Percent) : EVitalState::OK;
 			SET_VM_PROP(CaloriesCurrent, Current);
 			SET_VM_PROP(CaloriesMax, Max);
 			SET_VM_PROP(CaloriesPercent, Percent);
@@ -180,10 +190,10 @@ void UVitalsViewModel::RefreshFromASC()
 		}
 		// Hydration
 		{
-			float Current = SurvivalSet->GetHydration();
-			float Max = SurvivalSet->GetMaxHydration();
+			float Current = SurvivalSet ? SurvivalSet->GetHydration() : 0.f;
+			float Max = SurvivalSet ? SurvivalSet->GetMaxHydration() : 0.f;
 			float Percent = (Max > 0.f) ? (Current / Max) : 0.f;
-			EVitalState State = ReadVitalStateFromTags(ASC, ProjectTags::State_Hydration, Percent);
+			EVitalState State = SurvivalSet ? ReadVitalStateFromTags(ASC, ProjectTags::State_Hydration, Percent) : EVitalState::OK;
 			SET_VM_PROP(HydrationCurrent, Current);
 			SET_VM_PROP(HydrationMax, Max);
 			SET_VM_PROP(HydrationPercent, Percent);
@@ -191,10 +201,10 @@ void UVitalsViewModel::RefreshFromASC()
 		}
 		// Fatigue (inverted: 0=good, 100=bad)
 		{
-			float Current = SurvivalSet->GetFatigue();
-			float Max = SurvivalSet->GetMaxFatigue();
+			float Current = SurvivalSet ? SurvivalSet->GetFatigue() : 0.f;
+			float Max = SurvivalSet ? SurvivalSet->GetMaxFatigue() : 0.f;
 			float Percent = (Max > 0.f) ? (Current / Max) : 0.f;
-			EFatigueState State = ReadFatigueStateFromTags(ASC, Percent);
+			EFatigueState State = SurvivalSet ? ReadFatigueStateFromTags(ASC, Percent) : EFatigueState::Rested;
 			SET_VM_PROP(FatigueCurrent, Current);
 			SET_VM_PROP(FatigueMax, Max);
 			SET_VM_PROP(FatiguePercent, Percent);
@@ -203,11 +213,11 @@ void UVitalsViewModel::RefreshFromASC()
 	}
 
 	// Status Effects
-	if (const UStatusAttributeSet* StatusSet = ASC->GetSet<UStatusAttributeSet>())
 	{
-		float BleedVal = StatusSet->GetBleeding();
-		float PoisonVal = StatusSet->GetPoisoned();
-		float Radiation = StatusSet->GetRadiation();
+		const UStatusAttributeSet* StatusSet = ASC ? ASC->GetSet<UStatusAttributeSet>() : nullptr;
+		float BleedVal = StatusSet ? StatusSet->GetBleeding() : 0.f;
+		float PoisonVal = StatusSet ? StatusSet->GetPoisoned() : 0.f;
+		float Radiation = StatusSet ? StatusSet->GetRadiation() : 0.f;
 		bool bBleeding = BleedVal > 0.f;
 		bool bPoisoned = PoisonVal > 0.f;
 		SET_VM_PROP(bIsBleeding, bBleeding);
@@ -370,12 +380,13 @@ void UVitalsViewModel::UpdateWarningFlags()
 	SET_VM_PROP(bWarnAnyCritical, bAnyCritical);
 }
 
+const FProjectVitalsTuning& UVitalsViewModel::GetTuning()
+{
+	return FProjectVitalsTuning::Get();
+}
+
 void UVitalsViewModel::UpdateRateTexts()
 {
-	const FVitalsConfig& Config = FVitalsConfigLoader::Get();
-	const FVitalsConditionConfig& C = Config.Condition;
-	const FVitalsMetabolism& M = C.Metabolism;
-
 	// Helper: assign FText and notify if changed
 	auto SetTextProp = [this](FText& Member, const FText& NewVal, const TCHAR* PropName)
 	{
@@ -386,54 +397,32 @@ void UVitalsViewModel::UpdateRateTexts()
 		}
 	};
 
-	// Calories: WeightKg * MET_Idle kcal/hr (idle baseline)
-	float CalDrainPerHr = M.CharacterWeightKg * M.Activity.MET_Idle;
+	if (!CachedASC.IsValid() || !CachedASC->GetSet<USurvivalAttributeSet>())
+	{
+		SetTextProp(CaloriesRateText, FText::GetEmpty(), TEXT("CaloriesRateText"));
+		SetTextProp(HydrationRateText, FText::GetEmpty(), TEXT("HydrationRateText"));
+		SetTextProp(FatigueRateText, FText::GetEmpty(), TEXT("FatigueRateText"));
+		SetTextProp(ConditionRateText, FText::GetEmpty(), TEXT("ConditionRateText"));
+		SetTextProp(StaminaRateText, FText::GetEmpty(), TEXT("StaminaRateText"));
+		return;
+	}
+
+	const FProjectVitalsTuning& Tuning = GetTuning();
 	SetTextProp(CaloriesRateText,
-		FText::FromString(FString::Printf(TEXT("-%.0f kcal/hr (Idle)"), CalDrainPerHr)),
+		FText::FromString(FString::Printf(TEXT("-%.0f kcal/hr (Idle)"), Tuning.IdleCaloriesPerHour)),
 		TEXT("CaloriesRateText"));
 
-	// Hydration: tied to calorie burn
-	float HydDrainPerHr = CalDrainPerHr * M.HydrationPerKcal;
 	SetTextProp(HydrationRateText,
-		FText::FromString(FString::Printf(TEXT("-%.2f L/hr (Idle)"), HydDrainPerHr)),
+		FText::FromString(FString::Printf(TEXT("-%.2f L/hr (Idle)"), Tuning.IdleHydrationPerHour)),
 		TEXT("HydrationRateText"));
 
-	// Fatigue: derived from hoursToEmpty
-	float FatigueGainPerHour = (C.Survival.Fatigue.HoursToEmpty > 0.f)
-		? (C.Survival.Fatigue.Max / C.Survival.Fatigue.HoursToEmpty) : 0.f;
 	SetTextProp(FatigueRateText,
-		FText::FromString(FString::Printf(TEXT("+%.1f%%/hr"), FatigueGainPerHour)),
+		FText::FromString(FString::Printf(TEXT("+%.1f%%/hr"), Tuning.FatigueGainPerHour)),
 		TEXT("FatigueRateText"));
 
 	// Condition: depends on bleeding and critical needs
-	float TotalConditionDrain = 0.f;
-	if (HydrationPercent <= 0.f)
-	{
-		TotalConditionDrain += C.DehydrationDrainPerSec;
-	}
-	if (CaloriesPercent <= 0.f)
-	{
-		TotalConditionDrain += C.StarvationDrainPerSec;
-	}
-	if (FatiguePercent >= 0.95f)
-	{
-		TotalConditionDrain += C.ExhaustionDrainPerSec;
-	}
-
-	FText NewCondRate;
-	if (bIsBleeding)
-	{
-		NewCondRate = FText::FromString(TEXT("Draining (bleeding)"));
-	}
-	else if (TotalConditionDrain > 0.f)
-	{
-		NewCondRate = FText::FromString(FString::Printf(TEXT("-%.6f HP/s"), TotalConditionDrain));
-	}
-	else
-	{
-		NewCondRate = FText::FromString(FString::Printf(TEXT("+%.6f HP/s"), C.BaseRegenPerSec));
-	}
-	SetTextProp(ConditionRateText, NewCondRate, TEXT("ConditionRateText"));
+	const TOptional<float> Drain = Tuning.DrainRates.GetDrain(HydrationPercent, CaloriesPercent, FatiguePercent, 1.f);
+	SetTextProp(ConditionRateText, FormatConditionRate(bIsBleeding, Drain, Tuning.BaseRegenPerSec), TEXT("ConditionRateText"));
 
 	// Stamina: summarize debuff state affecting regen
 	bool bCalLow = (CaloriesState == EVitalState::Low);
@@ -496,3 +485,17 @@ TArray<FText> UVitalsViewModel::GetActiveStateTexts() const
 
 	return Result;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVitalsConditionRateTextTest, "ProjectIntegrationTests.UI.Vitals.ConditionRateText",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FVitalsConditionRateTextTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("Healthy needs show base regeneration"), FormatConditionRate(false, {}, 2.f).ToString(), TEXT("+2.000000 HP/s"));
+	TestEqual(TEXT("Critical need suppresses healing at zero drain"), FormatConditionRate(false, 0.f, 2.f).ToString(), TEXT("0 HP/s"));
+	TestEqual(TEXT("Positive drain shows loss"), FormatConditionRate(false, 1.f, 2.f).ToString(), TEXT("-1.000000 HP/s"));
+	TestEqual(TEXT("Bleeding takes priority"), FormatConditionRate(true, 0.f, 2.f).ToString(), TEXT("Draining (bleeding)"));
+	return true;
+}
+#endif

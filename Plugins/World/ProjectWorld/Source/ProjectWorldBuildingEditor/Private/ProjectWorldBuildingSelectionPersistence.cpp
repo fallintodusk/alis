@@ -1,7 +1,6 @@
 #include "ProjectWorldBuildingSelection.h"
 #include "ProjectWorldCanonicalBundle.h"
 #include "ProjectWorldGeneratedActors.h"
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Level.h"
@@ -28,40 +27,11 @@ namespace ProjectWorldBuildingSelection
             for (const auto& Tag : A.Tags) if (Tag.ToString().StartsWith(FeaturePrefix)) {Id=Tag.ToString().RightChop(FeaturePrefix.Len());return true;}
             return false;
         }
-        FString Key(const ProjectBuildingAssembly::FKit& Kit)
-        {return ProjectBuildingAssembly::GeometryIdentity(TEXT("shared-kit"),{},Kit,FTransform::Identity);}
-        FString Package(const FProjectWorldRealizationLayer& Layer,const ProjectBuildingAssembly::FKit& Kit)
-        {return Layer.ArtifactRoot+TEXT("Kits/SK_")+Key(Kit);}
         bool Save(UPackage& P,FString& Error)
         {
             const FString File=FPackageName::LongPackageNameToFilename(P.GetName(),FPackageName::GetAssetPackageExtension());
             IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);FSavePackageArgs Args;Args.TopLevelFlags=RF_Public|RF_Standalone;
             if (!UPackage::SavePackage(&P,nullptr,*File,Args)) {Error=TEXT("Building projection package could not be saved: ")+P.GetName();return false;}
-            return true;
-        }
-        bool Modules(const FProjectWorldRealizationLayer& Layer,const ProjectBuildingAssembly::FKit& Kit,
-            bool Create,TArray<UStaticMesh*>& Out,bool& Written,FString& Error)
-        {
-            Out.Reset();Written=false;const FString Name=Package(Layer,Kit);
-            const FString File=FPackageName::LongPackageNameToFilename(Name,FPackageName::GetAssetPackageExtension());
-            const bool Exists=FPaths::FileExists(File);auto* P=Exists ? LoadPackage(nullptr,*Name,LOAD_None) : nullptr;
-            if (!Exists && Create) P=CreatePackage(*Name);
-            if (!P) {Error=TEXT("Shared original kit package is unavailable.");return false;}
-            for (int Part=0;Part<4;++Part)
-            {
-                const FName MeshName(*FString::Printf(TEXT("Module%d"),Part));auto* M=FindObject<UStaticMesh>(P,*MeshName.ToString());
-                if (!Exists && Create)
-                {
-                    if (M) {Error=TEXT("Unexpected unsaved shared kit object.");return false;}
-                    M=ProjectBuildingAssembly::CreateModule(*P,MeshName,static_cast<ProjectBuildingAssembly::EPart>(Part),Kit,
-                        UMaterial::GetDefaultMaterial(MD_Surface),RF_Public|RF_Standalone);
-                    if (M) FAssetRegistryModule::AssetCreated(M);
-                }
-                if (!ProjectBuildingAssembly::ModuleMatches(M,static_cast<ProjectBuildingAssembly::EPart>(Part),Kit))
-                {Error=TEXT("Shared original kit differs from its admitted geometry.");return false;}
-                Out.Add(M);
-            }
-            if (!Exists && Create) {if (!Save(*P,Error)) return false;Written=true;}
             return true;
         }
         FGuid Guid(const FProjectWorldCanonicalBundle& Bundle,const FString& Id)
@@ -96,16 +66,10 @@ namespace ProjectWorldBuildingSelection
     bool Apply(const FProjectWorldLayerApplyContext& C,const FSet& Set,FProjectWorldLayerInventory& I,
         FProjectWorldRealizationResult& Result,FString& Error)
     {
-        TArray<AActor*> Retire;TMap<FString,UPackage*> PreviousKits;
+        TArray<AActor*> Retire;
         for (TActorIterator<AActor> It(&C.World);It;++It)
         {
             FString Id;if (!Feature(**It,Id)) continue;
-            TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(*It);
-            for (auto* Part : Parts) if (UStaticMesh* Mesh=Part->GetStaticMesh())
-            {
-                auto* P=Mesh->GetOutermost();
-                if (P->GetName().StartsWith(C.Inputs.Layer.ArtifactRoot+TEXT("Kits/"))) PreviousKits.Add(P->GetName(),P);
-            }
             if (!Set.Buildings.ContainsByPredicate([&](const auto& S){return S.FeatureId==Id;})) Retire.Add(*It);
         }
         if (!Set.bConfigured && Set.Buildings.IsEmpty() && Retire.IsEmpty()) return true;
@@ -120,10 +84,7 @@ namespace ProjectWorldBuildingSelection
             for (TActorIterator<AActor> It(&C.World);It;++It) {FString Id;if (Feature(**It,Id) && Id==S.FeatureId) Existing=true;}
             // An explicit cold reconstruction can retain identical inputs while its actors are absent.
             if (!Dirty(C,S.CellId) && Existing) continue;
-            TArray<UStaticMesh*> Shared;bool Written=false;
-            if (!Modules(C.Inputs.Layer,S.Kit,true,Shared,Written,Error)) return false;
-            I.Metrics.FindOrAdd(TEXT("kit_packages_written"))+=Written;
-            ProjectBuildingAssembly::FNativeOptions O;O.Modules=Shared;O.ActorGuid=Guid(C.Inputs.Bundle,S.FeatureId);
+            ProjectBuildingAssembly::FNativeOptions O;O.ActorGuid=Guid(C.Inputs.Bundle,S.FeatureId);
             O.ActorName=FName(*(TEXT("ProjectWorld_Assembly_")+O.ActorGuid.ToString(EGuidFormats::Digits)));O.bExternalActor=true;
             auto& P=Plans[Index];AActor* Actor=nullptr;bool Reused=false;
             if (!ProjectBuildingAssembly::Apply(C.World,S.FeatureId,P.Plan,S.Kit,P.Transform,Material(C),Actor,Reused,Error,O)) return false;
@@ -149,15 +110,6 @@ namespace ProjectWorldBuildingSelection
             if (FPaths::FileExists(File) && !IFileManager::Get().Delete(*File,false,true)) {Error=TEXT("Cannot retire deselected assembly package.");return false;}
             ++Result.RemovedActorCount;++Result.SelfSavedActorMutationCount;
         }
-        TSet<FString> LiveKits;for (const auto& S : Set.Buildings) LiveKits.Add(Package(C.Inputs.Layer,S.Kit));
-        for (const auto& Old : PreviousKits) if (!LiveKits.Contains(Old.Key))
-        {
-            ResetLoaders(Old.Value);
-            const FString File=FPackageName::LongPackageNameToFilename(Old.Key,FPackageName::GetAssetPackageExtension());
-            if (FPaths::FileExists(File) && !IFileManager::Get().Delete(*File,false,true))
-            {Error=TEXT("Cannot retire the unused owned kit package.");return false;}
-            ++I.Metrics.FindOrAdd(TEXT("kit_packages_retired"));
-        }
         return true;
     }
     bool Capture(const FProjectWorldLayerApplyContext& C,const FSet& Set,FProjectWorldLayerInventory& I,
@@ -169,12 +121,12 @@ namespace ProjectWorldBuildingSelection
             FString Id;if (!Feature(**It,Id)) continue;
             const auto* S=Set.Buildings.FindByPredicate([&](const auto& V){return V.FeatureId==Id;});
             if (!S || Seen.Contains(Id)) {Error=TEXT("Assembly actor selection is extra or duplicated.");return false;}
-            ProjectWorldBuildingAssembly::FPrepared P;TArray<UStaticMesh*> Shared;bool Written=false;
-            if (!Prepare(C.Inputs,*S,P,Error) || !Modules(C.Inputs.Layer,S->Kit,false,Shared,Written,Error)) return false;
+            ProjectWorldBuildingAssembly::FPrepared P;
+            if (!Prepare(C.Inputs,*S,P,Error)) return false;
             const FString Identity=ProjectBuildingAssembly::GeometryIdentity(Id,P.Plan,S->Kit,P.Transform);
             if (It->GetActorGuid()!=Guid(C.Inputs.Bundle,Id) || !It->IsPackageExternal() || !It->GetIsSpatiallyLoaded() ||
                 It->bEnableAutoLODGeneration || It->GetHLODLayer() ||
-                !ProjectBuildingAssembly::Matches(**It,Identity,P.Plan,S->Kit,P.Transform,Material(C),Shared))
+                !ProjectBuildingAssembly::Matches(**It,Identity,P.Plan,S->Kit,P.Transform,Material(C)))
             {Error=TEXT("Saved assembly differs from admitted geometry, shared assets or spatial ownership.");return false;}
             TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(*It);
             for (auto* Part : Parts) if (Part->Mobility!=EComponentMobility::Static || Part->CanEverAffectNavigation())
@@ -186,18 +138,12 @@ namespace ProjectWorldBuildingSelection
             {Error=TEXT("Shared assembly roof does not retain its admitted physical support.");return false;}
             FString Semantic;FProjectSha256::HashNormalizedText(Identity,Semantic);
             if (!ProjectWorldLayerProducerRegistry::AddPackageArtifact(It->GetPackage()->GetName(),TEXT("external_actor"),Semantic,I,Error)) return false;
-            const FString KitPackage=Package(C.Inputs.Layer,S->Kit);
-            if (!Packages.Contains(KitPackage))
-            {
-                FProjectSha256::HashNormalizedText(Key(S->Kit),Semantic);
-                if (!ProjectWorldLayerProducerRegistry::AddPackageArtifact(KitPackage,TEXT("asset"),Semantic,I,Error)) return false;
-                Packages.Add(KitPackage);
-            }
+            for (const auto* Part : Parts) Packages.Add(Part->GetStaticMesh()->GetOutermost()->GetName());
             Seen.Add(Id);Instances+=P.Plan.Instances.size();
         }
         if (Seen.Num()!=Set.Buildings.Num()) {Error=TEXT("Admitted assembly is missing; blockout suppression cannot commit.");return false;}
         I.Metrics.Add(TEXT("assembly_actors"),Seen.Num());I.Metrics.Add(TEXT("assembly_instances"),Instances);
-        I.Metrics.Add(TEXT("shared_kit_packages"),Packages.Num());I.Metrics.Add(TEXT("shared_kit_meshes"),Packages.Num()*4);
+        I.Metrics.Add(TEXT("shared_kit_packages"),Packages.Num());I.Metrics.Add(TEXT("shared_kit_meshes"),Packages.Num());
         return (!Set.bConfigured && Set.Buildings.IsEmpty()) || InputsMatch(C,Set,I,Error);
     }
 }

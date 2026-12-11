@@ -14,7 +14,7 @@ def run():
     source = audio / "Data/ProceduralAmbient" / f"{asset_id}.json"
     artifact = audio / "Content/Generated/ProceduralAmbient" / f"{asset_id}.uasset"
     asset_path = f"/ProjectAudio/Generated/ProceduralAmbient/{asset_id}"
-    recipe = json.loads((source.parent / "outdoor_ambience.json").read_text(encoding="utf-8"))
+    recipe = json.loads((source.parent / "GlobalAmbient.json").read_text(encoding="utf-8"))
     recipe["Id"] = asset_id
     generator = unreal.get_engine_subsystem(unreal.DefinitionGeneratorSubsystem)
     generator.discover_and_register_manifests()
@@ -37,7 +37,6 @@ def run():
         for invalid in (
             dict(recipe, WindHighPassHz=2000, WindLowPassHz=40),
             dict(recipe, BirdMinIntervalSeconds=100, BirdMaxIntervalSeconds=20),
-            dict(recipe, OutputGainDb=19),
         ):
             result = generate(invalid)
             assert not result.success and "Ambience recipe" in result.error_message, result
@@ -45,7 +44,7 @@ def run():
             assert tuple(accepted.get_editor_property(name) for name in properties) == accepted_values
         omitted = dict(recipe)
         del omitted["OutputGainDb"]
-        for invalid in (omitted, dict(recipe, OutputGainDb=None)):
+        for invalid in (omitted, dict(recipe, OutputGainDb=None), dict(recipe, OutputGainDb=19)):
             result = generate(invalid)
             assert not result.success and "OutputGainDb" in result.error_message, result
             assert artifact.read_bytes() == original

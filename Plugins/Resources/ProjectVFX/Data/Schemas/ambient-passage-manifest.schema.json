@@ -17,7 +17,7 @@
         "additionalProperties": false,
         "required": ["recipe_path", "recipe_source_sha256", "output_object_path", "package_sha256"],
         "properties": {
-          "recipe_path": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}\\.passage\\.json$" },
+          "recipe_path": { "pattern": "^[^/\\\\:]+\\.json$" },
           "recipe_source_sha256": { "$ref": "#/definitions/digest" },
           "output_object_path": { "pattern": "^/ProjectVFX/Generated/Ambient/DA_[A-Za-z][A-Za-z0-9_]{0,47}\\.DA_[A-Za-z][A-Za-z0-9_]{0,47}$" },
           "package_sha256": { "$ref": "#/definitions/digest" }

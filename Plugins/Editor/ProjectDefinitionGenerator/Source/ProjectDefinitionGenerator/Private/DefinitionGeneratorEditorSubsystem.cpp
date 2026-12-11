@@ -2,12 +2,15 @@
 // License terms: see repository root LICENSE.
 
 #include "DefinitionGeneratorEditorSubsystem.h"
+#include "DefinitionAssetManager.h"
 #include "DefinitionGeneratorSubsystem.h"
+#include "DefinitionSourceScope.h"
 #include "SyncEvents.h"
 #include "SyncHashUtils.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "DirectoryWatcherModule.h"
+#include "Interfaces/IPluginManager.h"
 #include "IDirectoryWatcher.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Notifications/SNotificationList.h"
@@ -62,6 +65,10 @@ void UDefinitionGeneratorEditorSubsystem::Deinitialize()
 	}
 
 	FCoreDelegates::GetOnPostEngineInit().RemoveAll(this);
+	if (FAssetRegistryModule* Module = FModuleManager::GetModulePtr<FAssetRegistryModule>("AssetRegistry"))
+	{
+		if (IAssetRegistry* Registry = Module->TryGet()) Registry->OnFilesLoaded().RemoveAll(this);
+	}
 
 	Super::Deinitialize();
 }
@@ -106,10 +113,12 @@ void UDefinitionGeneratorEditorSubsystem::RunStartupValidation()
 
 	// Count out-of-date per type
 	OutOfDateCounts.Empty();
+	PendingRegenerationFiles.Reset();
 	for (const FDefinitionValidationResult& Result : Results)
 	{
 		if (Result.bNeedsRegeneration)
 		{
+			if (!Result.JsonPath.IsEmpty()) PendingRegenerationFiles.Add(Result.JsonPath);
 			int32& Count = OutOfDateCounts.FindOrAdd(Result.TypeName);
 			Count++;
 		}
@@ -138,10 +147,27 @@ void UDefinitionGeneratorEditorSubsystem::SetupDirectoryWatchers()
 		return;
 	}
 
-	TArray<FString> TypeNames = Generator->GetRegisteredTypeNames();
-	for (const FString& TypeName : TypeNames)
+	TArray<FString> WatchDirs = Generator->GetSourceWatchRoots();
+	TSet<FString> PluginRoots;
+	for (const auto& Plugin : IPluginManager::Get().GetDiscoveredPlugins())
 	{
-		const FString SourceDir = Generator->GetSourceDirectoryForType(TypeName);
+		if (Plugin->GetLoadedFrom() != EPluginLoadedFrom::Project) continue;
+		const FString Base = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir());
+		PluginRoots.Add(Base);
+		WatchDirs.AddUnique(Base);
+		const FString Schemas = Base / TEXT("Data/Schemas");
+		if (IFileManager::Get().DirectoryExists(*Schemas)) WatchDirs.AddUnique(Schemas);
+	}
+	for (auto It = DirectoryWatcherHandles.CreateIterator(); It; ++It)
+	{
+		if (!WatchDirs.Contains(It.Key()))
+		{
+			DirectoryWatcher->UnregisterDirectoryChangedCallback_Handle(It.Key(), It.Value());
+			It.RemoveCurrent();
+		}
+	}
+	for (const FString& SourceDir : WatchDirs)
+	{
 		if (SourceDir.IsEmpty() || DirectoryWatcherHandles.Contains(SourceDir))
 		{
 			continue;
@@ -152,7 +178,7 @@ void UDefinitionGeneratorEditorSubsystem::SetupDirectoryWatchers()
 			SourceDir,
 			IDirectoryWatcher::FDirectoryChanged::CreateUObject(this, &UDefinitionGeneratorEditorSubsystem::OnDirectoryChanged),
 			Handle,
-			IDirectoryWatcher::WatchOptions::IncludeDirectoryChanges
+			PluginRoots.Contains(SourceDir) ? IDirectoryWatcher::WatchOptions::IgnoreChangesInSubtree : IDirectoryWatcher::WatchOptions::IncludeDirectoryChanges
 		);
 
 		if (Handle.IsValid())
@@ -174,6 +200,25 @@ TArray<FDefinitionValidationResult> UDefinitionGeneratorEditorSubsystem::Validat
 		return Results;
 	}
 
+	FDefinitionSourceScope Scan(*Generator);
+	if (!Generator->GetSourceScanError().IsEmpty())
+	{
+		FDefinitionValidationResult Issue;
+		Issue.TypeName = TypeName;
+		Issue.bNeedsRegeneration = true;
+		Issue.Reason = Generator->GetSourceScanError();
+		Results.Add(Issue);
+		return Results;
+	}
+
+	for (const FString& Route : Generator->GetPublishingRoutes(TypeName)) Results.Append(ValidateRoute(Route));
+	return Results;
+}
+
+TArray<FDefinitionValidationResult> UDefinitionGeneratorEditorSubsystem::ValidateRoute(const FString& TypeName)
+{
+	TArray<FDefinitionValidationResult> Results;
+	auto* Generator = UDefinitionGeneratorSubsystem::Get();
 	FDefinitionTypeInfo TypeInfo;
 	if (!Generator->GetDefinitionTypeInfo(TypeName, TypeInfo))
 	{
@@ -185,93 +230,20 @@ TArray<FDefinitionValidationResult> UDefinitionGeneratorEditorSubsystem::Validat
 	UE_LOG(LogDefinitionGeneratorEditor, Log, TEXT("[%s] Validating - SourceDir: %s"), *TypeName, *SourceDir);
 	UE_LOG(LogDefinitionGeneratorEditor, Log, TEXT("[%s] SourceDir exists: %s"), *TypeName, IFileManager::Get().DirectoryExists(*SourceDir) ? TEXT("YES") : TEXT("NO"));
 
-	// Find JSON files (use SourceFileGlob if set, otherwise all *.json)
-	const FString FileGlob = TypeInfo.SourceFileGlob.IsEmpty() ? TEXT("*.json") : TypeInfo.SourceFileGlob;
-	TArray<FString> AllJsonFiles;
-	IFileManager::Get().FindFilesRecursive(AllJsonFiles, *SourceDir, *FileGlob, true, false);
-	UE_LOG(LogDefinitionGeneratorEditor, Log, TEXT("[%s] Found %d %s files in source dir"), *TypeName, AllJsonFiles.Num(), *FileGlob);
+	const TArray<FString> JsonFiles = Generator->SourcesForType(TypeName);
 
-	// Collect globs claimed by other types sharing the same source directory
-	const TArray<FString> ExclusionGlobs = Generator->GetExclusionGlobsForType(TypeName);
-
-	// Filter out schema files, generator manifests, and files belonging to other types
-	TArray<FString> JsonFiles;
-	for (const FString& FilePath : AllJsonFiles)
-	{
-		const FString FileName = FPaths::GetCleanFilename(FilePath);
-		if (FileName.EndsWith(TEXT(".schema.json")) || FileName.EndsWith(TEXT(".type.json")))
-		{
-			continue;
-		}
-		if (UDefinitionGeneratorSubsystem::MatchesAnyGlob(FileName, ExclusionGlobs))
-		{
-			continue;
-		}
-		JsonFiles.Add(FilePath);
-	}
-	UE_LOG(LogDefinitionGeneratorEditor, Log, TEXT("[%s] After filtering: %d source JSON files"), *TypeName, JsonFiles.Num());
+	// Registry tags allow validation without loading a definition.
+	const auto Assets = FDefinitionAssetManager::BuildAssetLookupMap(TypeInfo);
 
 	for (const FString& JsonFile : JsonFiles)
 	{
 		FDefinitionValidationResult Result;
-		Result.TypeName = TypeName;
+		Result.TypeName = TypeInfo.SemanticType;
 		Result.JsonPath = JsonFile;
 
-		// Parse JSON to get the ID
-		FString JsonString;
-		if (!FFileHelper::LoadFileToString(JsonString, *JsonFile))
-		{
-			Result.AssetId = FPaths::GetBaseFilename(JsonFile);
-			Result.bNeedsRegeneration = true;
-			Result.Reason = TEXT("Could not read JSON file");
-			Results.Add(Result);
-			continue;
-		}
+		Result.AssetId = Generator->SourceId(JsonFile);
 
-		TSharedPtr<FJsonObject> JsonObject;
-		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonString);
-		if (!FJsonSerializer::Deserialize(Reader, JsonObject) || !JsonObject.IsValid())
-		{
-			Result.AssetId = FPaths::GetBaseFilename(JsonFile);
-			Result.bNeedsRegeneration = true;
-			Result.Reason = TEXT("Invalid JSON");
-			Results.Add(Result);
-			continue;
-		}
-
-		FString ResolveError;
-		if (!UDefinitionGeneratorSubsystem::ResolveAssetIdFromJson(TypeInfo, JsonObject, Result.AssetId, ResolveError))
-		{
-			Result.AssetId = FPaths::GetBaseFilename(JsonFile);
-			Result.bNeedsRegeneration = true;
-			Result.Reason = ResolveError;
-			Results.Add(Result);
-			continue;
-		}
-
-		// Find existing asset via registry (read tags WITHOUT loading the object
-		// to avoid races with async package loading that can return partially
-		// deserialized objects with empty property values)
-		FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
-		IAssetRegistry& AssetRegistry = AssetRegistryModule.Get();
-
-		FARFilter Filter;
-		Filter.ClassPaths.Add(TypeInfo.DefinitionClass->GetClassPathName());
-		Filter.PackagePaths.Add(FName(*TypeInfo.GeneratedContentPath));
-		Filter.bRecursivePaths = true;
-
-		TArray<FAssetData> AssetDataList;
-		AssetRegistry.GetAssets(Filter, AssetDataList);
-
-		const FAssetData* FoundAssetData = nullptr;
-		for (const FAssetData& AssetData : AssetDataList)
-		{
-			if (AssetData.AssetName.ToString() == Result.AssetId)
-			{
-				FoundAssetData = &AssetData;
-				break;
-			}
-		}
+		const FAssetData* FoundAssetData = Assets.Find(Result.AssetId);
 
 		if (FoundAssetData)
 		{
@@ -293,10 +265,16 @@ TArray<FDefinitionValidationResult> UDefinitionGeneratorEditorSubsystem::Validat
 			}
 
 			// Compare hash
-			const FString CurrentHash = UDefinitionGeneratorSubsystem::ComputeFileHash(JsonFile);
+			const FString& CurrentHash = Generator->SourceHash(JsonFile);
 			if (!CurrentHash.IsEmpty())
 			{
-				if (StoredHash != CurrentHash)
+				const FString RecordedPath = FoundAssetData->GetTagValueRef<FString>(FName(*TypeInfo.SourcePathPropertyName));
+				if (!FPaths::IsSamePath(SourceDir / RecordedPath, JsonFile))
+				{
+					Result.bNeedsRegeneration = true;
+					Result.Reason = TEXT("Source path changed");
+				}
+				else if (StoredHash != CurrentHash)
 				{
 					Result.bNeedsRegeneration = true;
 					Result.Reason = TEXT("JSON content changed");
@@ -304,10 +282,10 @@ TArray<FDefinitionValidationResult> UDefinitionGeneratorEditorSubsystem::Validat
 						TEXT("[%s] Hash mismatch for %s: stored='%s' computed='%s'"),
 						*TypeName, *Result.AssetId, *StoredHash, *CurrentHash);
 				}
-				else if (StoredVersion < TypeInfo.GeneratorVersion)
+				else if (StoredVersion != TypeInfo.GeneratorVersion)
 				{
 					Result.bNeedsRegeneration = true;
-					Result.Reason = FString::Printf(TEXT("Generator version outdated (%d < %d)"),
+					Result.Reason = FString::Printf(TEXT("Generator version changed (%d vs %d)"),
 						StoredVersion, TypeInfo.GeneratorVersion);
 				}
 			}
@@ -354,6 +332,8 @@ TArray<FDefinitionValidationResult> UDefinitionGeneratorEditorSubsystem::Validat
 		return AllResults;
 	}
 
+	FDefinitionSourceScope Scan(*Generator);
+	if (!Generator->GetSourceScanError().IsEmpty()) return ValidateType(FString());
 	TArray<FString> TypeNames = Generator->GetRegisteredTypeNames();
 	for (const FString& TypeName : TypeNames)
 	{
@@ -365,14 +345,13 @@ TArray<FDefinitionValidationResult> UDefinitionGeneratorEditorSubsystem::Validat
 
 int32 UDefinitionGeneratorEditorSubsystem::RegenerateChanged(const FString& TypeName)
 {
-	CleanupOrphans(TypeName);
-
 	UDefinitionGeneratorSubsystem* Generator = UDefinitionGeneratorSubsystem::Get();
 	if (!Generator)
 	{
 		return 0;
 	}
 
+	FDefinitionSourceScope Scan(*Generator);
 	// Generator broadcasts OnDefinitionRegenerated for each regenerated asset
 	// DefinitionActorSyncSubsystem (ProjectPlacementEditor) handles actor updates
 	TArray<FDefinitionGenerationResult> Results = Generator->GenerateAllForType(TypeName, false);
@@ -386,21 +365,24 @@ int32 UDefinitionGeneratorEditorSubsystem::RegenerateChanged(const FString& Type
 		}
 	}
 
-	OutOfDateCounts.Remove(TypeName);
+	if (!Results.ContainsByPredicate([](const auto& Row) { return !Row.bSuccess; }))
+	{
+		CleanupOrphans(TypeName);
+		if (Generator->GetSourceScanError().IsEmpty()) OutOfDateCounts.Remove(TypeName);
+	}
 	UE_LOG(LogDefinitionGeneratorEditor, Log, TEXT("[%s] Regenerated %d items"), *TypeName, Regenerated);
 	return Regenerated;
 }
 
 int32 UDefinitionGeneratorEditorSubsystem::RegenerateAll(const FString& TypeName)
 {
-	CleanupOrphans(TypeName);
-
 	UDefinitionGeneratorSubsystem* Generator = UDefinitionGeneratorSubsystem::Get();
 	if (!Generator)
 	{
 		return 0;
 	}
 
+	FDefinitionSourceScope Scan(*Generator);
 	// Generator broadcasts OnDefinitionRegenerated for each regenerated asset
 	// DefinitionActorSyncSubsystem (ProjectPlacementEditor) handles actor updates
 	TArray<FDefinitionGenerationResult> Results = Generator->GenerateAllForType(TypeName, true);
@@ -414,7 +396,11 @@ int32 UDefinitionGeneratorEditorSubsystem::RegenerateAll(const FString& TypeName
 		}
 	}
 
-	OutOfDateCounts.Remove(TypeName);
+	if (!Results.ContainsByPredicate([](const auto& Row) { return !Row.bSuccess; }))
+	{
+		CleanupOrphans(TypeName);
+		if (Generator->GetSourceScanError().IsEmpty()) OutOfDateCounts.Remove(TypeName);
+	}
 	UE_LOG(LogDefinitionGeneratorEditor, Log, TEXT("[%s] Force regenerated %d items"), *TypeName, Regenerated);
 	return Regenerated;
 }
@@ -437,10 +423,14 @@ void UDefinitionGeneratorEditorSubsystem::OpenSourceFolder(const FString& TypeNa
 		return;
 	}
 
-	const FString SourceDir = Generator->GetSourceDirectoryForType(TypeName);
-	if (!SourceDir.IsEmpty())
+	TSet<FString> Directories;
+	for (const FString& Route : Generator->GetPublishingRoutes(TypeName))
 	{
-		FPlatformProcess::ExploreFolder(*SourceDir);
+		Directories.Add(Generator->GetSourceDirectoryForType(Route));
+	}
+	for (const FString& SourceDir : Directories)
+	{
+		if (!SourceDir.IsEmpty()) FPlatformProcess::ExploreFolder(*SourceDir);
 	}
 }
 
@@ -464,10 +454,8 @@ void UDefinitionGeneratorEditorSubsystem::OnDirectoryChanged(const TArray<FFileC
 {
 	for (const FFileChangeData& Change : FileChanges)
 	{
-		// Only process data JSON files, not schemas or manifests
-		if (Change.Filename.EndsWith(TEXT(".json")) &&
-			!Change.Filename.EndsWith(TEXT(".schema.json")) &&
-			!Change.Filename.EndsWith(TEXT(".type.json")))
+		// Source and schema edits invalidate the same batch.
+		if (Change.Filename.EndsWith(TEXT(".json")) || Change.Filename.EndsWith(TEXT(".uplugin")))
 		{
 			const FString NormalizedFilename = FSyncHashUtils::NormalizeFilePath(Change.Filename);
 			DirtyFiles.Add(NormalizedFilename);
@@ -536,11 +524,16 @@ void UDefinitionGeneratorEditorSubsystem::ProcessDirtyFiles()
 		PreviousPendingFiles.Add(FSyncHashUtils::NormalizeFilePath(File));
 	}
 
-	// DirtyFiles are already normalized at ingestion (OnDirectoryChanged)
-	TSet<FString> WatcherDetectedFiles = MoveTemp(DirtyFiles);
 	DirtyFiles.Empty();
 
 	TArray<FDefinitionValidationResult> Results = ValidateAll();
+	SetupDirectoryWatchers();
+	if (const auto* Generator = UDefinitionGeneratorSubsystem::Get(); Generator && !Generator->GetSourceScanError().IsEmpty())
+	{
+		FNotificationInfo Notice(FText::FromString(Generator->GetSourceScanError()));
+		FSlateNotificationManager::Get().AddNotification(Notice);
+		return;
+	}
 
 	TArray<FString> NewPendingFiles;
 	TMap<FString, int32> NewOutOfDateCounts;
@@ -555,14 +548,12 @@ void UDefinitionGeneratorEditorSubsystem::ProcessDirtyFiles()
 		}
 	}
 
-	// Reset dismiss only if the watcher detected a file that is newly out-of-date
-	// (present in NewPendingFiles but absent from previous pending set)
+	// Schema-only changes can put an unchanged source into the pending set.
 	bool bHasNewOutOfDateFiles = false;
 	for (const FString& File : NewPendingFiles)
 	{
 		const FString NormalizedFile = FSyncHashUtils::NormalizeFilePath(File);
-		if (WatcherDetectedFiles.Contains(NormalizedFile) &&
-			!PreviousPendingFiles.Contains(NormalizedFile))
+		if (!PreviousPendingFiles.Contains(NormalizedFile))
 		{
 			bHasNewOutOfDateFiles = true;
 			break;
@@ -665,7 +656,7 @@ void UDefinitionGeneratorEditorSubsystem::ShowOutOfDateNotification()
 	Info.ButtonDetails.Add(FNotificationButtonInfo(
 		NSLOCTEXT("DefinitionGenerator", "RegenerateButton", "Regenerate All"),
 		NSLOCTEXT("DefinitionGenerator", "RegenerateTooltip", "Regenerate all out-of-date definitions"),
-		FSimpleDelegate::CreateUObject(this, &UDefinitionGeneratorEditorSubsystem::OnRegenerateClicked)
+		FSimpleDelegate::CreateUObject(this, &UDefinitionGeneratorEditorSubsystem::OnRegenerateChangedFilesClicked)
 	));
 
 	Info.ButtonDetails.Add(FNotificationButtonInfo(
@@ -682,41 +673,9 @@ void UDefinitionGeneratorEditorSubsystem::ShowOutOfDateNotification()
 	}
 }
 
-void UDefinitionGeneratorEditorSubsystem::OnRegenerateClicked()
-{
-	if (TSharedPtr<SNotificationItem> Notification = ActiveNotification.Pin())
-	{
-		Notification->SetCompletionState(SNotificationItem::CS_Success);
-		Notification->ExpireAndFadeout();
-	}
-	ActiveNotification.Reset();
-
-	// Regenerate all types
-	UDefinitionGeneratorSubsystem* Generator = UDefinitionGeneratorSubsystem::Get();
-	if (!Generator)
-	{
-		return;
-	}
-
-	int32 TotalRegenerated = 0;
-	TArray<FString> TypeNames = Generator->GetRegisteredTypeNames();
-	for (const FString& TypeName : TypeNames)
-	{
-		TotalRegenerated += RegenerateChanged(TypeName);
-	}
-
-	FNotificationInfo Info(FText::Format(
-		NSLOCTEXT("DefinitionGenerator", "RegeneratedNotification", "Regenerated {0} definitions"),
-		FText::AsNumber(TotalRegenerated)
-	));
-	Info.ExpireDuration = 3.0f;
-	FSlateNotificationManager::Get().AddNotification(Info);
-}
-
 void UDefinitionGeneratorEditorSubsystem::OnDismissClicked()
 {
 	bDismissedUntilChange = true;
-	PendingRegenerationFiles.Empty();
 
 	if (TSharedPtr<SNotificationItem> Notification = ActiveNotification.Pin())
 	{
@@ -767,116 +726,45 @@ void UDefinitionGeneratorEditorSubsystem::ShowChangedFilesNotification(int32 Fil
 
 void UDefinitionGeneratorEditorSubsystem::OnRegenerateChangedFilesClicked()
 {
+	auto* Generator = UDefinitionGeneratorSubsystem::Get();
+	if (!Generator) return;
+	FDefinitionSourceScope Scan(*Generator);
+	FString Failure = Generator->GetSourceScanError();
+	int32 Regenerated = 0;
+	if (Failure.IsEmpty())
+	{
+		TArray<FString> FailedFiles;
+		for (const FString& File : PendingRegenerationFiles)
+		{
+			const auto Result = Generator->GenerateFromJson(Generator->SourceType(File), File, false);
+			if (!Result.bSuccess)
+			{
+				FailedFiles.Add(File);
+				if (Failure.IsEmpty()) Failure = Result.ErrorMessage;
+				continue;
+			}
+			if (!Result.bSkipped) ++Regenerated;
+			if (int32* Count = OutOfDateCounts.Find(Result.TypeName))
+			{
+				if (--*Count <= 0) OutOfDateCounts.Remove(Result.TypeName);
+			}
+		}
+		PendingRegenerationFiles = MoveTemp(FailedFiles);
+	}
+	if (!Failure.IsEmpty())
+	{
+		ShowChangedFilesNotification(PendingRegenerationFiles.Num(), Failure);
+		return;
+	}
 	if (TSharedPtr<SNotificationItem> Notification = ActiveNotification.Pin())
 	{
 		Notification->SetCompletionState(SNotificationItem::CS_Success);
 		Notification->ExpireAndFadeout();
 	}
 	ActiveNotification.Reset();
-
-	// Regenerate only the specific files that changed
-	int32 Regenerated = RegenerateSpecificFiles(PendingRegenerationFiles);
-	PendingRegenerationFiles.Empty();
-
 	FNotificationInfo Info(FText::Format(
 		NSLOCTEXT("DefinitionGenerator", "RegeneratedChangedNotification", "Regenerated {0} definition(s)"),
-		FText::AsNumber(Regenerated)
-	));
+		FText::AsNumber(Regenerated)));
 	Info.ExpireDuration = 3.0f;
 	FSlateNotificationManager::Get().AddNotification(Info);
-}
-
-int32 UDefinitionGeneratorEditorSubsystem::RegenerateSpecificFiles(const TArray<FString>& FilePaths)
-{
-	UDefinitionGeneratorSubsystem* Generator = UDefinitionGeneratorSubsystem::Get();
-	if (!Generator)
-	{
-		return 0;
-	}
-
-	int32 TotalRegenerated = 0;
-	const TArray<FString> TypeNames = Generator->GetRegisteredTypeNames();
-
-	for (const FString& FilePath : FilePaths)
-	{
-		const FString FileName = FPaths::GetCleanFilename(FilePath);
-		const FString NormalizedFilePath = FPaths::ConvertRelativePathToFull(FilePath).Replace(TEXT("\\"), TEXT("/"));
-		FString SelectedTypeName;
-		bool bSelectedByExplicitGlob = false;
-
-		// Determine which type this file belongs to using the same glob/exclusion
-		// contract as validation paths. This avoids routing DLG_*.json to Object.
-		for (const FString& TypeName : TypeNames)
-		{
-			FDefinitionTypeInfo TypeInfo;
-			if (!Generator->GetDefinitionTypeInfo(TypeName, TypeInfo))
-			{
-				continue;
-			}
-
-			FString SourceDir = Generator->GetSourceDirectoryForType(TypeName);
-			if (SourceDir.IsEmpty())
-			{
-				continue;
-			}
-
-			FString NormalizedSourceDir = FPaths::ConvertRelativePathToFull(SourceDir).Replace(TEXT("\\"), TEXT("/"));
-			if (!NormalizedFilePath.StartsWith(NormalizedSourceDir))
-			{
-				continue;
-			}
-
-			// If this type declares a source glob, file must match it.
-			const bool bHasExplicitGlob = !TypeInfo.SourceFileGlob.IsEmpty();
-			if (bHasExplicitGlob && !FileName.MatchesWildcard(TypeInfo.SourceFileGlob))
-			{
-				continue;
-			}
-
-			// Exclude files claimed by other types that share the same source dir.
-			const TArray<FString> ExclusionGlobs = Generator->GetExclusionGlobsForType(TypeName);
-			if (UDefinitionGeneratorSubsystem::MatchesAnyGlob(FileName, ExclusionGlobs))
-			{
-				continue;
-			}
-
-			// Prefer explicit glob matches over generic fallback types.
-			if (bHasExplicitGlob)
-			{
-				SelectedTypeName = TypeName;
-				bSelectedByExplicitGlob = true;
-				break;
-			}
-
-			if (SelectedTypeName.IsEmpty())
-			{
-				SelectedTypeName = TypeName;
-			}
-		}
-
-		if (SelectedTypeName.IsEmpty())
-		{
-			UE_LOG(LogDefinitionGeneratorEditor, Warning,
-				TEXT("RegenerateSpecificFiles: No definition type matched '%s' (file '%s')"),
-				*FilePath, *FileName);
-			continue;
-		}
-
-		UE_LOG(LogDefinitionGeneratorEditor, Log,
-			TEXT("RegenerateSpecificFiles: Routing '%s' -> type '%s'%s"),
-			*FileName,
-			*SelectedTypeName,
-			bSelectedByExplicitGlob ? TEXT(" (explicit glob)") : TEXT(""));
-
-		// Generator broadcasts OnDefinitionRegenerated on success.
-		// DefinitionActorSyncSubsystem (ProjectPlacementEditor) handles actor updates.
-		FDefinitionGenerationResult Result = Generator->GenerateFromJson(SelectedTypeName, FilePath, false);
-		if (Result.bSuccess && !Result.bSkipped)
-		{
-			TotalRegenerated++;
-			UE_LOG(LogDefinitionGeneratorEditor, Log, TEXT("Regenerated: %s"), *Result.AssetId);
-		}
-	}
-
-	return TotalRegenerated;
 }

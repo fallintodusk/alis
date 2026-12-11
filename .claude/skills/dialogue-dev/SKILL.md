@@ -1,6 +1,6 @@
 ---
 name: dialogue-dev
-description: "Implements and validates ALIS dialogue data, runtime, and UI: DLG_*.json authoring, object capability wiring (type=Dialogue + DialogueTreeAsset), ProjectDialogue logic, ProjectDialogueUI MVVM/panel behavior, and dialogue troubleshooting. Use for tasks mentioning dialogue trees, NPC/object conversations, DLG_ files, DialogueTreeAsset, IDialogueService, DialogueViewModel, W_DialoguePanel, or dialogue interaction regressions."
+description: "Implements and validates ALIS dialogue sources, runtime, and UI. Use for dialogue trees, NPC or object conversations, DLG_ IDs, DialogueTreeAsset, IDialogueService, DialogueViewModel, W_DialoguePanel, or dialogue interaction regressions."
 metadata:
   author: alis-team
   version: "1.0"
@@ -42,7 +42,7 @@ Optional runner policy:
 ## Fast Start Protocol
 
 1. Classify task quickly:
-- dialogue data authoring (`DLG_*.json`)
+- dialogue data authoring (`dialogue.schema.json` instances)
 - object wiring (`capabilities` + `DialogueTreeAsset`)
 - runtime dialogue logic (`ProjectDialogue`)
 - dialogue UI/MVVM behavior (`ProjectDialogueUI` + `ProjectUI`)
@@ -50,7 +50,7 @@ Optional runner policy:
 
 2. Load minimal context:
 - always: dialogue README + dialogue schema + object schema
-- data tasks: add real examples (`DLG_GrandPa_Test.json`, `DLG_Gramophone_Main.json`, `Gramophone.json`)
+- data tasks: add real examples (`DLG_GrandPa_Entry.json`, `DLG_Gramophone_Main.json`, `Gramophone.json`)
 - runtime tasks: add component/service/interaction files
 - UI tasks: add `DialogueViewModel`, `W_DialoguePanel`, `ui_definitions.json`, plus ProjectUI registry/factory/layer-host files
 
@@ -65,13 +65,13 @@ Optional runner policy:
 5. For data wiring issues:
 - verify `type: "Dialogue"` capability exists in object JSON
 - verify `properties.DialogueTreeAsset` is full soft object path with `.Asset` suffix
-- verify `DLG_*.json` id/startNode/nodes are valid and generated asset exists
+- verify the dialogue source's schema, ID, start node and nodes, then resolve the generated asset
 
 ---
 
 ## Architecture Snapshot
 
-`DLG_*.json` in `Plugins/Resources/ProjectObject/Content/` -> `ProjectDefinitionGenerator` -> `UDialogueTreeDefinition` asset under `/ProjectObject` -> `UProjectDialogueComponent` capability -> `FDialogueServiceImpl` (`IDialogueService`) -> `UDialogueViewModel` -> `W_DialoguePanel`
+Dialogue JSON in `Plugins/Resources/ProjectObject/Content/` -> `ProjectDefinitionGenerator` -> `UDialogueTreeDefinition` asset under `/ProjectObject` -> `UProjectDialogueComponent` capability -> `FDialogueServiceImpl` (`IDialogueService`) -> `UDialogueViewModel` -> `W_DialoguePanel`
 
 Interaction path:
 player interact -> `IInteractionService::OnInteraction` -> `FDialogueInteractionHandler` -> active component set in service -> conversation starts
@@ -81,10 +81,7 @@ player interact -> `IInteractionService::OnInteraction` -> `FDialogueInteraction
 ## Design Invariants (non-negotiable)
 
 ### Data and Generation
-- Dialogue source files must be named `DLG_*.json`.
-- Dialogue source files must live under `Plugins/Resources/ProjectObject/Content/` (schema manifest uses `PluginName: ProjectObject`, `SourceSubDir: ../Content`, `SourceFileGlob: DLG_*.json`).
-- Every dialogue JSON must include `$schema` pointing to `Features/ProjectDialogue/Data/Schemas/dialogue.schema.json` via relative path.
-- Dialogue `id` should match DLG naming and file stem.
+- Author dialogue JSON under ProjectObject's Content root and follow the [dialogue authoring contract](../../../Plugins/Features/ProjectDialogue/README.md#schema-validation).
 - `startNode` must exist in `nodes`.
 - Option semantics:
   - `next` omitted or `"$end"` means end dialogue.
@@ -145,11 +142,11 @@ player interact -> `IInteractionService::OnInteraction` -> `FDialogueInteraction
 ### Route A: Add New Dialogue Tree
 Read:
 - `Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json`
-- `Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_Test.json`
+- `Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_Entry.json`
 - `Plugins/Resources/ProjectObject/Content/HumanMade/Device/Music/Rarity/DLG_Gramophone_Main.json`
 
 Touch:
-- `Plugins/Resources/ProjectObject/Content/<Category>/<Path>/DLG_<Name>.json`
+- `Plugins/Resources/ProjectObject/Content/<Category>/<Path>/<Name>.json`
 
 Authoring template:
 ```json

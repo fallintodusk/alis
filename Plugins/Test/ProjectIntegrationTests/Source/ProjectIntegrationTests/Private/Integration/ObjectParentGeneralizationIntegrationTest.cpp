@@ -1378,11 +1378,11 @@ bool FObjectParentGeneralization_InteractableActorSingleSelectionTest::RunTest(c
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FObjectParentGeneralization_SyncPassiveLoadReapplyTest,
 	"ProjectIntegrationTests.ObjectParentGeneralization.Sync.PassiveLoad.Reapply",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FObjectParentGeneralization_SyncPassiveLoadReapplyTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = OPG_ResolveAutomationTestWorld();
+	UWorld* World = GEditor->GetEditorWorldContext().World();
 	TestNotNull(TEXT("Automation world should be available"), World);
 	if (!World)
 	{
@@ -1440,11 +1440,11 @@ bool FObjectParentGeneralization_SyncPassiveLoadReapplyTest::RunTest(const FStri
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FObjectParentGeneralization_SyncPassiveLoadReplaceTest,
 	"ProjectIntegrationTests.ObjectParentGeneralization.Sync.PassiveLoad.Replace",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FObjectParentGeneralization_SyncPassiveLoadReplaceTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = OPG_ResolveAutomationTestWorld();
+	UWorld* World = GEditor->GetEditorWorldContext().World();
 	TestNotNull(TEXT("Automation world should be available"), World);
 	if (!World)
 	{
@@ -1489,10 +1489,6 @@ bool FObjectParentGeneralization_SyncPassiveLoadReplaceTest::RunTest(const FStri
 		true);
 	TestTrue(TEXT("Passive replace actor should have host state"), bWroteHost);
 
-	// Passive-load test runs in automation world where editor actor subsystem may log this
-	// while still falling back to Actor->Destroy and completing replacement.
-	AddExpectedError(TEXT("The Editor is currently in a play mode."), EAutomationExpectedErrorFlags::Contains, 1);
-
 	TArray<AActor*> LoadedActors;
 	LoadedActors.Add(Actor);
 	SyncSubsystem->TestOnly_OnActorsLoadedIntoLevel(LoadedActors);
@@ -1528,11 +1524,11 @@ bool FObjectParentGeneralization_SyncPassiveLoadReplaceTest::RunTest(const FStri
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FObjectParentGeneralization_SyncPassiveLoadStructureMismatchTest,
 	"ProjectIntegrationTests.ObjectParentGeneralization.Sync.PassiveLoad.StructureMismatchReplace",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FObjectParentGeneralization_SyncPassiveLoadStructureMismatchTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = OPG_ResolveAutomationTestWorld();
+	UWorld* World = GEditor->GetEditorWorldContext().World();
 	TestNotNull(TEXT("Automation world should be available"), World);
 	if (!World)
 	{
@@ -1580,8 +1576,6 @@ bool FObjectParentGeneralization_SyncPassiveLoadStructureMismatchTest::RunTest(c
 		true);
 	TestTrue(TEXT("Actor should have host state"), bWroteHost);
 
-	AddExpectedError(TEXT("The Editor is currently in a play mode."), EAutomationExpectedErrorFlags::Contains, 1);
-
 	TArray<AActor*> LoadedActors;
 	LoadedActors.Add(Actor);
 	SyncSubsystem->TestOnly_OnActorsLoadedIntoLevel(LoadedActors);
@@ -1609,11 +1603,11 @@ bool FObjectParentGeneralization_SyncPassiveLoadStructureMismatchTest::RunTest(c
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FObjectParentGeneralization_SyncLegacyAndHostPathTest,
 	"ProjectIntegrationTests.ObjectParentGeneralization.Sync.PassiveLoad.LegacyAndHostPath",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FObjectParentGeneralization_SyncLegacyAndHostPathTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = OPG_ResolveAutomationTestWorld();
+	UWorld* World = GEditor->GetEditorWorldContext().World();
 	TestNotNull(TEXT("Automation world should be available"), World);
 	if (!World)
 	{

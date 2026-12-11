@@ -11,7 +11,7 @@
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Slate/SceneViewport.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "UObject/StrongObjectPtr.h"
+#include "Tests/ProjectEditorPlaySession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -64,23 +64,6 @@ namespace
 		}
 	};
 
-	class FProjectWorldStartUncookedSession : public FStartPIEForAutomationCommand
-	{
-	public:
-		explicit FProjectWorldStartUncookedSession(const FRequestPlaySessionParams& Params)
-			: FStartPIEForAutomationCommand(Params), Settings(Params.EditorPlaySettings.Get()) {}
-
-		bool Update() override
-		{
-			const bool bReady = FStartPIEForAutomationCommand::Update();
-			// Configure before match readiness; graphics application and travel may resize it.
-			MaintainUncookedViewport();
-			return bReady;
-		}
-
-	private:
-		TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-	};
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldUncookedSessionTest,
@@ -121,7 +104,7 @@ bool FProjectWorldUncookedSessionTest::RunTest(const FString& Parameters)
 	// Native product gates own traversal completion and process exit; this test
 	// only starts the real single-player session, without saving play preferences.
 	FAutomationTestFramework::Get().EnqueueLatentCommand(
-		MakeShared<FProjectWorldStartUncookedSession>(Request));
+		ProjectEditorAutomation::StartPIE(Request, MaintainUncookedViewport));
 	FAutomationTestFramework::Get().EnqueueLatentCommand(
 		MakeShared<FProjectWorldAwaitUncookedProductExit>());
 	return true;

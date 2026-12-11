@@ -3,9 +3,9 @@
 Dumps every setting on the preset and a useful subset of editor
 properties so we can compare Dev vs Prod presets before editing.
 
-Run via ue-mcp console:
+Run from the editor console:
 
-    py <repo>/scripts/ue/cinematic/_inspect_mrq_config.py [/Game/Path/Asset]
+    py <repo>/scripts/ue/cinematic/inspect_mrq_config.py [/Game/Path/Asset]
 
 Output: Saved/cinematic_inspect_<asset>.json
 """

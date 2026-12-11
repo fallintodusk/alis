@@ -216,39 +216,14 @@ Describe "verified external action" {
 
         $phase.ResumeHint | Should -Match "operator's attestation"
         $phase.ResumeHint | Should -Match "not reliably machine-verifiable"
-        $phase.ResumeHint | Should -Match "server_status"
+        $phase.ResumeHint | Should -Match "list_toolsets"
     }
 }
 
-Describe "BlueprintMCP protocol probe" {
-    It "calls server_status through the configured stdio transport" {
-        $sdk = (Resolve-Path (Join-Path $script:RealRepo `
-            "Plugins\Local\BlueprintMCP\Tools\node_modules\@modelcontextprotocol\sdk\dist\esm")).Path `
-            -replace '\\', '/'
-        $serverScript = Join-Path $TestDrive "fake-mcp-server.mjs"
-        Set-Content $serverScript @"
-import { McpServer } from "file:///$sdk/server/mcp.js";
-import { StdioServerTransport } from "file:///$sdk/server/stdio.js";
-const server = new McpServer({ name: "fake", version: "1.0.0" });
-server.tool("server_status", "status", {}, async () => ({
-  content: [{ type: "text", text: "UE5 Blueprint server is running (test mode)." }],
-}));
-await server.connect(new StdioServerTransport());
-"@
-        $node = (Get-Command node).Source
-        $config = Join-Path $TestDrive "fake-mcp.json"
-        @{
-            mcpServers = @{
-                "blueprint-mcp" = @{ command = $node; args = @($serverScript);
-                    cwd = $TestDrive; env = @{} }
-            }
-        } | ConvertTo-Json -Depth 8 | Set-Content $config
-
-        $output = & $node (Join-Path $script:UpdateDir `
-            "probe_blueprint_mcp.mjs") $config 2>&1
-
-        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
-        ($output -join "`n") | Should -Match "running \(test mode\)"
+Describe "native editor MCP probe" {
+    It "checks loopback configuration, editor identity and native discovery" {
+        & python -m unittest discover -s (Join-Path $script:UpdateDir "test") -p test_native_mcp.py
+        $LASTEXITCODE | Should -Be 0
     }
 }
 

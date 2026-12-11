@@ -6,7 +6,7 @@ public class ProjectBuildingAssemblyEditor : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "Json", "MeshDescription", "StaticMeshDescription", "UnrealEd", "Projects"
+            "Core", "CoreUObject", "Engine", "Json", "PhysicsCore", "ProjectMeshEditor", "UnrealEd", "Projects"
         });
     }
 }

@@ -63,6 +63,7 @@ if not defined GAME_PID (echo ERROR: failed to start UnrealEditor & exit /b 1)
 
 rem ---------- Wait loop ----------
 echo [3/5] Waiting for Boot flow to complete (%RUN_TIME_SECONDS%s)...
+set /a CHECK_FAILED=0
 set /a ELAPSED=0
 set /a CHECK_INTERVAL=2
 
@@ -75,15 +76,17 @@ if defined GAME_PID (
   if !errorlevel! neq 0 (
     echo.
     echo   [X] Editor process exited early. Check log for crash details.
+    set /a CHECK_FAILED+=1
     goto KILL_GAME
   )
 )
 
 if exist "%LOG_FILE%" (
-  findstr /C:"EXCEPTION_ACCESS_VIOLATION" /C:"Fatal error!" "%LOG_FILE%" >nul 2>&1
+  findstr /C:"EXCEPTION_ACCESS_VIOLATION" /C:"Fatal error" "%LOG_FILE%" >nul 2>&1
   if !errorlevel! equ 0 (
     echo.
     echo   [X] CRASH DETECTED! Check log for details.
+    set /a CHECK_FAILED+=1
     goto KILL_GAME
   )
 )
@@ -104,8 +107,6 @@ echo.
 rem ---------- Analyze logs ----------
 echo [5/5] Analyzing logs...
 if not exist "%LOG_FILE%" (echo   [X] ERROR: Log file not found! & popd & endlocal & exit /b 1)
-
-set /a CHECK_FAILED=0
 
 echo Checking orchestrator boot path...
 findstr /C:"=== Orchestrator Boot Complete ===" "%LOG_FILE%" >nul 2>&1

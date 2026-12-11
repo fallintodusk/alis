@@ -93,6 +93,9 @@
 			"Name": "ProjectWorld",
 			"Enabled": true
 		},
+		{ "Name": "ProjectBuildingAssembly", "Enabled": true },
+		{ "Name": "ProjectMessaging", "Enabled": true },
+		{ "Name": "ProjectMessagingAsync", "Enabled": true },
 		{
 			"Name": "ProjectWorldTestData",
 			"Enabled": true

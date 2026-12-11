@@ -1,5 +1,6 @@
 #include "ProjectWorldBuildingAssembly.h"
 #include "ProjectWorldCanonicalBundle.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "ProjectWorldAuthoredOverlay.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -188,7 +189,7 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
     ProjectBuildingAssembly::FKit Kit;FString Error;
     if (!TestTrue(TEXT("The original procedural kit is admitted."),ProjectBuildingAssembly::ReadKit(D->GetStringField(TEXT("kit")),Kit,Error))) {AddError(Error);return false;}
     FString KitText;FFileHelper::LoadFileToString(KitText,*D->GetStringField(TEXT("kit")));
-    for (int CaseIndex=0;CaseIndex<3;++CaseIndex)
+    for (int CaseIndex=0;CaseIndex<5;++CaseIndex)
     {
         TSharedPtr<FJsonObject> Bad;FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(KitText),Bad);
         FString Schema=FPaths::ConvertRelativePathToFull(FPaths::GetPath(D->GetStringField(TEXT("kit")))/TEXT("../Schemas/modular-kit.schema.json"));
@@ -196,10 +197,12 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
         if (CaseIndex==0) Bad->GetObjectField(TEXT("parameters"))->SetBoolField(TEXT("panel_width_m"),true);
         if (CaseIndex==1) Bad->GetObjectField(TEXT("parameters"))->SetStringField(TEXT("panel_width_m"),TEXT("2"));
         if (CaseIndex==2) Bad->SetNumberField(TEXT("kit_id"),123);
+        if (CaseIndex==3) Bad->GetObjectField(TEXT("modules"))->SetStringField(TEXT("window"),TEXT("SM_UnitBlock"));
+        if (CaseIndex==4) Bad->GetObjectField(TEXT("modules"))->SetStringField(TEXT("floor"),TEXT("SM_OpenFrame"));
         FString BadText;FJsonSerializer::Serialize(Bad,TJsonWriterFactory<>::Create(&BadText));
         const FString BadPath=Root/FString::Printf(TEXT("invalid-kit-%d.json"),CaseIndex);FFileHelper::SaveStringToFile(BadText,*BadPath);
         ProjectBuildingAssembly::FKit BadKit;
-        if (!TestFalse(TEXT("Native kit admission cannot coerce booleans, numeric strings or identities."),ProjectBuildingAssembly::ReadKit(BadPath,BadKit,Error))) return false;
+        if (!TestFalse(TEXT("Kit admission rejects invalid field types and incompatible physical roles."),ProjectBuildingAssembly::ReadKit(BadPath,BadKit,Error))) return false;
     }
     FProjectWorldAuthoredOverlaySet Overlays;ProjectWorldBuildingAssembly::FPrepared Prepared;
     if (!TestTrue(TEXT("Complete foundation coverage and selected-only massing replacement qualify."),
@@ -207,9 +210,10 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
     FBox2D FootBounds(ForceInit);for (const auto& P : Prepared.Footprint) FootBounds+=P;
     FProjectWorldCanonicalFeature Ribbon;Ribbon.FeatureId=TEXT("fixture:assembly-ribbon");Ribbon.FeatureClass=TEXT("water");Ribbon.GeometryType=TEXT("LineString");Ribbon.WidthMeters=2;
     Ribbon.GeometryPoints={FVector2D(FootBounds.Max.X+.5,FootBounds.Min.Y),FVector2D(FootBounds.Max.X+.5,FootBounds.Max.Y)};
-    Bundle.Features.Add(Ribbon.FeatureId,Ribbon);ProjectWorldBuildingAssembly::FPrepared WetRefusal;
+    Bundle.Features.Add(Ribbon.FeatureId,Ribbon);Cell->ReferencedFeatureIds.Add(Ribbon.FeatureId);
+    ProjectWorldBuildingAssembly::FPrepared WetRefusal;
     const bool WetAccepted=ProjectWorldBuildingAssembly::Prepare(Bundle,*Cell,Overlays,Id,Kit,WetRefusal,Error);
-    Bundle.Features.Remove(Ribbon.FeatureId);
+    Cell->ReferencedFeatureIds.RemoveSingle(Ribbon.FeatureId);Bundle.Features.Remove(Ribbon.FeatureId);
     if (!TestFalse(TEXT("Wet ribbon width cannot be hidden by a disjoint source axis."),WetAccepted)) return false;
     FProjectWorldBuildingMeshBuildResult Before;
     if (!TestTrue(TEXT("Original complete-cell massing builds."),ProjectWorldBuildingMeshBuilder::BuildCell(Bundle,*Cell,Overlays,{},Before,Error))) return false;
@@ -275,6 +279,15 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
     const FString BuildingName=Building->GetName();const FString Identity=ProjectBuildingAssembly::GeometryIdentity(Id,Changed.Plan,ChangedKit,Changed.Transform);
     const auto ExpectedPlan=Changed.Plan;const auto ExpectedTransform=Changed.Transform;
     if (!TestTrue(TEXT("The native scene saves beneath scratch."),FEditorFileUtils::SaveMap(World,Filename))) return false;
+    IAssetRegistry& Registry=FAssetRegistryModule::GetRegistry();
+    Registry.ScanFilesSynchronous({Filename}, true);
+    TArray<FName> CookDependencies;
+    using namespace UE::AssetRegistry;
+    Registry.GetDependencies(Package->GetFName(), CookDependencies, EDependencyCategory::Package,
+        EDependencyQuery::Hard | EDependencyQuery::Game);
+    if (!TestTrue(TEXT("The saved map carries both shared meshes as hard game dependencies for cooking."),
+        CookDependencies.Contains(FName(TEXT("/ProjectMesh/Modules/SM_UnitBlock"))) &&
+        CookDependencies.Contains(FName(TEXT("/ProjectMesh/Modules/SM_OpenFrame"))))) return false;
     TWeakObjectPtr<AActor> OldBuilding=Building;World->DestroyWorld(false);GEngine->DestroyWorldContext(World);World->RemoveFromRoot();World=nullptr;Building=nullptr;Parts.Reset();Remaining=nullptr;Authored=nullptr;Terrain=nullptr;
     UPackageTools::FUnloadPackageParams Unload({Package});Unload.bResetTransBuffer=false;
     if (!TestTrue(TEXT("Saved objects unload before replay."),UPackageTools::UnloadPackages(Unload) && !OldBuilding.IsValid())) return false;
@@ -283,7 +296,7 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
     for (TActorIterator<AActor> It(Loaded);It;++It) if (It->GetName()==BuildingName) Building=*It;
     if (!TestTrue(TEXT("Every saved instance and module mesh retains its exact admitted layout."),Building && ProjectBuildingAssembly::Matches(*Building,Identity,ExpectedPlan,ChangedKit,ExpectedTransform,Material))) return false;
     auto Volumes=MakeShared<FJsonObject>();
-    if (!TestTrue(TEXT("Compiled modules have independently specified positive UE volumes and outward normals."),OutwardModules(*Building,ChangedKit.FrameFraction,*Volumes))) return false;
+    if (!TestTrue(TEXT("Compiled modules have independently specified positive UE volumes and outward normals."),OutwardModules(*Building,0.12,*Volumes))) return false;
     if (!TestTrue(TEXT("Reloaded cooked collision retains actual roof support."),Loaded->LineTraceSingleByChannel(Hit,RoofPoint+FVector(0,0,200),RoofPoint-FVector(0,0,200),ECC_Visibility) && Hit.GetActor()==Building)) return false;
     const FVector Look=ExpectedTransform.TransformPosition(FVector(Changed.Input.Width/2,Changed.Input.Depth/2,Changed.Input.Height/2)*100);
     auto Visual=MakeShared<FJsonObject>();

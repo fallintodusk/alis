@@ -59,7 +59,7 @@ function Get-ObjectDefinitionShippingContract {
     } catch {
         throw "Generated ObjectDefinition cook contract cannot be parsed: $ContractPath"
     }
-    if ([int]$contract.schema_version -ne 1) {
+    if ([int]$contract.schema_version -ne 2) {
         throw "Generated ObjectDefinition cook contract has an unsupported schema."
     }
 
@@ -69,7 +69,7 @@ function Get-ObjectDefinitionShippingContract {
         [System.StringComparer]::OrdinalIgnoreCase)
 
     foreach ($asset in @($contract.assets)) {
-        if ([string]$asset.asset_class -cne 'ObjectDefinition') {
+        if ([string]$asset.asset_class -cne '/Script/ProjectObject.ObjectDefinition') {
             continue
         }
 

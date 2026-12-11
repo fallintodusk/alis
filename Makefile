@@ -1,8 +1,10 @@
 # Makefile for Alis Project
 # Quick commands for building, testing, and validating the project
 
-# Load central UE configuration
+# Generic source mirroring runs entirely through Git and the mirror scripts.
+ifneq ($(strip $(filter-out force,$(MAKECMDGOALS)) $(RTAG)),mirror)
 include scripts/config/ue_env.mk
+endif
 
 # Configuration
 PROJECT_FILE := $(CURDIR)/Alis.uproject
@@ -288,13 +290,14 @@ endif
 		-File "scripts/ue/test/smoke/packaged_boot_test.ps1" \
 		-ExePath "$(EXE)"
 
-# Generate project files
+# Generate both supported IDEs from the same engine, including IntelliSense data.
+UE_IDE_FORMATS := -VisualStudio -VSCode
 generate:
-	@echo "Generating Visual Studio project files..."
+	@echo "Generating Visual Studio and VS Code project files..."
 ifeq ($(IS_WSL),1)
 	@PROJ_WIN=$$(wslpath -w "$(PROJECT_FILE)"); \
 	UE_WIN=$$(wslpath -w "$(UE_PATH)"); \
-	CMD="\"$${UE_WIN}\\Engine\\Build\\BatchFiles\\Build.bat\" -projectfiles -project=\"$${PROJ_WIN}\" -game -engine"; \
+	CMD="\"$${UE_WIN}\\Engine\\Build\\BatchFiles\\Build.bat\" -projectfiles -project=\"$${PROJ_WIN}\" -game -engine $(UE_IDE_FORMATS)"; \
 	echo Running: cmd.exe /C $$CMD; \
 	cmd.exe /C $$CMD || exit $$?; \
 	echo "✓ Project files generated"
@@ -303,7 +306,7 @@ else
 		-projectfiles \
 		-project="$(PROJECT_FILE)" \
 		-game \
-		-engine
+		-engine $(UE_IDE_FORMATS)
 	@echo "✓ Project files generated"
 endif
 

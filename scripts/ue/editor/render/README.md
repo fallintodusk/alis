@@ -81,10 +81,8 @@ setbind Two   "execfile <repo>/scripts/ue/editor/render/cvar_clean.txt" Control 
 setbind Three "execfile <repo>/scripts/ue/editor/render/cvar_full.txt"  Control Alt
 ```
 
-`setbind` is session-only; lost on PIE stop / editor restart. Re-type if
-you start a new session, or have the AI agent dispatch via
-`mcp__ue-mcp__control_editor.console_command` instead - same effect,
-zero key conflicts.
+Reapply these bindings for each PIE session, or run the same `execfile`
+commands directly in the PIE console.
 
 ## Workflow
 

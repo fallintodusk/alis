@@ -36,22 +36,10 @@ public:
 		const FString& AssetId,
 		const TMap<FString, FAssetData>* CachedMap = nullptr);
 
-	/**
-	 * Create new asset in category subfolder.
-	 * @param TypeInfo Type configuration
-	 * @param AssetId Asset ID (becomes asset name)
-	 * @param Category Subfolder category (mirrors JSON hierarchy)
-	 * @return New asset or nullptr on failure
-	 */
-	static UObject* CreateNewAsset(
-		const FDefinitionTypeInfo& TypeInfo,
-		const FString& AssetId,
-		const FString& Category);
+	/** Verify saved external package references before removing any accepted package path. */
+	static bool CanRetire(TConstArrayView<UObject*> Assets, FString& Error);
 
-	/**
-	 * Save asset to disk.
-	 * @param Asset Asset to save
-	 * @return True if saved successfully
-	 */
-	static bool SaveAsset(UObject* Asset);
+	/** Publish validated values into the accepted object. Returns null on refusal. */
+	static UObject* Publish(UObject* Candidate, UObject* Existing, const FString& PackageName,
+		UObject* NewDependency, const FString& DependencyPackage, TFunctionRef<bool()> InputsCurrent, FString& Error);
 };

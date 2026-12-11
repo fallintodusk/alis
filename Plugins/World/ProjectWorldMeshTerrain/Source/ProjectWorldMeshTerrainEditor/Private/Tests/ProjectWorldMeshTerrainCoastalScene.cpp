@@ -37,6 +37,7 @@
 #include "StaticMeshResources.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Tests/ProjectEditorPlaySession.h"
 #include "WorldPartition/WorldPartition.h"
 #include "WorldPartition/WorldPartitionHandle.h"
 
@@ -217,9 +218,6 @@ namespace ProjectWorldCoastalSceneTest
             if (PIE) {int32 Faces=0;for (const auto& C : S.Input.Bundle.Cells) for (const auto& Q : C.Terrain.RefinedQuads) Faces+=Q.Triangles.Num();S.Receipt->SetNumberField(TEXT("pie_faces"),Faces);}
             return !S.Test.HasAnyErrors();
         }
-        class FStart final : public FStartPIEForAutomationCommand
-        {TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-        public:explicit FStart(const FRequestPlaySessionParams& R):FStartPIEForAutomationCommand(R),Settings(R.EditorPlaySettings.Get()) {}};
         class FWalk final : public IAutomationLatentCommand
         {
             TSharedRef<FState> S;int32 Lane=0,Point=1,Frames=0,Segments=0;bool Pending=true;double Settled=0,Started=0,LegStarted=0;uint64 Frame=0;
@@ -412,7 +410,7 @@ namespace ProjectWorldCoastalSceneTest
             TEXT("Disposable selected coastal model, full native lower fields/cook, exact retained Upper and ordinary Water, short native Hero/visibility/WP proof; no Source admission, swimming, package or production acceptance."));
         auto* Settings=NewObject<ULevelEditorPlaySettings>(GetTransientPackage());Settings->SetPlayNetMode(PIE_Standalone);Settings->SetPlayNumberOfClients(1);
         Settings->SetRunUnderOneProcess(true);Settings->bLaunchSeparateServer=false;FRequestPlaySessionParams Request;Request.EditorPlaySettings=Settings;Request.bAllowOnlineSubsystem=false;
-        auto& Framework=FAutomationTestFramework::Get();Framework.EnqueueLatentCommand(MakeShared<FStart>(Request));Framework.EnqueueLatentCommand(MakeShared<FWalk>(S));
+        auto& Framework=FAutomationTestFramework::Get();Framework.EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));Framework.EnqueueLatentCommand(MakeShared<FWalk>(S));
         if (!S->Input.StreamingOnly) Framework.EnqueueLatentCommand(MakeShared<FView>(S));
         Framework.EnqueueLatentCommand(MakeShared<FStream>(S));
         Framework.EnqueueLatentCommand(MakeShared<FEndPlayMapCommand>());Framework.EnqueueLatentCommand(MakeShared<FEnd>(S));return true;

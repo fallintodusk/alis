@@ -1,0 +1,10 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "FriendlyName": "Project Messaging",
+  "Description": "Public world-scoped messaging contracts and subscriber lifetime.",
+  "Category": "Framework.Foundation",
+  "EnabledByDefault": false,
+  "CanContainContent": false,
+  "Modules": [{ "Name": "ProjectMessaging", "Type": "Runtime", "LoadingPhase": "Default" }]
+}

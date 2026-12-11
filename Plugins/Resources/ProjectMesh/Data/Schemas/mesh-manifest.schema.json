@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["$schema", "records"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "records": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["recipe_path", "recipe_source_sha256", "output_object_path", "revision", "package_sha256"],
+        "properties": {
+          "recipe_path": {"type": "string", "minLength": 1},
+          "recipe_source_sha256": {"$ref": "#/$defs/digest"},
+          "output_object_path": {"type": "string", "minLength": 1},
+          "revision": {"$ref": "#/$defs/digest"},
+          "package_sha256": {"$ref": "#/$defs/digest"}
+        }
+      }
+    }
+  },
+  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+}

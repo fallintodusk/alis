@@ -171,7 +171,7 @@ If you work from WSL, the Makefile includes wrappers to invoke Windows UE tools 
 
 - UE path configuration
   - Copy `scripts/config/ue_path.conf.example` to the ignored
-    `scripts/config/ue_path.local.conf`, then set the local launcher UE 5.8 path
+    `scripts/config/ue_path.local.conf`, then set the local Launcher path matching this checkout
   - Verify from PowerShell: `Test-Path "$env:UE_PATH/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.exe"`
 
 - Quick example (from WSL)

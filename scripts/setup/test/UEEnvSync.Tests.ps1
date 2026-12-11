@@ -121,23 +121,16 @@ Describe "Sync-UEMachineLocalJson" {
         Set-Content $script:McpPath -Value @'
 {
   "mcpServers": {
-    "blueprint-mcp": {
-      "command": "node.exe",
-      "env": {
-        "UE_PROJECT_DIR": ".",
-        "UE_PORT": "9847",
-        "UE_EDITOR_CMD": "C:/Engines/UnrealEngine/UE_5.7/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
-      }
-    }
+    "unreal-mcp": { "type": "http", "url": "http://127.0.0.1:8000/mcp" }
   }
 }
 '@
     }
 
-    It "rewrites grants, unifies env var name, sets mcp expansion form" {
+    It "rewrites engine grants and preserves the native HTTP endpoint" {
         $r = Invoke-MachineSync $script:SettingsPath $script:McpPath
         $r.Blockers.Count | Should -Be 0
-        $r.Changed.Count | Should -Be 2
+        $r.Changed.Count | Should -Be 1
 
         $s = Get-Content $script:SettingsPath -Raw | ConvertFrom-Json
         $s.env.PSObject.Properties["UE_INSTALL_LOCATION"] | Should -BeNullOrEmpty
@@ -150,11 +143,7 @@ Describe "Sync-UEMachineLocalJson" {
         $s.unknownTopLevel.keep | Should -BeTrue
 
         $m = Get-Content $script:McpPath -Raw | ConvertFrom-Json
-        $m.mcpServers.'blueprint-mcp'.env.UE_EDITOR_CMD |
-            Should -Be '${UE_PATH}/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
-        $m.mcpServers.'blueprint-mcp'.env.UE_PROJECT_DIR |
-            Should -Be ($script:Tmp -replace '\\', '/')
-        $m.mcpServers.'blueprint-mcp'.env.UE_PORT | Should -Be "9847"
+        $m.mcpServers.'unreal-mcp'.url | Should -Be 'http://127.0.0.1:8000/mcp'
     }
 
     It "is idempotent (second run changes nothing)" {
@@ -192,6 +181,44 @@ Describe "Sync-UEMachineLocalJson" {
 }
 
 Describe "combined machine-local transaction" {
+    It "uses the selected engine's SDK in VS Code and preserves other settings" {
+        $root = Join-Path $TestDrive 'ide'
+        $engine = Join-Path $root 'Selected Engine'
+        $batch = Join-Path $engine 'Engine\Build\BatchFiles'
+        $sdk = Join-Path $engine 'Engine\Binaries\ThirdParty\DotNet\12.3\win-x64'
+        $configDir = Join-Path $root 'scripts\config'
+        $ide = Join-Path $root '.vscode'
+        New-Item -ItemType Directory -Path $batch, $sdk, $configDir, $ide -Force | Out-Null
+        Copy-Item (Join-Path $script:RepoRoot 'scripts\config\Resolve-UEConfig.ps1') $configDir
+        Set-Content (Join-Path $configDir 'ue_path.conf') "UE_PATH=$engine"
+        Set-Content (Join-Path $batch 'GetDotnetPath.bat') '@set "DOTNET_ROOT=%~dp0..\..\Binaries\ThirdParty\DotNet\12.3\win-x64"'
+        $hostExe = Join-Path $sdk 'dotnet.exe'
+        $settings = Join-Path $ide 'settings.json'
+        $old = 'C:\Old Engine'
+        @{ host = "$old\Engine\Binaries\ThirdParty\DotNet\8.0.300\win-x64\dotnet.exe"; other = 'D:\MySdk' } |
+            ConvertTo-Json | Set-Content $settings
+        $command = Join-Path $script:SetupDir 'setup_ue_env.ps1'
+        $options = @('-ProjectRoot', $root, '-ConfigDir', $configDir, '-EnvScope', 'Process', '-PreviousLauncherRoot', $old)
+        $before = [IO.File]::ReadAllText($settings)
+        # A selected SDK without its executable must fail before rewriting any config.
+        $previousErrorAction = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $output = & powershell.exe -NoProfile -File $command @options 2>&1
+            $refused = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $previousErrorAction }
+        $refused | Should -Not -Be 0
+        ($output -join ' ') | Should -Match 'Invalid bundled'
+        [IO.File]::ReadAllText($settings) | Should -BeExactly $before
+
+        Set-Content $hostExe 'fixture'
+        & powershell.exe -NoProfile -File $command @options | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $after = Get-Content $settings -Raw | ConvertFrom-Json
+        $after.host | Should -BeExactly '${env:UE_PATH}\Engine\Binaries\ThirdParty\DotNet\12.3\win-x64\dotnet.exe'
+        $after.other | Should -BeExactly 'D:\MySdk'
+    }
+
     It "preflights VS Code before changing JSON or environment" {
         $root = Join-Path $TestDrive "combined"
         $configDir = Join-Path $root "scripts\config"
@@ -259,40 +286,5 @@ Write-Output "RC1=`$rc1 RC2=`$rc2 RC3=`$rc3"
         $joined | Should -Match "RC1=1"  # stale env -> resolver hard fail
         $joined | Should -Match "RC2=0"  # setup repairs despite stale env
         $joined | Should -Match "RC3=0"  # resolver passes afterwards
-    }
-}
-
-Describe "Sync-UEUserEnv derives UE_EDITOR_CMD (C10 engine parity)" {
-    # Regression for the drift that let Codex drive a UE 5.7 editor against a
-    # 5.8 project: UE_EDITOR_CMD must be DERIVED from the same root as
-    # UE_PATH, never configured independently. Process scope only - these
-    # tests must not mutate the operator's User environment.
-
-    BeforeEach {
-        $script:SavedPath = $Env:UE_PATH
-        $script:SavedCmd  = $Env:UE_EDITOR_CMD
-    }
-    AfterEach {
-        $Env:UE_PATH = $script:SavedPath
-        $Env:UE_EDITOR_CMD = $script:SavedCmd
-    }
-
-    It "derives UE_EDITOR_CMD from the launcher root" {
-        Sync-UEUserEnv -NewLauncherRoot $script:NewL -Scope Process | Out-Null
-        $Env:UE_EDITOR_CMD | Should -Be `
-            "C:\Engines\UnrealEngine\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-    }
-
-    It "keeps UE_EDITOR_CMD under the same root as UE_PATH" {
-        Sync-UEUserEnv -NewLauncherRoot $script:NewL -Scope Process | Out-Null
-        $Env:UE_EDITOR_CMD | Should -BeLike "$($Env:UE_PATH)\*"
-    }
-
-    It "follows the root when the configured engine changes" {
-        Sync-UEUserEnv -NewLauncherRoot $script:PreviousL -Scope Process | Out-Null
-        $Env:UE_EDITOR_CMD | Should -BeLike "*UE_5.7*"
-        Sync-UEUserEnv -NewLauncherRoot $script:NewL -Scope Process | Out-Null
-        $Env:UE_EDITOR_CMD | Should -BeLike "*UE_5.8*"
-        $Env:UE_EDITOR_CMD | Should -Not -BeLike "*UE_5.7*"
     }
 }

@@ -36,6 +36,8 @@ public:
 	TArray<FString> GetJsonRootDirectories() const;
 
 private:
+	bool ReadAuthoringSources(TArray<FString>& Roots, TArray<FString>& Files) const;
+
 	/** Called when an asset is renamed in the editor */
 	void OnAssetRenamed(const FAssetData& NewAssetData, const FString& OldObjectPath);
 
@@ -47,6 +49,9 @@ private:
 
 	/** Pending renames: OldPath -> NewPath */
 	TMap<FString, FString> PendingRenames;
+
+	/** Files that missed a previous batch retain their own rename history until repaired. */
+	TMap<FString, TMap<FString, FString>> FailedFileRenames;
 
 	/** Debounce timer handle */
 	FTimerHandle DebounceTimerHandle;

@@ -331,15 +331,69 @@ class CanonicalCompilationTests(unittest.TestCase):
         target["properties"]["height"] = "99"
         changed_bundle = replace(bundle, features=changed_features)
         overlay = read_json(REPO_ROOT / profile["authored_overlay"])
-        compiled = compile_features(changed_bundle, profile, grid_id(profile["grid"]), overlay)
-        authored = next(
-            item
-            for values in compiled.by_owner.values()
-            for item in values
-            if item["feature_id"] == "alis:synthetic:way:203"
-        )
-        self.assertEqual(12.0, authored["attributes"]["height_m"])
-        self.assertEqual("authored", authored["attributes"]["height_basis"])
+        semantics = read_json(TEST_COMPILER_PROFILES / "synthetic_territory_twin.compile.json")["building_semantics"]
+        for variant in (profile, dict(profile, building_semantics=semantics)):
+            with self.subTest(prepared="building_semantics" in variant):
+                compiled = compile_features(changed_bundle, variant, grid_id(profile["grid"]), overlay)
+                authored = next(item for values in compiled.by_owner.values() for item in values
+                                if item["feature_id"] == "alis:synthetic:way:203")
+                attributes = authored["attributes"]
+                for record in [attributes, *attributes.get("effective_volumes", [])]:
+                    self.assertEqual((12.0, "authored"), (record["height_m"], record["height_basis"]))
+
+    def test_prepared_height_overlay_clean_and_incremental(self) -> None:
+        profile = load_profile(profile_path("synthetic_two_cell"))
+        profile["building_semantics"] = read_json(
+            TEST_COMPILER_PROFILES / "synthetic_territory_twin.compile.json"
+        )["building_semantics"]
+        overlay = read_json(REPO_ROOT / profile["authored_overlay"])
+        parent = REPO_ROOT / "tmp/world/canonical_compilation/tests"
+        parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as directory:
+            root = Path(directory)
+            overlay_path = root / "authored.json"
+            profile_path_value = root / "prepared.compile.json"
+            overlay["$schema"] = "https://alis.world/schemas/world-compiler/authored-overlay-v2.json"
+            profile["$schema"] = "https://alis.world/schemas/world-compiler/compiler-profile-v1.json"
+            profile["authored_overlay"] = overlay_path.relative_to(REPO_ROOT).as_posix()
+            profile_path_value.write_text(json.dumps(profile), encoding="utf-8")
+            overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
+            _, base = compile_world(str(profile_path_value), output_root_value=root / "base")
+            correction = overlay["feature_overrides"][0]
+            correction["set"] = {"height_m": 13.0}
+            overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
+            _, clean = compile_world(str(profile_path_value), output_root_value=root / "clean")
+            _, incremental = compile_world(str(profile_path_value), output_root_value=root / "incremental",
+                                           base_result=base / "compile_result.json")
+            self.assertEqual(self._features(clean), self._features(incremental))
+            metrics = read_json(incremental / "reports/metrics.json")
+            self.assertEqual((0, 1), (metrics["terrain_processed_cells"], metrics["feature_processed_count"]))
+            def check_height(output, height, basis, overlay_ids):
+                entry = next(item for item in self._features(output) if item["feature_id"] == correction["feature_id"])
+                self.assertEqual(overlay_ids, entry["authored_overlay_ids"])
+                volume, = entry["attributes"]["effective_volumes"]
+                for record in (entry["attributes"], volume):
+                    self.assertEqual((height, basis), (record["height_m"], record["height_basis"]))
+
+            check_height(base, 12.0, "authored", [overlay["overlay_id"]])
+            check_height(incremental, 13.0, "authored", [overlay["overlay_id"]])
+            accepted = {p: file_hash(p) for p in incremental.rglob("*") if p.is_file()}
+            for value in (301, 0, True, "12"):
+                with self.subTest(invalid_height=value):
+                    correction["set"] = {"height_m": value}
+                    overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
+                    with self.assertRaises(CompilerError) as refused:
+                        compile_world(str(profile_path_value), output_root_value=root / "invalid",
+                                      base_result=incremental / "compile_result.json")
+                    self.assertEqual("building_height_override_invalid", refused.exception.code)
+                    self.assertFalse((root / "invalid").exists())
+            self.assertEqual(accepted, {p: file_hash(p) for p in incremental.rglob("*") if p.is_file()})
+
+            overlay["feature_overrides"] = []
+            overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
+            _, restored = compile_world(str(profile_path_value), output_root_value=root / "restored",
+                                        base_result=incremental / "compile_result.json")
+            check_height(restored, 6.0, "procedural_default", [])
 
     def test_building_owner_is_independent_of_ring_vertex_density(self) -> None:
         profile = load_profile(profile_path("synthetic_two_cell"))

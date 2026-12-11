@@ -22,6 +22,10 @@
 	],
 	"Plugins": [
 		{
+			"Name": "ProjectCore",
+			"Enabled": true
+		},
+		{
 			"Name": "ProjectUI",
 			"Enabled": true
 		},

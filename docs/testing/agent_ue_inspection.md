@@ -52,26 +52,28 @@ Dumps persist between sessions. If stale, ask user to regenerate in PIE.
 
 **Inventory Layout Test (single resolution):**
 ```powershell
-.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Layout.InventoryHands.DumpTree" -Game -Map "/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent"
+.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Layout.InventoryHands.DumpTree" -Map "/Engine/Maps/Entry"
 ```
 Output: `Saved/Dumps/Inventory.json`
 
 **Inventory + nearby loot layout test:**
 ```powershell
-.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Layout.InventoryNearbyLoot.DumpTree" -Game -Map "/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent"
+.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Layout.InventoryNearbyLoot.DumpTree" -Map "/Engine/Maps/Entry"
 ```
 Output: `Saved/Dumps/InventoryNearbyLoot.json`
 
 **Inventory ordering contract test (hands + pockets + backpack):**
 ```powershell
-.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Layout.InventoryHands.PocketOrdering" -Game -Map "/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent"
+.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Layout.InventoryHands.PocketOrdering" -Map "/Engine/Maps/Entry"
 ```
 Validates the current descriptor-driven layout contract defined in `Plugins/Features/ProjectInventory/docs/design_vision.md`.
 
 **UI framework regression gate (required for framework refactors):**
 ```powershell
-.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Framework" -Game -Map "/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent"
+.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Framework" -Mode Gate -Map "/Engine/Maps/Entry"
 ```
+Run this gate in the rendered editor. Widget-tree contracts own a preview world. Viewport tests start PIE and let Slate paint before exercising drag targets.
+
 Includes:
 - Grid hit detector edge and bounds checks
 - Grid drag/drop footprint validation
@@ -229,7 +231,7 @@ Expected: no new usage outside historical docs.
 
 3. Menu/settings reuse check
 ```powershell
-.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Framework.MainMenu.SettingsPopupPresenterReuse" -Game -Map "/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent"
+.\scripts\ue\test\unit\run_cpp_tests_safe.ps1 -TestFilter "ProjectIntegrationTests.UI.Framework.MainMenu.SettingsPopupPresenterReuse" -Map "/Engine/Maps/Entry"
 ```
 Expected: settings root created once and reused across navigation.
 

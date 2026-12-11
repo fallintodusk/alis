@@ -38,7 +38,7 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "UObject/StrongObjectPtr.h"
+#include "Tests/ProjectEditorPlaySession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 namespace
@@ -58,13 +58,6 @@ namespace
 		}
 	};
 
-	class FStartDaylightPIE final : public FStartPIEForAutomationCommand
-	{
-		TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-	public:
-		explicit FStartDaylightPIE(const FRequestPlaySessionParams& Params)
-			: FStartPIEForAutomationCommand(Params), Settings(Params.EditorPlaySettings.Get()) {}
-	};
 
 	class FDaylightPlayerProof final : public IAutomationLatentCommand
 	{
@@ -453,7 +446,7 @@ bool FProjectWorldDaylightPlayerTest::RunTest(const FString&)
 	Request.EditorPlaySettings = Settings;
 	Request.bAllowOnlineSubsystem = false;
 	Request.GlobalMapOverride = Menu;
-	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStartDaylightPIE>(Request));
+	FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));
 	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FDaylightPlayerProof>(
 		*this, Root, Experience == TEXT("ManhattanShowcase"), NightFloor, NightFill));
 	return true;

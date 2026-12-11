@@ -4,7 +4,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
-#include "Tests/AutomationCommon.h"
+#include "Support/UIAutomationWorld.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -82,17 +82,6 @@
 namespace
 {
     const FName NonNoneSyntheticInput(TEXT("__NonNone__"));
-
-    UWorld* ResolveDragE2EWorld()
-    {
-        UWorld* World = AutomationCommon::GetAnyGameWorld();
-        if (World) { return World; }
-        if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-        {
-            return nullptr;
-        }
-        return AutomationCommon::GetAnyGameWorld();
-    }
 
     FDragDropEvent MakeSyntheticInputDragEventAt(const FVector2D& ScreenPos)
     {
@@ -439,35 +428,35 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FDragFromNearbyCellDropOnMainBackpackEmitsExpectedEventSequenceTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.DragE2E.DragFromNearbyCellDropOnMainBackpackEmitsExpectedEventSequence",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FDragFromNearbyCellDropOnMainBackpackEmitsExpectedEventSequenceTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-    UWorld* World = ResolveDragE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    FSurfaceFixture SourceFx; // Nearby (tag identity only, not painted)
-    FSurfaceFixture TargetFx; // Backpack (painted + resolved)
-    if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_WorldStorage, 4, 4, SourceFx, /*bAddToViewport=*/false))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build source (nearby) fixture"));
-        return false;
-    }
-    if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, TargetFx, /*bAddToViewport=*/true))
-    {
-        AddError(TEXT("Could not build target (backpack) fixture"));
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    ADD_LATENT_AUTOMATION_COMMAND(FCrossGridDragLatent(
-        this, MoveTemp(SourceFx), MoveTemp(TargetFx),
-        /*InstanceId=*/1001,
-        /*ExpectedVMMethod=*/FName(TEXT("RequestTakeNearbyItemToContainer"))));
-    return true;
+        FSurfaceFixture SourceFx; // Nearby (tag identity only, not painted)
+        FSurfaceFixture TargetFx; // Backpack (painted + resolved)
+        if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_WorldStorage, 4, 4, SourceFx, /*bAddToViewport=*/false))
+        {
+            AddError(TEXT("Could not build source (nearby) fixture"));
+            return false;
+        }
+        if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, TargetFx, /*bAddToViewport=*/true))
+        {
+            AddError(TEXT("Could not build target (backpack) fixture"));
+            return false;
+        }
+
+        ADD_LATENT_AUTOMATION_COMMAND(FCrossGridDragLatent(
+            this, MoveTemp(SourceFx), MoveTemp(TargetFx),
+            /*InstanceId=*/1001,
+            /*ExpectedVMMethod=*/FName(TEXT("RequestTakeNearbyItemToContainer"))));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -480,35 +469,35 @@ bool FDragFromNearbyCellDropOnMainBackpackEmitsExpectedEventSequenceTest::RunTes
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FDragFromMainBackpackDropOnNearbyGridEmitsExpectedEventSequenceTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.DragE2E.DragFromMainBackpackDropOnNearbyGridEmitsExpectedEventSequence",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FDragFromMainBackpackDropOnNearbyGridEmitsExpectedEventSequenceTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-    UWorld* World = ResolveDragE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    FSurfaceFixture SourceFx; // Backpack (tag identity only, not painted)
-    FSurfaceFixture TargetFx; // Nearby (painted + resolved)
-    if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, SourceFx, /*bAddToViewport=*/false))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build source (backpack) fixture"));
-        return false;
-    }
-    if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_WorldStorage, 4, 4, TargetFx, /*bAddToViewport=*/true))
-    {
-        AddError(TEXT("Could not build target (nearby) fixture"));
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    ADD_LATENT_AUTOMATION_COMMAND(FCrossGridDragLatent(
-        this, MoveTemp(SourceFx), MoveTemp(TargetFx),
-        /*InstanceId=*/1002,
-        /*ExpectedVMMethod=*/FName(TEXT("RequestStoreItemInNearbyContainerAt"))));
-    return true;
+        FSurfaceFixture SourceFx; // Backpack (tag identity only, not painted)
+        FSurfaceFixture TargetFx; // Nearby (painted + resolved)
+        if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, SourceFx, /*bAddToViewport=*/false))
+        {
+            AddError(TEXT("Could not build source (backpack) fixture"));
+            return false;
+        }
+        if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_WorldStorage, 4, 4, TargetFx, /*bAddToViewport=*/true))
+        {
+            AddError(TEXT("Could not build target (nearby) fixture"));
+            return false;
+        }
+
+        ADD_LATENT_AUTOMATION_COMMAND(FCrossGridDragLatent(
+            this, MoveTemp(SourceFx), MoveTemp(TargetFx),
+            /*InstanceId=*/1002,
+            /*ExpectedVMMethod=*/FName(TEXT("RequestStoreItemInNearbyContainerAt"))));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -521,48 +510,48 @@ bool FDragFromMainBackpackDropOnNearbyGridEmitsExpectedEventSequenceTest::RunTes
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FDragWithinMainBackpackEmitsMoveItemEventSequenceTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.DragE2E.DragWithinMainBackpackEmitsMoveItemEventSequence",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FDragWithinMainBackpackEmitsMoveItemEventSequenceTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-    UWorld* World = ResolveDragE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    // Intra-backpack move: ONE backpack grid registered, drag starts
-    // at the backpack cell (0,0) and drops on the backpack cell (1,1).
-    // The source "fixture" is unused as a painted surface - it only
-    // carries the source tag identity via the Started params. To keep
-    // the shared latent command happy we reuse the same fixture pointer
-    // for source and target; the latent only renders once from target's
-    // perspective and registers the Backpack tag once.
-    FSurfaceFixture BackpackFx;
-    if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, BackpackFx))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build backpack fixture"));
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    // Source fixture only carries the tag; its Host widget is also used
-    // as the ticking viewport member (it is the only host, so the
-    // latent cleans up one host). We re-use BackpackFx by value (shallow
-    // copy of TObjectPtr + raw ptrs) - both copies point at the same
-    // live widgets and the latent's ON_SCOPE_EXIT removes them once.
-    FSurfaceFixture SourceAlias;
-    SourceAlias.Host = BackpackFx.Host;
-    SourceAlias.Grid = BackpackFx.Grid;
-    SourceAlias.CellHosts = BackpackFx.CellHosts;
-    SourceAlias.SurfaceTag = BackpackFx.SurfaceTag;
-    SourceAlias.Dims = BackpackFx.Dims;
+        // Intra-backpack move: ONE backpack grid registered, drag starts
+        // at the backpack cell (0,0) and drops on the backpack cell (1,1).
+        // The source "fixture" is unused as a painted surface - it only
+        // carries the source tag identity via the Started params. To keep
+        // the shared latent command happy we reuse the same fixture pointer
+        // for source and target; the latent only renders once from target's
+        // perspective and registers the Backpack tag once.
+        FSurfaceFixture BackpackFx;
+        if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, BackpackFx))
+        {
+            AddError(TEXT("Could not build backpack fixture"));
+            return false;
+        }
 
-    ADD_LATENT_AUTOMATION_COMMAND(FCrossGridDragLatent(
-        this, MoveTemp(SourceAlias), MoveTemp(BackpackFx),
-        /*InstanceId=*/1003,
-        /*ExpectedVMMethod=*/FName(TEXT("RequestMoveItem"))));
-    return true;
+        // Source fixture only carries the tag; its Host widget is also used
+        // as the ticking viewport member (it is the only host, so the
+        // latent cleans up one host). We re-use BackpackFx by value (shallow
+        // copy of TObjectPtr + raw ptrs) - both copies point at the same
+        // live widgets and the latent's ON_SCOPE_EXIT removes them once.
+        FSurfaceFixture SourceAlias;
+        SourceAlias.Host = BackpackFx.Host;
+        SourceAlias.Grid = BackpackFx.Grid;
+        SourceAlias.CellHosts = BackpackFx.CellHosts;
+        SourceAlias.SurfaceTag = BackpackFx.SurfaceTag;
+        SourceAlias.Dims = BackpackFx.Dims;
+
+        ADD_LATENT_AUTOMATION_COMMAND(FCrossGridDragLatent(
+            this, MoveTemp(SourceAlias), MoveTemp(BackpackFx),
+            /*InstanceId=*/1003,
+            /*ExpectedVMMethod=*/FName(TEXT("RequestMoveItem"))));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -745,27 +734,27 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FRotateMidDragAndDropEmitsMoveItemEventSequenceWithRotatedFlagTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.DragE2E.RotateMidDragAndDropEmitsMoveItemEventSequenceWithRotatedFlag",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FRotateMidDragAndDropEmitsMoveItemEventSequenceWithRotatedFlagTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-    UWorld* World = ResolveDragE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    FSurfaceFixture BackpackFx;
-    if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, BackpackFx))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build backpack fixture"));
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    ADD_LATENT_AUTOMATION_COMMAND(FRotateMidDragLatent(
-        this, MoveTemp(BackpackFx), /*InstanceId=*/1004));
-    return true;
+        FSurfaceFixture BackpackFx;
+        if (!BuildSurfaceFixture(GI, ProjectTags::Item_Container_Backpack, 4, 4, BackpackFx))
+        {
+            AddError(TEXT("Could not build backpack fixture"));
+            return false;
+        }
+
+        ADD_LATENT_AUTOMATION_COMMAND(FRotateMidDragLatent(
+            this, MoveTemp(BackpackFx), /*InstanceId=*/1004));
+        return true;
+    });
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

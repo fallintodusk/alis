@@ -12,7 +12,7 @@
 #include "ProjectObjectActorFactory.h"
 #include "ProjectPlacementEditor.h"
 #include "DefinitionThumbnailRenderer.h"
-#include "DefinitionGeneratorSubsystem.h"
+#include "DefinitionEvents.h"
 
 #include "ContentBrowserModule.h"
 #include "IContentBrowserSingleton.h"
@@ -32,11 +32,9 @@
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Misc/NamePermissionList.h"
-#include "Misc/Paths.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
-#include "HAL/FileManager.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "AssetRegistry/AssetIdentifier.h"
 
@@ -820,6 +818,25 @@ FTransform SProjectObjectBrowser::GetSpawnTransform() const
 	return FTransform(Loc);
 }
 
+void SProjectObjectBrowser::RegenerateSelected(FAssetData Asset)
+{
+	auto& Command = ProjectDefinitionCommands::RegenerateFromSource();
+	FString Message = TEXT("Definition regeneration is unavailable");
+	const bool bSucceeded = Command.IsBound() && Command.Execute(Asset.GetAsset(), Message);
+	if (bSucceeded)
+	{
+		RefreshCapabilityFilters();
+		BuildCapabilityFilterBar();
+		BuildPickupRoleFilterBar();
+		StartThumbnailWarmupPasses();
+	}
+	FNotificationInfo Info(FText::FromString(Message));
+	Info.bUseSuccessFailIcons = true;
+	Info.ExpireDuration = bSucceeded ? 3.0f : 8.0f;
+	if (auto Notification = FSlateNotificationManager::Get().AddNotification(Info))
+		Notification->SetCompletionState(bSucceeded ? SNotificationItem::CS_Success : SNotificationItem::CS_Fail);
+}
+
 TSharedPtr<SWidget> SProjectObjectBrowser::GetAssetContextMenu(const TArray<FAssetData>& SelectedAssets)
 {
 	if (SelectedAssets.Num() == 0)
@@ -845,153 +862,15 @@ TSharedPtr<SWidget> SProjectObjectBrowser::GetAssetContextMenu(const TArray<FAss
 			}))
 		);
 
-		// Regenerate this exact definition from source JSON
-		MenuBuilder.AddMenuEntry(
-			FText::FromString(TEXT("Regenerate from Source")),
-			FText::FromString(TEXT("Regenerate this definition asset from its source JSON file")),
-			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Refresh"),
-			FUIAction(
-				FExecuteAction::CreateLambda([this, Asset]()
-				{
-					UObjectDefinition* ObjectDef = Cast<UObjectDefinition>(Asset.GetAsset());
-					if (!ObjectDef)
-					{
-						FNotificationInfo Info(FText::FromString(TEXT("Selected asset is not an ObjectDefinition")));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 4.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Fail);
-						}
-						return;
-					}
-
-					if (ObjectDef->SourceJsonPath.IsEmpty())
-					{
-						FNotificationInfo Info(FText::FromString(TEXT("SourceJsonPath is empty. Regenerate all Object definitions once first.")));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 6.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Fail);
-						}
-						return;
-					}
-
-					UDefinitionGeneratorSubsystem* Generator = UDefinitionGeneratorSubsystem::Get();
-					if (!Generator)
-					{
-						FNotificationInfo Info(FText::FromString(TEXT("DefinitionGeneratorSubsystem is not available")));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 4.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Fail);
-						}
-						return;
-					}
-
-					// Resolve registered generator type from asset class; fallback to Object for ObjectDefinition browser.
-					FString TypeName;
-					TArray<FString> RegisteredTypes = Generator->GetRegisteredTypeNames();
-					for (const FString& CandidateType : RegisteredTypes)
-					{
-						FDefinitionTypeInfo TypeInfo;
-						if (!Generator->GetDefinitionTypeInfo(CandidateType, TypeInfo) || !TypeInfo.DefinitionClass)
-						{
-							continue;
-						}
-
-						if (ObjectDef->GetClass()->IsChildOf(TypeInfo.DefinitionClass))
-						{
-							TypeName = CandidateType;
-							break;
-						}
-					}
-
-					if (TypeName.IsEmpty() && Asset.AssetClassPath == UObjectDefinition::StaticClass()->GetClassPathName())
-					{
-						TypeName = TEXT("Object");
-					}
-
-					if (TypeName.IsEmpty())
-					{
-						FNotificationInfo Info(FText::FromString(TEXT("Could not resolve generator type for selected asset")));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 5.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Fail);
-						}
-						return;
-					}
-
-					const FString SourceDir = Generator->GetSourceDirectoryForType(TypeName);
-					if (SourceDir.IsEmpty())
-					{
-						FNotificationInfo Info(FText::FromString(TEXT("Generator source directory is not configured for this type")));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 5.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Fail);
-						}
-						return;
-					}
-
-					const FString JsonPath = FPaths::ConvertRelativePathToFull(FPaths::Combine(SourceDir, ObjectDef->SourceJsonPath));
-					if (!IFileManager::Get().FileExists(*JsonPath))
-					{
-						FNotificationInfo Info(FText::FromString(FString::Printf(
-							TEXT("Source JSON not found: %s"),
-							*ObjectDef->SourceJsonPath)));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 6.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Fail);
-						}
-						return;
-					}
-
-					const FDefinitionGenerationResult Result = Generator->GenerateFromJson(TypeName, JsonPath, true);
-					if (Result.bSuccess)
-					{
-						RefreshCapabilityFilters();
-						BuildCapabilityFilterBar();
-						BuildPickupRoleFilterBar();
-						StartThumbnailWarmupPasses();
-
-						FNotificationInfo Info(FText::FromString(FString::Printf(
-							TEXT("Regenerated %s from source"),
-							*Result.AssetId)));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 3.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Success);
-						}
-					}
-					else
-					{
-						FNotificationInfo Info(FText::FromString(FString::Printf(
-							TEXT("Regeneration failed: %s"),
-							Result.ErrorMessage.IsEmpty() ? TEXT("unknown error") : *Result.ErrorMessage)));
-						Info.bUseSuccessFailIcons = true;
-						Info.ExpireDuration = 8.0f;
-						if (TSharedPtr<SNotificationItem> Notification = FSlateNotificationManager::Get().AddNotification(Info))
-						{
-							Notification->SetCompletionState(SNotificationItem::CS_Fail);
-						}
-					}
-				}),
-				FCanExecuteAction::CreateLambda([Asset]()
-				{
-					const UObjectDefinition* ObjectDef = Cast<UObjectDefinition>(Asset.GetAsset());
-					return ObjectDef != nullptr;
-				})
-			)
-		);
+		if (ProjectDefinitionCommands::RegenerateFromSource().IsBound())
+		{
+			MenuBuilder.AddMenuEntry(
+				FText::FromString(TEXT("Regenerate from Source")),
+				FText::FromString(TEXT("Regenerate this definition asset from its source JSON file")),
+				FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Refresh"),
+				FUIAction(FExecuteAction::CreateSP(this, &SProjectObjectBrowser::RegenerateSelected, Asset),
+					FCanExecuteAction::CreateLambda([] { return ProjectDefinitionCommands::RegenerateFromSource().IsBound(); })));
+		}
 
 		MenuBuilder.AddSeparator();
 

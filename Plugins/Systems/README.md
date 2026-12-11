@@ -11,3 +11,4 @@ Reusable runtime services with lifecycles broader than one gameplay feature.
 | Skeletal assembly | [ProjectSkeletalAssembly](ProjectSkeletalAssembly/README.md) |
 | Sound execution | [ProjectSoundSystem](ProjectSoundSystem/README.md) |
 | Ambient visual effect lifecycle | [ProjectVFXSystem](ProjectVFXSystem/README.md) |
+| Opt-in native messaging transport | [ProjectMessagingAsync](ProjectMessagingAsync/README.md) |

@@ -2,7 +2,9 @@
 
 This directory owns the host transaction used by ProjectMaterial's Editor-only
 surface compiler and, through `scripts/ue/texture/run_pattern_generation.ps1`, by
-ProjectTexture's pattern compiler. The durable contracts are documented by
+ProjectTexture's pattern compiler. ProjectMeshEditor uses the same transaction
+with `-Domain Mesh` for [shared mesh manufacturing](../../../Plugins/Resources/ProjectMesh/README.md#manufacturing).
+The surface and pattern contracts are documented by
 [ProjectMaterial surface generation](../../../Plugins/Resources/ProjectMaterial/docs/material_generation.md)
 and [ProjectTexture pattern generation](../../../Plugins/Resources/ProjectTexture/docs/pattern_generation.md).
 

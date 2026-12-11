@@ -14,7 +14,7 @@
  * hysteresis-aware state tracking) AND the Vitals UI plugin (for display
  * bucketing). The UI plugin depends on ProjectVitals for these types;
  * cross-plugin services + events are consumed via interfaces in ProjectCore
- * (see IVitalsEventsSource, FVitalsConfig).
+ * (see IVitalsEventsSource and IVitalsReadOnly).
  *
  * ABI note: the serialized script path for these enums is
  *   /Script/ProjectVitals.EVitalState

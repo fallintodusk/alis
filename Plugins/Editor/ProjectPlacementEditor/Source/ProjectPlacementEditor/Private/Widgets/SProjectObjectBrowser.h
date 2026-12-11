@@ -41,6 +41,7 @@ private:
 	// Asset interaction
 	void OnAssetDoubleClicked(const FAssetData& AssetData);
 	void SpawnFromAsset(const FAssetData& AssetData);
+	void RegenerateSelected(FAssetData Asset);
 	TSharedPtr<SWidget> GetAssetContextMenu(const TArray<FAssetData>& SelectedAssets);
 
 	/** Filter callback - return true to HIDE the asset. */

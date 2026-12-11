@@ -1,8 +1,6 @@
 #include "SinglePlayController.h"
 #include "ProjectSinglePlayLog.h"
 #include "Template/Interactable/InteractableActor.h"
-#include "AbilitySystemComponent.h"
-#include "AbilitySystemGlobals.h"
 #include "GameFramework/Character.h"
 #include "Components/ActorComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -358,7 +356,7 @@ void ASinglePlayController::TryBindVitalsViewModel()
 
 	if (VitalsViewModel)
 	{
-		SyncVitalsViewModelSourceFromPawn();
+		VitalsViewModel->ObservePlayerController(this);
 		LOG_INIT("TryBindVitalsViewModel: Reused shared ViewModel and refreshed ASC source");
 		return;
 	}
@@ -384,7 +382,7 @@ void ASinglePlayController::TryBindVitalsViewModel()
 		VitalsViewModel = FoundVM;
 		VitalsViewModel->OnPropertyChanged.AddUniqueDynamic(this, &ASinglePlayController::HandleVitalsViewModelPropertyChanged);
 		LOG_INIT("TryBindVitalsViewModel: Bound to VitalsViewModel.OnPropertyChanged delegate");
-		SyncVitalsViewModelSourceFromPawn();
+		VitalsViewModel->ObservePlayerController(this);
 
 		if (VitalsViewModel->GetbPanelVisible())
 		{
@@ -413,25 +411,6 @@ void ASinglePlayController::TryBindVitalsViewModel()
 		UE_LOG(LogProjectSinglePlay, Warning, TEXT("[Thread:%u] TryBindVitalsViewModel FAILED - No ViewModel after %d retries"),
 			FPlatformTLS::GetCurrentThreadId(), VitalsUIBindAttempts);
 	}
-}
-
-void ASinglePlayController::SyncVitalsViewModelSourceFromPawn()
-{
-	if (!VitalsViewModel)
-	{
-		return;
-	}
-
-	UAbilitySystemComponent* ASC = nullptr;
-	if (APawn* ControlledPawn = GetPawn())
-	{
-		ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(ControlledPawn);
-	}
-
-	VitalsViewModel->SetAbilitySystemComponent(ASC);
-	LOG_INIT("SyncVitalsViewModelSourceFromPawn: Pawn=%s, ASC=%s",
-		GetPawn() ? *GetPawn()->GetName() : TEXT("null"),
-		ASC ? *GetNameSafe(ASC->GetOwner()) : TEXT("null"));
 }
 
 void ASinglePlayController::TryBindInventoryViewModel()

@@ -27,9 +27,10 @@ def main():
         source_hash = tag_value(asset, "SourceJsonHash")
         if not source_path and generated not in {"True", "true", "1"}:
             continue
+        class_path = asset.asset_class_path
         records.append(
             {
-                "asset_class": str(asset.asset_class_path.asset_name),
+                "asset_class": f"{class_path.package_name}.{class_path.asset_name}",
                 "capability_cook_references": sorted(
                     path.strip()
                     for path in (tag_value(asset, "CapabilityCookReferences") or "").split(";")
@@ -52,7 +53,7 @@ def main():
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
-        json.dumps({"schema_version": 1, "assets": records}, indent=2, sort_keys=True) + "\n",
+        json.dumps({"schema_version": 2, "assets": records}, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     unreal.log(f"[GeneratedAssetInventory] Exported {len(records)} assets to {output}")

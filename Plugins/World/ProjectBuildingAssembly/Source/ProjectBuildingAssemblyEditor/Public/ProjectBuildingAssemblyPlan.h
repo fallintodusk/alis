@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <string>
 #include <vector>
 
@@ -6,6 +7,11 @@
 namespace ProjectBuildingAssembly
 {
     enum class EPart { Wall, Window, Floor, Roof };
+    struct FModuleReference
+    {
+        std::string ObjectPath;
+        std::string Revision;
+    };
     struct FKit
     {
         double PanelWidth = 2.0;
@@ -14,7 +20,7 @@ namespace ProjectBuildingAssembly
         double SlabThickness = 0.15;
         double FoundationEmbed = 0.1;
         double MaximumSupportSpan = 0.5;
-        double FrameFraction = 0.12;
+        std::array<FModuleReference, 4> Modules;
         int WindowEvery = 2;
         int MaximumInstances = 4096;
     };

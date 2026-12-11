@@ -65,7 +65,7 @@ if (-not (Test-Path $UEBuildBat)) {
     Write-Host "[ERROR] UE_PATH invalid or not found: $UEPath" -ForegroundColor Red
     Write-Host ""
     Write-Host "Create scripts\\config\\ue_path.local.conf with:" -ForegroundColor Yellow
-    Write-Host "  UE_PATH=<path to launcher-installed Unreal Engine 5.8>"
+    Write-Host "  UE_PATH=<matching Launcher installation for this checkout>"
     Write-Host "  BUILD_TARGET=AlisEditor"
     Write-Host "  BUILD_CONFIG=Development"
     Write-Host "  BUILD_PLATFORM=Win64"

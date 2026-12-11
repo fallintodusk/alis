@@ -66,13 +66,17 @@ consumers silently at runtime.
 Consumers:
 - **seedEntries objectId** -- loot containers and object defs reference object IDs
 - **lootProfileId** -- object defs reference loot profile profileId
-- **DialogueTreeAsset** -- object capabilities reference DLG_*.json asset paths
-- **AudioPresetAsset** -- object capabilities reference AUDIO_*.json asset paths
-- **Dialogue actions** -- DLG_*.json actions reference object IDs and other DLG trees
-- **Dialogue conditions** -- DLG_*.json options reference object IDs for inventory checks
+- **DialogueTreeAsset** -- object capabilities reference generated dialogue asset paths
+- **AudioPresetAsset** -- object capabilities reference generated audio preset paths
+- **Dialogue actions** -- Dialogue actions reference object IDs and other DLG trees
+- **Dialogue conditions** -- Dialogue options reference object IDs for inventory checks
 - **ProjectMind signal_tags** -- thought mappings reference dialogue tree/node IDs
 
-Validate after any rename:
+The data validator checks inline schemas under this plugin's `Content` root
+alongside plugin `Data` directories. Object definitions with a `Loot_` filename
+participate in object ID and storage-reference checks.
+
+Run both checks after changing a definition or its references.
 ```bash
 python scripts/ue/check/data/validate_all.py
 python scripts/ue/check/gameplay/projectmind/validate_data.py

@@ -40,7 +40,6 @@ public class ProjectPlacementEditor : ModuleRules
 			// Editor modules
 			"PropertyEditor",            // FPropertyEditorModule, IPropertyTypeCustomization
 			"ProjectEditorCore",         // FDefinitionEvents delegate (decoupled pub/sub)
-			"ProjectDefinitionGenerator",// UDefinitionGeneratorSubsystem (single-asset regenerate from browser)
 			"EditorSubsystem"            // UEditorSubsystem base class (separate module in UE 5.x)
 		});
 	}

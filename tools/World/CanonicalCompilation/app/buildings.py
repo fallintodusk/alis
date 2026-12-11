@@ -256,6 +256,25 @@ def _vertical_valid(attributes: dict[str, Any], maximum_height: float) -> bool:
     return 0.0 <= minimum < height <= maximum_height
 
 
+def _apply_authored_height(
+    feature_id: str, fields: dict[str, Any], selected_attributes: list[dict[str, Any]], maximum_height: float,
+) -> None:
+    height = fields["height_m"]
+    if type(height) not in (int, float):
+        raise CompilerError("building_height_override_invalid", "Authored height must be a number", feature_id=feature_id)
+    if fields.get("height_basis", "authored") != "authored":
+        # The feature override guard permits an exact restatement of the derived value and basis.
+        return
+    if len(selected_attributes) != 1:
+        raise CompilerError("building_height_override_invalid", "Authored height requires one effective volume",
+                            feature_id=feature_id)
+    attributes = selected_attributes[0]
+    attributes.update(height_m=height, height_basis="authored")
+    if not _vertical_valid(attributes, maximum_height):
+        raise CompilerError("building_height_override_invalid", "Authored height is outside the permitted vertical range",
+                            feature_id=feature_id)
+
+
 def prepare_buildings(
     source_features: list[dict[str, Any]],
     projected: dict[str, dict[str, Any]],
@@ -267,6 +286,7 @@ def prepare_buildings(
     scratch_root: Path,
     industrial_rejections: set[str],
     target_source_ids: set[str] | None = None,
+    overrides: dict[str, dict[str, Any]] | None = None,
 ) -> PreparedBuildings:
     buildings = {
         item["provider_feature_id"]: item
@@ -432,6 +452,10 @@ def prepare_buildings(
             selection = "outline_fallback_incomplete_parts"
             fallback_count += 1
         selected_attributes = [_building_attributes(buildings[identity]["properties"]) for identity in selected_ids]
+        logical_feature_id = canonical_feature_id(namespace, logical_id)
+        override = overrides.get(logical_feature_id) if overrides else None
+        if override and "height_m" in override["set"]:
+            _apply_authored_height(logical_feature_id, override["set"], selected_attributes, maximum_height)
         if not selected_ids or not all(_vertical_valid(value, maximum_height) for value in selected_attributes):
             rejections.append({
                 "source_identity": logical_id,
@@ -439,7 +463,6 @@ def prepare_buildings(
                 "message": "Logical building has no safe vertical fallback",
             })
             continue
-        logical_feature_id = canonical_feature_id(namespace, logical_id)
         volumes = [
             {
                 "volume_id": f"{logical_feature_id}:volume:{identity.replace('/', '_')}",
@@ -453,12 +476,14 @@ def prepare_buildings(
             for identity, attributes in zip(selected_ids, selected_attributes, strict=True)
         ]
         effective_geometry = _combined_geometry([item["geometry"] for item in volumes])
+        tallest = max(volumes, key=lambda volume: volume["height_m"])
         attributes = dict(selected_attributes[0])
         attributes.update({
             "building_massing_version": 2,
             "logical_building_id": logical_id,
             "volume_selection": selection,
-            "height_m": max(item["height_m"] for item in volumes),
+            "height_m": tallest["height_m"],
+            "height_basis": tallest["height_basis"],
             "effective_volumes": volumes,
         })
         candidate = {

@@ -39,8 +39,10 @@ class DeveloperDependencyAuditTests(unittest.TestCase):
                     report = MODULE.validate_inventory(root, seeds, inventory)
                     self.assertEqual("rejected_asset_class", report["issues"][0]["code"])
 
-    def test_selected_producer_inputs_enter_dependency_seeds(self):
+    def test_selected_mesh_resources_and_producer_inputs_enter_dependency_seeds(self):
         plan = MODULE.build_seed_plan(REPO_ROOT)
+        meshes = {item["package_name"] for item in plan["seeds"] if item["owner"] == "ProjectMesh"}
+        self.assertTrue({"/ProjectMesh/Modules/SM_OpenFrame", "/ProjectMesh/Modules/SM_UnitBlock"} <= meshes)
         inputs = [item for item in plan["seeds"] if item["owner"] == "ProjectWorldMeshTerrain"]
         self.assertEqual(1, len(inputs))
         self.assertEqual("MeshPartitionDefinition", inputs[0]["asset_class"])

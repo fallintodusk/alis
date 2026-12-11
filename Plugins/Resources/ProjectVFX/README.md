@@ -18,8 +18,10 @@ silhouette. Independent recipes can use that renderer with their own bands.
 [ProjectVFXSystem](../../Systems/ProjectVFXSystem/README.md) owns the runtime
 asset type and the actor that plays it.
 
-The [VisualBirds recipe](Data/Recipes/Ambient/VisualBirds.passage.json) defines a
-visual passage using distance, count, timing, and movement parameters. If a
+The [VisualBirds recipe](Data/Recipes/Ambient/FlyingBirds.json) defines a
+visual passage using distance, count, timing, and movement parameters. Its explicit
+`VisualBirds` ID selects `DA_VisualBirds`. A source rename updates the manifest
+provenance and preserves the accepted package. If a
 concrete crow design uses a shared flight effect, its definition and private
 assets belong to ProjectObject. ProjectVFX owns the independently reusable effect.
 

@@ -1,0 +1,19 @@
+{
+	"$schema": "../../Schemas/mesh-manifest.schema.json",
+	"records": [
+		{
+			"recipe_path": "OpenFrame.json",
+			"recipe_source_sha256": "21b2336f160911d6dcdd6d2f6851a9b687399de450c576a78333970328bf7889",
+			"output_object_path": "/ProjectMesh/Modules/SM_OpenFrame.SM_OpenFrame",
+			"revision": "a8ddb7c044d542b66b27b53ea58809a0cea0ce25bfddddeefc01318547be76db",
+			"package_sha256": "fab2e5b7c4202149da2da32122075020bb34d6d3f51dd04cde5cc855b6816a5f"
+		},
+		{
+			"recipe_path": "UnitBlock.json",
+			"recipe_source_sha256": "dc6807d160bc55d74d1a01ed763220774750d5885ec20c0dbbe0e2b58f52fb35",
+			"output_object_path": "/ProjectMesh/Modules/SM_UnitBlock.SM_UnitBlock",
+			"revision": "f4513a9cc131a229491457c2aa9d83eb4d5ec8e659b9a9826de132b6d880c4ef",
+			"package_sha256": "30cea5625e0b7c6c6e622831ae31ef53f48251101711290466b6c64fcc57678c"
+		}
+	]
+}

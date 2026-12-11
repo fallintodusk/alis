@@ -2,4 +2,4 @@
 
 | Contract | Responsibility |
 |---|---|
-| [Modular kit](modular-kit.schema.json) | Original generator, provenance and bounded dimensions |
+| [Modular kit](modular-kit.schema.json) | Shared resource IDs by placement role, provenance and bounded dimensions |

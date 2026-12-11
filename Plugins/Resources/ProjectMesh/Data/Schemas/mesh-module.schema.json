@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "id", "boxes", "socket", "material_slot"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "id": {"type": "string", "pattern": "^SM_[A-Za-z0-9_]{1,60}$"},
+    "material_slot": {"$ref": "#/$defs/name"},
+    "socket": {
+      "type": "object", "additionalProperties": false, "required": ["name", "position_cm"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "position_cm": {"$ref": "#/$defs/position"}
+      }
+    },
+    "boxes": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["center_cm", "size_cm"],
+        "properties": {
+          "center_cm": {"$ref": "#/$defs/position"},
+          "size_cm": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type":"number", "minimum":0.1, "maximum":100000}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,59}$", "not": {"pattern": "^[Nn][Oo][Nn][Ee]$"}},
+    "position": {"type":"array", "minItems":3, "maxItems":3, "items":{"type":"number", "minimum":-100000, "maximum":100000}}
+  }
+}

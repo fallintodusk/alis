@@ -29,7 +29,6 @@ public class ProjectAssetSync : ModuleRules
 			"DeveloperSettings",
 			"SourceControl",
 			"Projects",
-			"ProjectCore",
 			"ProjectEditorCore"
 		});
 	}

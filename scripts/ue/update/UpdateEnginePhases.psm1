@@ -41,6 +41,12 @@ function Get-UEUpdatePhases {
 
     $ue = ($Plan.launcherRoot -replace '/', '\')
     $pkgOut = Join-Path $RepoRoot "Saved\PackageRelease\EngineUpdate"
+    $project = Join-Path $RepoRoot "Alis.uproject"
+    $mcpProbe = Join-Path $RepoRoot "scripts\ue\update\probe_unreal_mcp.py"
+    $mcpConfig = Join-Path $RepoRoot ".mcp.json"
+    if (!(Test-Path -LiteralPath $mcpConfig)) {
+        $mcpConfig = Join-Path $RepoRoot "scripts\config\mcp.json.example"
+    }
 
     return @(
         @{ Name = "sot-conformance"; Kind = "verification"
@@ -95,26 +101,10 @@ function Get-UEUpdatePhases {
            }.GetNewClosure() },
 
         @{ Name = "mcp-config-verify"; Kind = "verification"
-           ResumeHint = ("MCP config verification failed - check .mcp.json " +
-               "and env UE_PATH; if `${UE_PATH} expansion is unsupported, " +
-               "switch setup to absolute-path mode per version_update.md.")
+           ResumeHint = "Check the project's native Unreal MCP endpoint configuration."
            Run = {
-               $mcp = Join-Path $RepoRoot ".mcp.json"
-               if (Test-Path $mcp) {
-                   $doc = Get-Content $mcp -Raw | ConvertFrom-Json
-                   foreach ($srv in $doc.mcpServers.PSObject.Properties) {
-                       $envNode = $srv.Value.PSObject.Properties["env"]
-                       if (-not $envNode) { continue }
-                       $cmdProp = $envNode.Value.PSObject.Properties["UE_EDITOR_CMD"]
-                       if (-not $cmdProp) { continue }
-                       $resolved = $cmdProp.Value -replace '\$\{UE_PATH\}', $env:UE_PATH
-                       if (-not (Test-Path $resolved)) {
-                           throw "UE_EDITOR_CMD does not resolve: $($cmdProp.Value) -> $resolved"
-                       }
-                   }
-               }
-               "mcp config resolves against env UE_PATH=$env:UE_PATH"
-            }.GetNewClosure() },
+               & python $mcpProbe $mcpConfig $project $ue --config-only
+           }.GetNewClosure() },
 
         @{ Name = "dev-package"; Kind = "verification"
            ResumeHint = "development cook/package on UE_PATH failed."
@@ -178,21 +168,14 @@ function Get-UEUpdatePhases {
                "new engine paths, then resume. Resuming is the operator's " +
                "attestation that this external action occurred; shared VS Code " +
                "process replacement is not reliably machine-verifiable. A fresh " +
-               "client must also call BlueprintMCP server_status through the " +
-               "configured MCP stdio transport.")
+               "client must also verify the project and engine identity and call list_toolsets.")
            Verify = {
-               $mcpPath = Join-Path $RepoRoot ".mcp.json"
-               $mcp = Get-Content $mcpPath -Raw | ConvertFrom-Json
-               $server = $mcp.mcpServers.'blueprint-mcp'
-               if (-not $server) { throw "blueprint-mcp is not configured" }
-               $node = [string]$server.command
-               $probe = Join-Path $RepoRoot `
-                   "scripts\ue\update\probe_blueprint_mcp.mjs"
-               $output = & $node $probe $mcpPath
-               if ($LASTEXITCODE -ne 0) {
-                   throw "BlueprintMCP protocol probe failed (exit $LASTEXITCODE)"
-               }
-               $output
+               # Start a short-lived editor only if this project has no editor to attach to.
+               $active = Get-CimInstance Win32_Process -Filter "Name='UnrealEditor.exe' OR Name='UnrealEditor-Cmd.exe'" |
+                   Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($project, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+               $options = if (!$active) { @("--start-if-idle") } else { @() }
+               & python $mcpProbe $mcpConfig $project $ue @options
+               if ($LASTEXITCODE -ne 0) { throw "Native Unreal MCP verification failed." }
            }.GetNewClosure() }
     )
 }

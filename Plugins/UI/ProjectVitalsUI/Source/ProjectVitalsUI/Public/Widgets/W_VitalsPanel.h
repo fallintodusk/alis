@@ -5,7 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "Widgets/ProjectUserWidget.h"
-#include "ProjectVitalsComponent.h"
+#include "VitalsEnums.h"
 #include "W_VitalsPanel.generated.h"
 
 class UVitalsViewModel;

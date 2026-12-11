@@ -2,9 +2,90 @@
 #include "ProjectWorldCanonicalBundle.h"
 #include "ProjectWorldAuthoredOverlay.h"
 #include "ProjectWorldGeneratedActors.h"
+#include "Polygon2.h"
 
 namespace ProjectWorldBuildingAssembly
 {
+    namespace
+    {
+        using namespace UE::Geometry;
+
+        FPolygon2d OpenRing(const TArray<FVector2D>& Ring)
+        {
+            FPolygon2d Polygon(Ring);
+            if (Polygon.VertexCount() > 1 && Ring[0] == Ring.Last())
+                Polygon.RemoveVertex(Polygon.VertexCount() - 1);
+            return Polygon;
+        }
+
+        bool RibbonTouches(const TArray<FVector2D>& Line, double Radius,
+            const FPolygon2d& Footprint, const FBox2D& SearchBounds)
+        {
+            for (int32 I = 1; I < Line.Num(); ++I)
+            {
+                FBox2D SegmentBounds(ForceInit);
+                SegmentBounds += Line[I - 1];
+                SegmentBounds += Line[I];
+                if (!SegmentBounds.Intersect(SearchBounds)) continue;
+
+                const FSegment2d Axis(Line[I - 1], Line[I]);
+                if (Footprint.Intersects(Axis)) return true;
+                // Closest points on two disjoint segments include at least one endpoint.
+                const double RadiusSq = Radius * Radius;
+                if (Footprint.DistanceSquared(Line[I - 1]) <= RadiusSq ||
+                    Footprint.DistanceSquared(Line[I]) <= RadiusSq) return true;
+                for (const FVector2D& Corner : Footprint.GetVertices())
+                    if (Axis.DistanceSquared(Corner) <= RadiusSq) return true;
+            }
+            return false;
+        }
+
+        bool ClearOfCellWater(const FProjectWorldCanonicalBundle& Bundle, const TArray<FString>& FeatureIds,
+            const FPolygon2d& Footprint, const FBox2D& Bounds, FString& Error)
+        {
+            for (const FString& Id : FeatureIds)
+            {
+                const auto* Feature = Bundle.Features.Find(Id);
+                if (!Feature) { Error = TEXT("Missing canonical cell feature for Water admission: ") + Id; return false; }
+                if (Feature->FeatureClass != TEXT("water")) continue;
+                if (!Feature->GeometryPolygons.IsEmpty())
+                {
+                    for (const auto& Polygon : Feature->GeometryPolygons)
+                    {
+                        if (!FBox2D(Polygon.Outer).Intersect(Bounds) || !OpenRing(Polygon.Outer).Overlaps(Footprint))
+                            continue;
+                        if (Polygon.Holes.ContainsByPredicate([&](const auto& Hole) { return OpenRing(Hole).Contains(Footprint); }))
+                            continue;
+                        Error = TEXT("Fitted foundation touches mapped Water.");
+                        return false;
+                    }
+                    continue;
+                }
+                if (!FMath::IsFinite(Feature->WidthMeters) || Feature->WidthMeters <= 0)
+                {
+                    Error = TEXT("Water ribbon has unknown physical width.");
+                    return false;
+                }
+                const double Radius = Feature->WidthMeters * 0.5;
+                const FBox2D SearchBounds = Bounds.ExpandBy(Radius);
+                bool bContact = false;
+                if (Feature->GeometryType == TEXT("LineString") && Feature->GeometryPoints.Num() >= 2)
+                    bContact = RibbonTouches(Feature->GeometryPoints, Radius, Footprint, SearchBounds);
+                else if (Feature->GeometryType == TEXT("MultiLineString") && !Feature->GeometryParts.IsEmpty())
+                    bContact = Feature->GeometryParts.ContainsByPredicate([&](const auto& Part) {
+                        return RibbonTouches(Part, Radius, Footprint, SearchBounds);
+                    });
+                else
+                {
+                    Error = TEXT("Water has no supported canonical footprint.");
+                    return false;
+                }
+                if (bContact) { Error = TEXT("Fitted foundation touches mapped Water."); return false; }
+            }
+            return true;
+        }
+    }
+
     bool Prepare(const FProjectWorldCanonicalBundle& Bundle,const FProjectWorldCanonicalCell& Cell,
         const FProjectWorldAuthoredOverlaySet& Overlays,const FString& FeatureId,
         const ProjectBuildingAssembly::FKit& Kit,FPrepared& Out,FString& Error,bool bBuildRemainingMassing)
@@ -52,22 +133,9 @@ namespace ProjectWorldBuildingAssembly
                     return Refuse(TEXT("Fitted building is not inside its complete original volume."));
             Bounds+=P;
         }
-        for (const auto& Pair : Bundle.Features)
-        {
-            const auto& Water=Pair.Value;
-            if (Water.FeatureClass!=TEXT("water")) continue;
-            FBox2D WaterBounds(ForceInit);
-            for (const auto& Polygon : Water.GeometryPolygons) for (const auto& P : Polygon.Outer) WaterBounds+=P;
-            for (const auto& P : Water.GeometryPoints) WaterBounds+=P;
-            for (const auto& Part : Water.GeometryParts) for (const auto& P : Part) WaterBounds+=P;
-            if (Water.GeometryPolygons.IsEmpty() && WaterBounds.bIsValid)
-            {
-                if (!FMath::IsFinite(Water.WidthMeters) || Water.WidthMeters<=0)
-                    return Refuse(TEXT("Water ribbon has unknown physical width."));
-                WaterBounds=WaterBounds.ExpandBy(Water.WidthMeters/2);
-            }
-            if (WaterBounds.bIsValid && WaterBounds.Intersect(Bounds)) return Refuse(TEXT("Prototype refuses unresolved Water overlap."));
-        }
+        const UE::Geometry::FPolygon2d Fitted(Candidate.Footprint);
+        if (!ClearOfCellWater(Bundle, Cell.OwnedFeatureIds, Fitted, Bounds, Error) ||
+            !ClearOfCellWater(Bundle, Cell.ReferencedFeatureIds, Fitted, Bounds, Error)) return false;
         TArray<FProjectWorldSurfaceTriangle> Surface;
         if (!ProjectWorldTerrainSurface::Triangles(Cell,Bounds,Surface,Error)) return false;
         const int Faces[2][3]={{0,2,1},{0,3,2}};

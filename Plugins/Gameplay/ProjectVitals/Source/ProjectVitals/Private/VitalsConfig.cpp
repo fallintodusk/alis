@@ -1,7 +1,7 @@
 // Copyright ALIS. All Rights Reserved.
 // License terms: see repository root LICENSE.
 
-#include "Types/VitalsConfig.h"
+#include "VitalsConfig.h"
 #include "ProjectPaths.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonReader.h"
@@ -178,12 +178,9 @@ namespace
 
 const FVitalsConfig& FVitalsConfigLoader::Get()
 {
-	static FVitalsConfig CachedConfig;
-	static bool bInitialized = false;
-
-	if (!bInitialized)
+	static const FVitalsConfig Config = []
 	{
-		bInitialized = true;
+		FVitalsConfig CachedConfig;
 		const FString Path = ResolvePath();
 
 		if (Path.IsEmpty())
@@ -204,12 +201,12 @@ const FVitalsConfig& FVitalsConfigLoader::Get()
 
 		const FVitalsConditionConfig& C = CachedConfig.Condition;
 		UE_LOG(LogVitalsConfig, Log,
-			TEXT("[FVitalsConfigLoader] Derived rates: BaseRegen=%.6f/s Dehydration=%.6f/s Starvation=%.6f/s Exhaustion=%.6f/s FatigueGain=%.6f/s"),
+			TEXT("[FVitalsConfigLoader] Derived rates: BaseRegen=%.6f/s Dehydration=%.6f/s Starvation=%.6f/s Exhaustion=%.6f/s FatigueGain=%.6f/h"),
 			C.BaseRegenPerSec, C.DehydrationDrainPerSec, C.StarvationDrainPerSec,
-			C.ExhaustionDrainPerSec, C.FatigueGainPerSec);
-	}
-
-	return CachedConfig;
+			C.ExhaustionDrainPerSec, C.Survival.Fatigue.GetGainPerHour());
+		return CachedConfig;
+	}();
+	return Config;
 }
 
 FString FVitalsConfigLoader::ResolvePath()
@@ -275,4 +272,45 @@ bool FVitalsConfigLoader::LoadFromFile(const FString& FilePath, FVitalsConfig& O
 	UE_LOG(LogVitalsConfig, Log,
 		TEXT("[FVitalsConfigLoader] Loaded from %s"), *FilePath);
 	return true;
+}
+
+TOptional<float> FProjectVitalsDrainRates::GetDrain(float HydrationFraction, float CaloriesFraction,
+	float FatigueFraction, float Seconds) const
+{
+	const bool bDehydrated = HydrationFraction <= 0.f;
+	const bool bStarving = CaloriesFraction <= 0.f;
+	const bool bExhausted = FatigueFraction >= 0.95f;
+	if (!bDehydrated && !bStarving && !bExhausted) return {};
+	return (bDehydrated ? DehydrationDrainPerSec * Seconds : 0.f)
+		+ (bStarving ? StarvationDrainPerSec * Seconds : 0.f)
+		+ (bExhausted ? ExhaustionDrainPerSec * Seconds : 0.f);
+}
+
+const FProjectVitalsTuning& FProjectVitalsTuning::Get()
+{
+	static const FProjectVitalsTuning Tuning = []
+	{
+		const FVitalsConfig& Config = FVitalsConfigLoader::Get();
+		const FVitalsConditionConfig& Condition = Config.Condition;
+		FProjectVitalsTuning View{};
+		View.Metabolism = Condition.Metabolism;
+		View.Movement = Config.Stamina.Movement;
+		View.Interactions = Config.Stamina.Interactions;
+		View.Combat = Config.Stamina.Combat;
+		View.ConditionRegenMultiplier = Condition.RegenRate;
+		View.BaseRegenDays = Condition.BaseRegenDays;
+		View.BaseRegenPerSec = Condition.BaseRegenPerSec;
+		View.DrainRates.DehydrationDrainPerSec = Condition.DehydrationDrainPerSec;
+		View.DrainRates.StarvationDrainPerSec = Condition.StarvationDrainPerSec;
+		View.DrainRates.ExhaustionDrainPerSec = Condition.ExhaustionDrainPerSec;
+		View.StarvationDays = Condition.Survival.Calories.ConditionDeathDays;
+		View.DehydrationDays = Condition.Survival.Hydration.ConditionDeathDays;
+		View.ExhaustionDays = Condition.Survival.Fatigue.ConditionDeathDays;
+		View.HoursToExhaustion = Condition.Survival.Fatigue.GetHoursToExhaustion();
+		View.IdleCaloriesPerHour = View.Metabolism.CharacterWeightKg * View.Metabolism.Activity.MET_Idle;
+		View.IdleHydrationPerHour = View.IdleCaloriesPerHour * View.Metabolism.HydrationPerKcal;
+		View.FatigueGainPerHour = Condition.Survival.Fatigue.GetGainPerHour();
+		return View;
+	}();
+	return Tuning;
 }

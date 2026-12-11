@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Support/UIAutomationWorld.h"
 #include "UnrealClient.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
@@ -263,25 +264,6 @@ namespace
 		return FFileHelper::SaveStringToFile(JsonString, *AbsolutePath);
 	}
 
-	void SetIntProperty(UObject* Obj, const TCHAR* PropertyName, int32 Value)
-	{
-		if (!Obj)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("SetIntProperty: Obj is null for %s"), PropertyName);
-			return;
-		}
-
-		if (FIntProperty* Prop = FindFProperty<FIntProperty>(Obj->GetClass(), PropertyName))
-		{
-			Prop->SetPropertyValue_InContainer(Obj, Value);
-			UE_LOG(LogTemp, Log, TEXT("SetIntProperty: Set %s = %d"), PropertyName, Value);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("SetIntProperty: Property '%s' not found on %s"), PropertyName, *Obj->GetClass()->GetName());
-		}
-	}
-
 	void SetFloatProperty(UObject* Obj, const TCHAR* PropertyName, float Value)
 	{
 		if (!Obj)
@@ -353,26 +335,6 @@ namespace
 		return bAllValid;
 	}
 
-	UWorld* ResolveInventoryAutomationWorld(FAutomationTestBase* Test)
-	{
-		UWorld* World = AutomationCommon::GetAnyGameWorld();
-		if (World)
-		{
-			return World;
-		}
-
-		if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-		{
-			if (Test)
-			{
-				Test->AddError(TEXT("Failed to open MainMenu_Persistent for inventory UI automation"));
-			}
-			return nullptr;
-		}
-
-		return AutomationCommon::GetAnyGameWorld();
-	}
-
 	// Naked state: only equip slots + hands, zero storage containers/grids.
 	void ConfigureNakedViewModel(UInventoryViewModel* ViewModel)
 	{
@@ -433,98 +395,6 @@ namespace
 		SetArrayProperty(ViewModel, TEXT("EquipSlotInstanceIds"), EquipInstanceIds);
 	}
 
-	void ConfigureInventoryViewModelForLayout(UInventoryViewModel* ViewModel)
-	{
-		if (!ViewModel)
-		{
-			return;
-		}
-
-		ViewModel->ShowPanel();
-
-		// Primary and secondary grids (layout-only, data is synthetic).
-		// NOTE: Must use SetGridDimensions() instead of reflection - VIEWMODEL_PROPERTY
-		// generates protected UpdateXxx() but no public setter. See docs/testing/agent_ue_inspection.md.
-		ViewModel->SetGridDimensions(6, 6);
-		ViewModel->SetSecondaryGridDimensions(2, 2);
-
-		// Basic stats - use defaults (0) since no public setters exist for floats.
-		// Grid dimensions are the critical properties for layout testing.
-
-		// Keep synthetic grid dimensions stable:
-		// SetSelected/SetSecondary rebuild from CachedContainers, which is empty in this harness
-		// (no InventorySource), and would reset GridWidth/GridHeight back to 0.
-		SetIntProperty(ViewModel, TEXT("SelectedContainerIndex"), 0);
-		SetIntProperty(ViewModel, TEXT("SecondaryContainerIndex"), 1);
-
-		// Tabs.
-		ViewModel->SetContainerLabels({
-			FText::FromString(TEXT("Hands")),
-			FText::FromString(TEXT("Backpack"))
-		});
-
-		// Grid visuals.
-		const int32 PrimaryCellCount = 6 * 6;
-		const int32 SecondaryCellCount = 2 * 2;
-		TArray<FInventoryCellVisualState> PrimaryVisuals;
-		PrimaryVisuals.SetNum(PrimaryCellCount);
-		TArray<FInventoryCellVisualState> SecondaryVisuals;
-		SecondaryVisuals.SetNum(SecondaryCellCount);
-		ViewModel->SetCellVisuals(PrimaryVisuals);
-		ViewModel->SetSecondaryCellVisuals(SecondaryVisuals);
-
-		// Equip slots.
-		ViewModel->SetEquipSlotLabels({
-			FText::FromString(TEXT("Main Hand")),
-			FText::FromString(TEXT("Off Hand")),
-			FText::FromString(TEXT("Head")),
-			FText::FromString(TEXT("Chest")),
-			FText::FromString(TEXT("Back")),
-			FText::FromString(TEXT("Legs")),
-			FText::FromString(TEXT("Feet")),
-			FText::FromString(TEXT("Accessory"))
-		});
-
-		// Use direct setters instead of reflection (FGameplayTag doesn't work with CopySingleValue)
-		ViewModel->SetEquipSlotTags({
-			ProjectTags::Item_EquipmentSlot_MainHand,
-			ProjectTags::Item_EquipmentSlot_OffHand,
-			ProjectTags::Item_EquipmentSlot_Head,
-			ProjectTags::Item_EquipmentSlot_Chest,
-			ProjectTags::Item_EquipmentSlot_Back,
-			ProjectTags::Item_EquipmentSlot_Legs,
-			ProjectTags::Item_EquipmentSlot_Feet,
-			ProjectTags::Item_EquipmentSlot_Accessory
-		});
-
-		ViewModel->SetEquipSlotShortLabels({
-			FText::FromString(TEXT("MH")),
-			FText::FromString(TEXT("OH")),
-			FText::FromString(TEXT("HD")),
-			FText::FromString(TEXT("CH")),
-			FText::FromString(TEXT("BK")),
-			FText::FromString(TEXT("LG")),
-			FText::FromString(TEXT("FT")),
-			FText::FromString(TEXT("AC"))
-		});
-
-		const TArray<FText> EquipItemLabels = {
-			FText::GetEmpty(),
-			FText::GetEmpty(),
-			FText::GetEmpty(),
-			FText::GetEmpty(),
-			FText::GetEmpty(),
-			FText::GetEmpty(),
-			FText::GetEmpty(),
-			FText::GetEmpty()
-		};
-		SetArrayProperty(ViewModel, TEXT("EquipSlotItemLabels"), EquipItemLabels);
-
-		TArray<int32> EquipInstanceIds;
-		EquipInstanceIds.Init(0, EquipSlotCount);
-		SetArrayProperty(ViewModel, TEXT("EquipSlotInstanceIds"), EquipInstanceIds);
-	}
-
 	void ConfigureHandsAndSingleStorageSource(UProjectInventoryReadOnlyMock* Source)
 	{
 		if (!Source)
@@ -549,6 +419,14 @@ namespace
 		Source->SetContainers(Containers);
 		Source->SetEntries({});
 		Source->SetTotals(0.f, 50.f, 0.f, 100.f, 0);
+	}
+
+	void ConfigureInventoryViewModelForLayout(UInventoryViewModel* ViewModel)
+	{
+		auto* Source = NewObject<UProjectInventoryReadOnlyMock>(ViewModel);
+		ConfigureHandsAndSingleStorageSource(Source);
+		ViewModel->SetInventorySource(Source);
+		ViewModel->ShowPanel();
 	}
 
 	void ConfigureHandsPocketsAndBackpackSource(UProjectInventoryReadOnlyMock* Source)
@@ -781,13 +659,10 @@ bool FDumpInventoryTreeAfterLayout::Update()
 		// Check ViewModel state
 		if (UInventoryViewModel* VM = Cast<UInventoryViewModel>(Panel->GetViewModel()))
 		{
-			const int32 GridW = VM->GetGridWidth();
-			const int32 GridH = VM->GetGridHeight();
-			Test->AddInfo(FString::Printf(TEXT("ViewModel grid dimensions: %dx%d"), GridW, GridH));
-			if (GridW <= 0 || GridH <= 0)
-			{
-				Test->AddError(TEXT("ViewModel grid dimensions are zero - ConfigureInventoryViewModelForLayout failed"));
-			}
+			Test->TestEqual(TEXT("Backpack is the selected storage"), VM->GetSelectedContainerId(), ProjectTags::Item_Container_Backpack.GetTag());
+			Test->TestEqual(TEXT("Both hands have a separate grid"), VM->GetLeftHandCellVisuals().Num(), VM->GetRightHandCellVisuals().Num());
+			Test->TestTrue(TEXT("Hand grids contain cells"), !VM->GetLeftHandCellVisuals().IsEmpty());
+			Test->TestEqual(TEXT("The only backpack has no secondary storage tab"), VM->GetSecondaryContainerIndex(), INDEX_NONE);
 		}
 		else
 		{
@@ -817,12 +692,12 @@ bool FDumpInventoryTreeAfterLayout::Update()
 			}
 			else
 			{
-				Test->AddInfo(TEXT("GridHostPrimary has valid grid panel content"));
+				Test->TestEqual(TEXT("Backpack grid has all 6 x 6 cell widgets"), CastChecked<UUniformGridPanel>(Content)->GetChildrenCount(), 36);
 			}
 		}
 		else
 		{
-			Test->AddWarning(TEXT("GridHostPrimary not found - layout definition may be incorrect"));
+			Test->AddError(TEXT("Hands and backpack layout must contain GridHostPrimary"));
 		}
 	}
 
@@ -985,109 +860,106 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUIInventoryDumpTreeTest::RunTest(const FString& Parameters)
 {
-	// P1: Validate all equip slot tags are registered before proceeding
-	if (!ValidateEquipSlotTags(this))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		AddError(TEXT("Equip slot tag validation failed - check GameplayTags.ini"));
-		return false;
-	}
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World))
-	{
-		AddError(TEXT("No automation world available for inventory hands dump"));
-		return false;
-	}
-
-	const FString WorldPackageOriginal = World->GetOutermost()->GetName();
-	const FString WorldPackageStripped = UWorld::RemovePIEPrefix(WorldPackageOriginal);
-	FString ExpectedMap;
-	GConfig->GetString(TEXT("ProjectIntegrationTests"), TEXT("InventoryDumpMap"), ExpectedMap, GGameIni);
-	ExpectedMap = ExpectedMap.TrimStartAndEnd();
-	if (ExpectedMap.Contains(TEXT(".")))
-	{
-		ExpectedMap = FPackageName::ObjectPathToPackageName(ExpectedMap);
-	}
-	if (ExpectedMap.IsEmpty())
-	{
-		ExpectedMap = TEXT("/MainMenuWorld/Maps/MainMenu_Persistent");
-	}
-
-	if (WorldPackageStripped != ExpectedMap)
-	{
-		AddWarning(FString::Printf(TEXT("Unexpected map: %s (expected %s from ProjectIntegrationTests.InventoryDumpMap)."),
-			*WorldPackageStripped, *ExpectedMap));
-	}
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
-	{
-		AddError(TEXT("GameInstance is null"));
-		return false;
-	}
-
-	UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
-	if (!TestNotNull(TEXT("ProjectUILayerHostSubsystem should exist"), LayerHost))
-	{
-		AddError(TEXT("ProjectUILayerHostSubsystem not found"));
-		return false;
-	}
-
-	UProjectUIDebugSubsystem* DebugSub = GameInstance->GetSubsystem<UProjectUIDebugSubsystem>();
-	if (!TestNotNull(TEXT("ProjectUIDebugSubsystem should exist"), DebugSub))
-	{
-		AddError(TEXT("ProjectUIDebugSubsystem not found"));
-		return false;
-	}
-
-	ConfigureVerboseUILayoutLogs(World);
-
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
-
-	if (APlayerController* PlayerController = World->GetFirstPlayerController())
-	{
-		LayerHost->InitializeForPlayer(PlayerController, true);
-	}
-
-	UUserWidget* InventoryWidget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.InventoryPanel"));
-	if (!InventoryWidget)
-	{
-		UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
-		if (!InventoryPanel)
+		// P1: Validate all equip slot tags are registered before proceeding
+		if (!ValidateEquipSlotTags(this))
 		{
-			AddError(TEXT("Inventory panel could not be created from definition or class"));
+			AddError(TEXT("Equip slot tag validation failed - check GameplayTags.ini"));
 			return false;
 		}
-		InventoryPanel->AddToViewport();
-		InventoryWidget = InventoryPanel;
-	}
-	if (!TestNotNull(TEXT("Inventory panel should be created"), InventoryWidget))
-	{
-		AddError(TEXT("Inventory panel definition not found or failed to create"));
-		return false;
-	}
 
-	UW_InventoryPanel* InventoryPanel = Cast<UW_InventoryPanel>(InventoryWidget);
-	if (!TestNotNull(TEXT("Inventory panel class should be W_InventoryPanel"), InventoryPanel))
-	{
-		AddError(TEXT("Inventory widget is not W_InventoryPanel"));
-		return false;
-	}
 
-	UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
-	InventoryVM->Initialize(GameInstance);
-	ConfigureInventoryViewModelForLayout(InventoryVM);
-	InventoryPanel->SetViewModel(InventoryVM);
+		const FString WorldPackageOriginal = World->GetOutermost()->GetName();
+		const FString WorldPackageStripped = UWorld::RemovePIEPrefix(WorldPackageOriginal);
+		FString ExpectedMap;
+		GConfig->GetString(TEXT("ProjectIntegrationTests"), TEXT("InventoryDumpMap"), ExpectedMap, GGameIni);
+		ExpectedMap = ExpectedMap.TrimStartAndEnd();
+		if (ExpectedMap.Contains(TEXT(".")))
+		{
+			ExpectedMap = FPackageName::ObjectPathToPackageName(ExpectedMap);
+		}
+		if (ExpectedMap.IsEmpty())
+		{
+			ExpectedMap = TEXT("/MainMenuWorld/Maps/MainMenu_Persistent");
+		}
 
-	InventoryWidget->SetVisibility(ESlateVisibility::Visible);
-	InventoryWidget->ForceLayoutPrepass();
+		if (WorldPackageStripped != ExpectedMap)
+		{
+			AddWarning(FString::Printf(TEXT("Unexpected map: %s (expected %s from ProjectIntegrationTests.InventoryDumpMap)."),
+				*WorldPackageStripped, *ExpectedMap));
+		}
 
-	// Wait 2 frames for Slate to compute arranged sizes, then dump.
-	// Frame 1: Slate processes invalidation
-	// Frame 2: Layout is finalized
-	ADD_LATENT_AUTOMATION_COMMAND(FDumpInventoryTreeAfterLayout(this, DebugSub, InventoryWidget, 2));
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
+		{
+			AddError(TEXT("GameInstance is null"));
+			return false;
+		}
 
-	return true;
+		UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
+		if (!TestNotNull(TEXT("ProjectUILayerHostSubsystem should exist"), LayerHost))
+		{
+			AddError(TEXT("ProjectUILayerHostSubsystem not found"));
+			return false;
+		}
+
+		UProjectUIDebugSubsystem* DebugSub = GameInstance->GetSubsystem<UProjectUIDebugSubsystem>();
+		if (!TestNotNull(TEXT("ProjectUIDebugSubsystem should exist"), DebugSub))
+		{
+			AddError(TEXT("ProjectUIDebugSubsystem not found"));
+			return false;
+		}
+
+		ConfigureVerboseUILayoutLogs(World);
+
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+
+		if (APlayerController* PlayerController = World->GetFirstPlayerController())
+		{
+			LayerHost->InitializeForPlayer(PlayerController, true);
+		}
+
+		UUserWidget* InventoryWidget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.InventoryPanel"));
+		if (!InventoryWidget)
+		{
+			UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
+			if (!InventoryPanel)
+			{
+				AddError(TEXT("Inventory panel could not be created from definition or class"));
+				return false;
+			}
+			InventoryPanel->AddToViewport();
+			InventoryWidget = InventoryPanel;
+		}
+		if (!TestNotNull(TEXT("Inventory panel should be created"), InventoryWidget))
+		{
+			AddError(TEXT("Inventory panel definition not found or failed to create"));
+			return false;
+		}
+
+		UW_InventoryPanel* InventoryPanel = Cast<UW_InventoryPanel>(InventoryWidget);
+		if (!TestNotNull(TEXT("Inventory panel class should be W_InventoryPanel"), InventoryPanel))
+		{
+			AddError(TEXT("Inventory widget is not W_InventoryPanel"));
+			return false;
+		}
+
+		UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
+		InventoryVM->Initialize(GameInstance);
+		ConfigureInventoryViewModelForLayout(InventoryVM);
+		InventoryPanel->SetViewModel(InventoryVM);
+
+		InventoryWidget->SetVisibility(ESlateVisibility::Visible);
+		InventoryWidget->ForceLayoutPrepass();
+
+		// Wait 2 frames for Slate to compute arranged sizes, then dump.
+		// Frame 1: Slate processes invalidation
+		// Frame 2: Layout is finalized
+		ADD_LATENT_AUTOMATION_COMMAND(FDumpInventoryTreeAfterLayout(this, DebugSub, InventoryWidget, 2));
+
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -1104,97 +976,96 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUINearbyContainerPanelRefreshesOnViewModelChangeTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
-
-	// Reviewer's watch item: W_NearbyContainerPanel uses a dynamic-delegate
-	// binding to UInventoryViewModel::OnPropertyChanged via a dedicated
-	// UFUNCTION (HandleInventoryVMPropertyChanged). Prove the binding
-	// path actually fires on real VM mutations by driving:
-	//   1. no session     -> panel collapsed
-	//   2. attach session -> panel visible, non-empty title
-	//   3. clear session  -> panel collapsed again
-	//   4. re-attach      -> panel visible again
-	//
-	// No forced SetVisibility, no CreateWidget fallback. Visibility must
-	// be derived from VM state by the widget's own refresh path.
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World)) { return false; }
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
-
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
-
-	UW_NearbyContainerPanel* NearbyPanel = CreateWidget<UW_NearbyContainerPanel>(GameInstance, UW_NearbyContainerPanel::StaticClass());
-	if (!TestNotNull(TEXT("Nearby container panel should construct"), NearbyPanel)) { return false; }
-	NearbyPanel->AddToViewport();
-
-	UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
-	if (!TestNotNull(TEXT("Mock inventory source should construct"), InventorySource)) { return false; }
-	ConfigureHandsPocketsAndBackpackSource(InventorySource);
-
-	AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
-	if (!TestNotNull(TEXT("Nearby loot actor should spawn"), NearbyLootActor)) { return false; }
-	UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
-	if (!TestNotNull(TEXT("Nearby loot source should construct"), NearbyLootSource))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
+		// Reviewer's watch item: W_NearbyContainerPanel uses a dynamic-delegate
+		// binding to UInventoryViewModel::OnPropertyChanged via a dedicated
+		// UFUNCTION (HandleInventoryVMPropertyChanged). Prove the binding
+		// path actually fires on real VM mutations by driving:
+		//   1. no session     -> panel collapsed
+		//   2. attach session -> panel visible, non-empty title
+		//   3. clear session  -> panel collapsed again
+		//   4. re-attach      -> panel visible again
+		//
+		// No forced SetVisibility, no CreateWidget fallback. Visibility must
+		// be derived from VM state by the widget's own refresh path.
+
+
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
+
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+
+		UW_NearbyContainerPanel* NearbyPanel = CreateWidget<UW_NearbyContainerPanel>(GameInstance, UW_NearbyContainerPanel::StaticClass());
+		if (!TestNotNull(TEXT("Nearby container panel should construct"), NearbyPanel)) { return false; }
+		NearbyPanel->AddToViewport();
+
+		UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
+		if (!TestNotNull(TEXT("Mock inventory source should construct"), InventorySource)) { return false; }
+		ConfigureHandsPocketsAndBackpackSource(InventorySource);
+
+		AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+		if (!TestNotNull(TEXT("Nearby loot actor should spawn"), NearbyLootActor)) { return false; }
+		UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
+		if (!TestNotNull(TEXT("Nearby loot source should construct"), NearbyLootSource))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
+		NearbyLootActor->AddInstanceComponent(NearbyLootSource);
+		NearbyLootSource->RegisterComponent();
+		ConfigureNearbyLootSource(NearbyLootSource);
+
+		UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
+		InventoryVM->Initialize(GameInstance);
+		InventoryVM->SetInventorySource(InventorySource);
+		InventoryVM->ShowPanel();
+
+		NearbyPanel->SetViewModel(InventoryVM);
+		NearbyPanel->ForceLayoutPrepass();
+
+		// Step 1: no nearby session yet - panel must be collapsed.
+		TestEqual(
+			TEXT("Panel is Collapsed before a nearby session is attached"),
+			NearbyPanel->GetVisibility(),
+			ESlateVisibility::Collapsed);
+
+		// Step 2: attach a nearby session - visibility must flip to non-Collapsed
+		// via the VM property-change delegate, with no manual SetVisibility.
+		InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
+		NearbyPanel->ForceLayoutPrepass();
+		TestNotEqual(
+			TEXT("Attaching a nearby session must make the panel visible via VM property change"),
+			NearbyPanel->GetVisibility(),
+			ESlateVisibility::Collapsed);
+
+		// Title should reflect the label carried by the source (or fallback).
+		if (UTextBlock* TitleText = UProjectWidgetHelpers::FindWidgetByNameTyped<UTextBlock>(NearbyPanel->GetRootWidget(), TEXT("NearbyTitleText")))
+		{
+			const FText CurrentTitle = TitleText->GetText();
+			TestTrue(TEXT("Title text must be non-empty while a nearby session is active"), !CurrentTitle.IsEmpty());
+		}
+
+		// Step 3: close the session - panel must collapse again.
+		InventoryVM->ClearNearbyContainerSource();
+		NearbyPanel->ForceLayoutPrepass();
+		TestEqual(
+			TEXT("Clearing the nearby source must collapse the panel"),
+			NearbyPanel->GetVisibility(),
+			ESlateVisibility::Collapsed);
+
+		// Step 4: re-open. Visibility must come back; proves the binding isn't
+		// a one-shot and survives source teardown + re-attach.
+		InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
+		NearbyPanel->ForceLayoutPrepass();
+		TestNotEqual(
+			TEXT("Re-attaching a nearby session must make the panel visible again"),
+			NearbyPanel->GetVisibility(),
+			ESlateVisibility::Collapsed);
+
 		NearbyLootActor->Destroy();
-		return false;
-	}
-	NearbyLootActor->AddInstanceComponent(NearbyLootSource);
-	NearbyLootSource->RegisterComponent();
-	ConfigureNearbyLootSource(NearbyLootSource);
-
-	UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
-	InventoryVM->Initialize(GameInstance);
-	InventoryVM->SetInventorySource(InventorySource);
-	InventoryVM->ShowPanel();
-
-	NearbyPanel->SetViewModel(InventoryVM);
-	NearbyPanel->ForceLayoutPrepass();
-
-	// Step 1: no nearby session yet - panel must be collapsed.
-	TestEqual(
-		TEXT("Panel is Collapsed before a nearby session is attached"),
-		NearbyPanel->GetVisibility(),
-		ESlateVisibility::Collapsed);
-
-	// Step 2: attach a nearby session - visibility must flip to non-Collapsed
-	// via the VM property-change delegate, with no manual SetVisibility.
-	InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
-	NearbyPanel->ForceLayoutPrepass();
-	TestNotEqual(
-		TEXT("Attaching a nearby session must make the panel visible via VM property change"),
-		NearbyPanel->GetVisibility(),
-		ESlateVisibility::Collapsed);
-
-	// Title should reflect the label carried by the source (or fallback).
-	if (UTextBlock* TitleText = UProjectWidgetHelpers::FindWidgetByNameTyped<UTextBlock>(NearbyPanel->GetRootWidget(), TEXT("NearbyTitleText")))
-	{
-		const FText CurrentTitle = TitleText->GetText();
-		TestTrue(TEXT("Title text must be non-empty while a nearby session is active"), !CurrentTitle.IsEmpty());
-	}
-
-	// Step 3: close the session - panel must collapse again.
-	InventoryVM->ClearNearbyContainerSource();
-	NearbyPanel->ForceLayoutPrepass();
-	TestEqual(
-		TEXT("Clearing the nearby source must collapse the panel"),
-		NearbyPanel->GetVisibility(),
-		ESlateVisibility::Collapsed);
-
-	// Step 4: re-open. Visibility must come back; proves the binding isn't
-	// a one-shot and survives source teardown + re-attach.
-	InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
-	NearbyPanel->ForceLayoutPrepass();
-	TestNotEqual(
-		TEXT("Re-attaching a nearby session must make the panel visible again"),
-		NearbyPanel->GetVisibility(),
-		ESlateVisibility::Collapsed);
-
-	NearbyLootActor->Destroy();
-	return true;
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -1205,92 +1076,91 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUINearbyPanelIsIndependentlyAnchoredTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
-
-	// Post-decouple contract: opening / closing a nearby session must NOT
-	// reflow the main inventory panel. Before the decouple, the main panel
-	// auto-sized itself to include the nearby subtree, causing a visible
-	// "jump" when loot sessions opened. After Slice 6b, nearby lives in
-	// its own widget under the same layer host and the main panel's width
-	// is constant. This test proves that invariant at the widget level:
-	// BackgroundWidthSizer->GetWidthOverride() must be stable across
-	// nearby-session attach / detach.
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World)) { return false; }
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
-
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
-
-	UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
-	if (!TestNotNull(TEXT("Main inventory panel should construct"), InventoryPanel)) { return false; }
-	InventoryPanel->AddToViewport();
-
-	UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
-	if (!TestNotNull(TEXT("Mock inventory source should construct"), InventorySource)) { return false; }
-	ConfigureHandsPocketsAndBackpackSource(InventorySource);
-
-	AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
-	if (!TestNotNull(TEXT("Nearby loot actor should spawn"), NearbyLootActor)) { return false; }
-	UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
-	if (!TestNotNull(TEXT("Nearby loot source should construct"), NearbyLootSource))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		NearbyLootActor->Destroy();
-		return false;
-	}
-	NearbyLootActor->AddInstanceComponent(NearbyLootSource);
-	NearbyLootSource->RegisterComponent();
-	ConfigureNearbyLootSource(NearbyLootSource);
+		// Post-decouple contract: opening / closing a nearby session must NOT
+		// reflow the main inventory panel. Before the decouple, the main panel
+		// auto-sized itself to include the nearby subtree, causing a visible
+		// "jump" when loot sessions opened. After Slice 6b, nearby lives in
+		// its own widget under the same layer host and the main panel's width
+		// is constant. This test proves that invariant at the widget level:
+		// BackgroundWidthSizer->GetWidthOverride() must be stable across
+		// nearby-session attach / detach.
 
-	UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
-	InventoryVM->Initialize(GameInstance);
-	InventoryVM->SetInventorySource(InventorySource);
-	InventoryVM->ShowPanel();
-	InventoryPanel->SetViewModel(InventoryVM);
-	InventoryPanel->ForceLayoutPrepass();
 
-	// Measure the main panel desired width. Before Slice 6b the main panel
-	// auto-sized around the nearby subtree. Post-decouple the nearby
-	// subtree lives outside the main panel, so desired width must be
-	// stable across nearby-session toggles regardless of whether a named
-	// SizeBox carries the width override.
-	UWidget* Root = InventoryPanel->GetRootWidget();
-	if (!TestNotNull(TEXT("Main panel must have a root widget"), Root))
-	{
-		NearbyLootActor->Destroy();
-		return false;
-	}
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
 
-	auto MeasureDesiredWidth = [InventoryPanel, Root]()
-	{
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+
+		UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
+		if (!TestNotNull(TEXT("Main inventory panel should construct"), InventoryPanel)) { return false; }
+		InventoryPanel->AddToViewport();
+
+		UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
+		if (!TestNotNull(TEXT("Mock inventory source should construct"), InventorySource)) { return false; }
+		ConfigureHandsPocketsAndBackpackSource(InventorySource);
+
+		AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+		if (!TestNotNull(TEXT("Nearby loot actor should spawn"), NearbyLootActor)) { return false; }
+		UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
+		if (!TestNotNull(TEXT("Nearby loot source should construct"), NearbyLootSource))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
+		NearbyLootActor->AddInstanceComponent(NearbyLootSource);
+		NearbyLootSource->RegisterComponent();
+		ConfigureNearbyLootSource(NearbyLootSource);
+
+		UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
+		InventoryVM->Initialize(GameInstance);
+		InventoryVM->SetInventorySource(InventorySource);
+		InventoryVM->ShowPanel();
+		InventoryPanel->SetViewModel(InventoryVM);
 		InventoryPanel->ForceLayoutPrepass();
-		return Root->GetDesiredSize().X;
-	};
 
-	const float WidthWithoutNearby = MeasureDesiredWidth();
-	TestTrue(TEXT("Main panel should have a non-zero desired width before nearby session"),
-		WidthWithoutNearby > 0.f);
+		// Measure the main panel desired width. Before Slice 6b the main panel
+		// auto-sized around the nearby subtree. Post-decouple the nearby
+		// subtree lives outside the main panel, so desired width must be
+		// stable across nearby-session toggles regardless of whether a named
+		// SizeBox carries the width override.
+		UWidget* Root = InventoryPanel->GetRootWidget();
+		if (!TestNotNull(TEXT("Main panel must have a root widget"), Root))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
 
-	// Attach nearby session; the main panel width must be unchanged.
-	InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
-	const float WidthWithNearby = MeasureDesiredWidth();
-	TestEqual(
-		TEXT("Main panel width must not reflow when a nearby session opens"),
-		WidthWithNearby,
-		WidthWithoutNearby);
+		auto MeasureDesiredWidth = [InventoryPanel, Root]()
+		{
+			InventoryPanel->ForceLayoutPrepass();
+			return Root->GetDesiredSize().X;
+		};
 
-	// Close the session; width must still be unchanged.
-	InventoryVM->ClearNearbyContainerSource();
-	const float WidthAfterClose = MeasureDesiredWidth();
-	TestEqual(
-		TEXT("Main panel width must not reflow when a nearby session closes"),
-		WidthAfterClose,
-		WidthWithoutNearby);
+		const float WidthWithoutNearby = MeasureDesiredWidth();
+		TestTrue(TEXT("Main panel should have a non-zero desired width before nearby session"),
+			WidthWithoutNearby > 0.f);
 
-	NearbyLootActor->Destroy();
-	return true;
+		// Attach nearby session; the main panel width must be unchanged.
+		InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
+		const float WidthWithNearby = MeasureDesiredWidth();
+		TestEqual(
+			TEXT("Main panel width must not reflow when a nearby session opens"),
+			WidthWithNearby,
+			WidthWithoutNearby);
+
+		// Close the session; width must still be unchanged.
+		InventoryVM->ClearNearbyContainerSource();
+		const float WidthAfterClose = MeasureDesiredWidth();
+		TestEqual(
+			TEXT("Main panel width must not reflow when a nearby session closes"),
+			WidthAfterClose,
+			WidthWithoutNearby);
+
+		NearbyLootActor->Destroy();
+		return true;
+	});
 }
 
 // Latent command that waits for Slate to paint the nearby grid and then
@@ -1379,7 +1249,7 @@ public:
 		const FVector2D GridLocalSize = Geometry.GetLocalSize();
 		if (GridLocalSize.X <= 0.f || GridLocalSize.Y <= 0.f)
 		{
-			Test->AddWarning(TEXT("Nearby grid has no cached geometry; Slate likely did not paint in the test harness. Skipping real-geometry assertions."));
+			Test->AddError(TEXT("Nearby grid must be painted before testing a drag from an occupied cell"));
 			return true;
 		}
 
@@ -1445,61 +1315,60 @@ private:
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FProjectUINearbyDragStartWorksOnOccupiedCellTest,
 	"ProjectIntegrationTests.UI.Framework.Inventory.NearbyDragStartWorksOnOccupiedCell",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FProjectUINearbyDragStartWorksOnOccupiedCellTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
-
-	// Real-geometry regression guard for the source-hit vs drop-validation
-	// contract. A 4x5 nearby grid is populated with an item at cell (0,0)
-	// via the shared fixture (Cigarette, InstanceId=1001). The latent
-	// command below waits for Slate to paint and then runs both controller
-	// APIs at the center of cell (0,0). See the latent command body for
-	// the specific assertions.
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World)) { return false; }
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
-
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
-
-	UW_NearbyContainerPanel* NearbyPanel = CreateWidget<UW_NearbyContainerPanel>(
-		GameInstance, UW_NearbyContainerPanel::StaticClass());
-	if (!TestNotNull(TEXT("Nearby container panel should construct"), NearbyPanel)) { return false; }
-	NearbyPanel->AddToViewport();
-
-	UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
-	if (!TestNotNull(TEXT("Mock inventory source should construct"), InventorySource)) { return false; }
-	ConfigureHandsPocketsAndBackpackSource(InventorySource);
-
-	AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
-	if (!TestNotNull(TEXT("Nearby loot actor should spawn"), NearbyLootActor)) { return false; }
-	UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
-	if (!TestNotNull(TEXT("Nearby loot source should construct"), NearbyLootSource))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		NearbyLootActor->Destroy();
-		return false;
-	}
-	NearbyLootActor->AddInstanceComponent(NearbyLootSource);
-	NearbyLootSource->RegisterComponent();
-	ConfigureNearbyLootSource(NearbyLootSource);
+		// Real-geometry regression guard for the source-hit vs drop-validation
+		// contract. A 4x5 nearby grid is populated with an item at cell (0,0)
+		// via the shared fixture (Cigarette, InstanceId=1001). The latent
+		// command below waits for Slate to paint and then runs both controller
+		// APIs at the center of cell (0,0). See the latent command body for
+		// the specific assertions.
 
-	UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
-	InventoryVM->Initialize(GameInstance);
-	InventoryVM->SetInventorySource(InventorySource);
-	InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
-	InventoryVM->ShowPanel();
-	NearbyPanel->SetViewModel(InventoryVM);
-	NearbyPanel->ForceLayoutPrepass();
 
-	// Five-frame wait lets Slate paint so the grid's CachedGeometry is
-	// non-zero. Shorter waits were flaky in earlier dump-tree tests.
-	ADD_LATENT_AUTOMATION_COMMAND(FTestNearbyDragStartOnOccupiedCell(this, NearbyPanel, NearbyLootActor, 5));
-	return true;
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
+
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+
+		UW_NearbyContainerPanel* NearbyPanel = CreateWidget<UW_NearbyContainerPanel>(
+			GameInstance, UW_NearbyContainerPanel::StaticClass());
+		if (!TestNotNull(TEXT("Nearby container panel should construct"), NearbyPanel)) { return false; }
+		NearbyPanel->AddToViewport();
+
+		UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
+		if (!TestNotNull(TEXT("Mock inventory source should construct"), InventorySource)) { return false; }
+		ConfigureHandsPocketsAndBackpackSource(InventorySource);
+
+		AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+		if (!TestNotNull(TEXT("Nearby loot actor should spawn"), NearbyLootActor)) { return false; }
+		UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
+		if (!TestNotNull(TEXT("Nearby loot source should construct"), NearbyLootSource))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
+		NearbyLootActor->AddInstanceComponent(NearbyLootSource);
+		NearbyLootSource->RegisterComponent();
+		ConfigureNearbyLootSource(NearbyLootSource);
+
+		UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
+		InventoryVM->Initialize(GameInstance);
+		InventoryVM->SetInventorySource(InventorySource);
+		InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
+		InventoryVM->ShowPanel();
+		NearbyPanel->SetViewModel(InventoryVM);
+		NearbyPanel->ForceLayoutPrepass();
+
+		// Five-frame wait lets Slate paint so the grid's CachedGeometry is
+		// non-zero. Shorter waits were flaky in earlier dump-tree tests.
+		ADD_LATENT_AUTOMATION_COMMAND(FTestNearbyDragStartOnOccupiedCell(this, NearbyPanel, NearbyLootActor, 5));
+		return true;
+	});
 }
 
 // Latent command for the equip-backpack regression. Asserts that with a
@@ -1551,7 +1420,7 @@ public:
 		const FVector2D LocalSize = Geometry.GetLocalSize();
 		if (LocalSize.X <= 0.f || LocalSize.Y <= 0.f)
 		{
-			Test->AddWarning(TEXT("Primary backpack grid has no cached geometry; Slate did not paint. Skipping real-geometry assertions."));
+			Test->AddError(TEXT("Backpack grid must be painted before testing a drop on an empty cell"));
 			return true;
 		}
 
@@ -1607,46 +1476,45 @@ private:
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FProjectUIBackpackEmptyCellDropAcceptsTest,
 	"ProjectIntegrationTests.UI.Framework.Inventory.BackpackEmptyCellDropAccepts",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FProjectUIBackpackEmptyCellDropAcceptsTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+	{
+		// Reproduces the equip-backpack regression at integration level: a live
+		// W_InventoryPanel with the Backpack registered as a tabbed primary
+		// surface, then exercises the controller's drop-resolution path at an
+		// EMPTY cell. The empty cell must accept the drop. Pre-fix the lambda
+		// reached to UWidgetBlueprintLibrary::GetDragDroppingContent() and a
+		// null return from there made every empty cell appear "unavailable".
 
-	// Reproduces the equip-backpack regression at integration level: a live
-	// W_InventoryPanel with the Backpack registered as a tabbed primary
-	// surface, then exercises the controller's drop-resolution path at an
-	// EMPTY cell. The empty cell must accept the drop. Pre-fix the lambda
-	// reached to UWidgetBlueprintLibrary::GetDragDroppingContent() and a
-	// null return from there made every empty cell appear "unavailable".
 
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World)) { return false; }
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
 
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
 
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+		UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(
+			GameInstance, UW_InventoryPanel::StaticClass());
+		if (!TestNotNull(TEXT("Inventory panel should construct"), InventoryPanel)) { return false; }
+		InventoryPanel->AddToViewport();
 
-	UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(
-		GameInstance, UW_InventoryPanel::StaticClass());
-	if (!TestNotNull(TEXT("Inventory panel should construct"), InventoryPanel)) { return false; }
-	InventoryPanel->AddToViewport();
+		UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
+		if (!TestNotNull(TEXT("Mock inventory source"), InventorySource)) { return false; }
+		ConfigureHandsPocketsAndBackpackSource(InventorySource);
 
-	UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
-	if (!TestNotNull(TEXT("Mock inventory source"), InventorySource)) { return false; }
-	ConfigureHandsPocketsAndBackpackSource(InventorySource);
+		UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
+		InventoryVM->Initialize(GameInstance);
+		InventoryVM->SetInventorySource(InventorySource);
+		InventoryVM->ShowPanel();
+		InventoryPanel->SetViewModel(InventoryVM);
+		InventoryPanel->ForceLayoutPrepass();
 
-	UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
-	InventoryVM->Initialize(GameInstance);
-	InventoryVM->SetInventorySource(InventorySource);
-	InventoryVM->ShowPanel();
-	InventoryPanel->SetViewModel(InventoryVM);
-	InventoryPanel->ForceLayoutPrepass();
-
-	ADD_LATENT_AUTOMATION_COMMAND(FTestBackpackEmptyCellDropAccepts(this, InventoryPanel, 5));
-	return true;
+		ADD_LATENT_AUTOMATION_COMMAND(FTestBackpackEmptyCellDropAccepts(this, InventoryPanel, 5));
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -1657,113 +1525,112 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUINearbyCellsHaveMouseDownHandlerTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
-
-	// Regression: with the user-widget root SelfHitTestInvisible (so empty
-	// canvas area passes events through to the sibling W_InventoryPanel),
-	// the ONLY pathway for cell clicks to reach the widget is the per-cell
-	// mouse-down handler bound via FInventoryPanelGridBuilder. If
-	// RebuildGrid forgets to bind it, clicking a nearby cell does NOTHING
-	// (no logs, no drag) - exactly the symptom that broke drag-from-nearby
-	// after the SelfHitTestInvisible flip.
-	//
-	// This test attaches a real nearby session, forces layout, and asserts
-	// every built cell has its GridMouseDownHandler bound. If you ever
-	// remove the SetCellMouseDownHandler call from
-	// W_NearbyContainerPanel::NativeConstruct OR forget to set
-	// SetIsGridCell on the cells, this test fires.
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World"), World)) { return false; }
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance"), GameInstance)) { return false; }
-
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
-	UW_NearbyContainerPanel* Panel = CreateWidget<UW_NearbyContainerPanel>(
-		GameInstance, UW_NearbyContainerPanel::StaticClass());
-	if (!TestNotNull(TEXT("Nearby panel"), Panel)) { return false; }
-	Panel->AddToViewport();
-
-	UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
-	if (!TestNotNull(TEXT("Mock inventory"), InventorySource)) { return false; }
-	ConfigureHandsPocketsAndBackpackSource(InventorySource);
-
-	AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
-	if (!TestNotNull(TEXT("Loot actor"), NearbyLootActor)) { return false; }
-	UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
-	if (!TestNotNull(TEXT("Loot source"), NearbyLootSource))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		NearbyLootActor->Destroy();
-		return false;
-	}
-	NearbyLootActor->AddInstanceComponent(NearbyLootSource);
-	NearbyLootSource->RegisterComponent();
-	ConfigureNearbyLootSource(NearbyLootSource);
+		// Regression: with the user-widget root SelfHitTestInvisible (so empty
+		// canvas area passes events through to the sibling W_InventoryPanel),
+		// the ONLY pathway for cell clicks to reach the widget is the per-cell
+		// mouse-down handler bound via FInventoryPanelGridBuilder. If
+		// RebuildGrid forgets to bind it, clicking a nearby cell does NOTHING
+		// (no logs, no drag) - exactly the symptom that broke drag-from-nearby
+		// after the SelfHitTestInvisible flip.
+		//
+		// This test attaches a real nearby session, forces layout, and asserts
+		// every built cell has its GridMouseDownHandler bound. If you ever
+		// remove the SetCellMouseDownHandler call from
+		// W_NearbyContainerPanel::NativeConstruct OR forget to set
+		// SetIsGridCell on the cells, this test fires.
 
-	UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GameInstance);
-	VM->Initialize(GameInstance);
-	VM->SetInventorySource(InventorySource);
-	VM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
-	VM->ShowPanel();
-	Panel->SetViewModel(VM);
-	Panel->ForceLayoutPrepass();
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance"), GameInstance)) { return false; }
 
-	UWidget* Root = Panel->GetRootWidget();
-	if (!TestNotNull(TEXT("Panel root"), Root)) { NearbyLootActor->Destroy(); return false; }
-	UBorder* GridHost = UProjectWidgetHelpers::FindWidgetByNameTyped<UBorder>(Root, TEXT("NearbyGridHost"));
-	if (!TestNotNull(TEXT("NearbyGridHost"), GridHost)) { NearbyLootActor->Destroy(); return false; }
-	UUniformGridPanel* Grid = Cast<UUniformGridPanel>(GridHost->GetContent());
-	if (!TestNotNull(TEXT("Nearby grid panel"), Grid)) { NearbyLootActor->Destroy(); return false; }
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+		UW_NearbyContainerPanel* Panel = CreateWidget<UW_NearbyContainerPanel>(
+			GameInstance, UW_NearbyContainerPanel::StaticClass());
+		if (!TestNotNull(TEXT("Nearby panel"), Panel)) { return false; }
+		Panel->AddToViewport();
 
-	const int32 SlotCount = Grid->GetChildrenCount();
-	if (!TestTrue(TEXT("Nearby grid must have at least one cell-slot after RebuildGrid"), SlotCount > 0))
-	{
-		NearbyLootActor->Destroy();
-		return false;
-	}
+		UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
+		if (!TestNotNull(TEXT("Mock inventory"), InventorySource)) { return false; }
+		ConfigureHandsPocketsAndBackpackSource(InventorySource);
 
-	// Slice 17: GridBuilder wraps each ProjectGridCell in a
-	// UW_InventoryCellDropTarget (a UUserWidget), which itself sits
-	// inside a SizeBox. The traversal chain is:
-	//   UniformGridSlot -> SizeBox -> UW_InventoryCellDropTarget -> UProjectGridCell
-	// (via the wrapper's WidgetTree->RootWidget). Older code expected
-	// UProjectGridCell directly under SizeBox; after Slice 17 we descend
-	// one more level through the wrapper when present.
-	int32 ResolvedCells = 0;
-	int32 BoundCells = 0;
-	int32 GridCells = 0;
-	for (int32 i = 0; i < SlotCount; ++i)
-	{
-		USizeBox* SlotBox = Cast<USizeBox>(Grid->GetChildAt(i));
-		if (!SlotBox) { continue; }
-		UProjectGridCell* Cell = Cast<UProjectGridCell>(SlotBox->GetContent());
-		if (!Cell)
+		AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+		if (!TestNotNull(TEXT("Loot actor"), NearbyLootActor)) { return false; }
+		UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
+		if (!TestNotNull(TEXT("Loot source"), NearbyLootSource))
 		{
-			if (UUserWidget* CellHost = Cast<UUserWidget>(SlotBox->GetContent()))
+			NearbyLootActor->Destroy();
+			return false;
+		}
+		NearbyLootActor->AddInstanceComponent(NearbyLootSource);
+		NearbyLootSource->RegisterComponent();
+		ConfigureNearbyLootSource(NearbyLootSource);
+
+		UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GameInstance);
+		VM->Initialize(GameInstance);
+		VM->SetInventorySource(InventorySource);
+		VM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
+		VM->ShowPanel();
+		Panel->SetViewModel(VM);
+		Panel->ForceLayoutPrepass();
+
+		UWidget* Root = Panel->GetRootWidget();
+		if (!TestNotNull(TEXT("Panel root"), Root)) { NearbyLootActor->Destroy(); return false; }
+		UBorder* GridHost = UProjectWidgetHelpers::FindWidgetByNameTyped<UBorder>(Root, TEXT("NearbyGridHost"));
+		if (!TestNotNull(TEXT("NearbyGridHost"), GridHost)) { NearbyLootActor->Destroy(); return false; }
+		UUniformGridPanel* Grid = Cast<UUniformGridPanel>(GridHost->GetContent());
+		if (!TestNotNull(TEXT("Nearby grid panel"), Grid)) { NearbyLootActor->Destroy(); return false; }
+
+		const int32 SlotCount = Grid->GetChildrenCount();
+		if (!TestTrue(TEXT("Nearby grid must have at least one cell-slot after RebuildGrid"), SlotCount > 0))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
+
+		// Slice 17: GridBuilder wraps each ProjectGridCell in a
+		// UW_InventoryCellDropTarget (a UUserWidget), which itself sits
+		// inside a SizeBox. The traversal chain is:
+		//   UniformGridSlot -> SizeBox -> UW_InventoryCellDropTarget -> UProjectGridCell
+		// (via the wrapper's WidgetTree->RootWidget). Older code expected
+		// UProjectGridCell directly under SizeBox; after Slice 17 we descend
+		// one more level through the wrapper when present.
+		int32 ResolvedCells = 0;
+		int32 BoundCells = 0;
+		int32 GridCells = 0;
+		for (int32 i = 0; i < SlotCount; ++i)
+		{
+			USizeBox* SlotBox = Cast<USizeBox>(Grid->GetChildAt(i));
+			if (!SlotBox) { continue; }
+			UProjectGridCell* Cell = Cast<UProjectGridCell>(SlotBox->GetContent());
+			if (!Cell)
 			{
-				if (CellHost->WidgetTree)
+				if (UUserWidget* CellHost = Cast<UUserWidget>(SlotBox->GetContent()))
 				{
-					Cell = Cast<UProjectGridCell>(CellHost->WidgetTree->RootWidget);
+					if (CellHost->WidgetTree)
+					{
+						Cell = Cast<UProjectGridCell>(CellHost->WidgetTree->RootWidget);
+					}
 				}
 			}
+			if (!Cell) { continue; }
+			++ResolvedCells;
+			if (Cell->IsGridCell()) { ++GridCells; }
+			if (Cell->IsGridMouseDownHandlerBound()) { ++BoundCells; }
 		}
-		if (!Cell) { continue; }
-		++ResolvedCells;
-		if (Cell->IsGridCell()) { ++GridCells; }
-		if (Cell->IsGridMouseDownHandlerBound()) { ++BoundCells; }
-	}
 
-	TestTrue(TEXT("Cell traversal should resolve at least one ProjectGridCell"), ResolvedCells > 0);
-	TestEqual(TEXT("All resolved cells should be marked as grid cells (SetIsGridCell)"),
-		GridCells, ResolvedCells);
-	TestEqual(
-		TEXT("EVERY nearby grid cell MUST have a bound GridMouseDownHandler. "
-		     "If 0 (or fewer than total), clicks on cells silently do nothing - "
-		     "exactly the symptom of forgetting SetCellMouseDownHandler in NativeConstruct."),
-		BoundCells, ResolvedCells);
+		TestTrue(TEXT("Cell traversal should resolve at least one ProjectGridCell"), ResolvedCells > 0);
+		TestEqual(TEXT("All resolved cells should be marked as grid cells (SetIsGridCell)"),
+			GridCells, ResolvedCells);
+		TestEqual(
+			TEXT("EVERY nearby grid cell MUST have a bound GridMouseDownHandler. "
+			     "If 0 (or fewer than total), clicks on cells silently do nothing - "
+			     "exactly the symptom of forgetting SetCellMouseDownHandler in NativeConstruct."),
+			BoundCells, ResolvedCells);
 
-	NearbyLootActor->Destroy();
-	return true;
+		NearbyLootActor->Destroy();
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -1774,75 +1641,74 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUINearbyPanelRootIsHitTransparentTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
-
-	// Regression: NearbyContainerPanel.json declares RootCanvas with
-	// anchor=Fill (full viewport). When the panel is Visible, it
-	// intercepts every drag/drop event before they reach the sibling
-	// W_InventoryPanel - even though the actual nearby content is just a
-	// small CenterRight border. Net effect: opening a loot container
-	// breaks all drag/drop in the main inventory panel because the nearby
-	// widget's NativeOnDragOver/Drop run first (return true or return
-	// false-but-Slate-doesn't-bubble-cross-sibling) and the main panel
-	// never sees the event.
-	//
-	// Fix: the user-widget root MUST be SelfHitTestInvisible when shown.
-	// Children (NearbyGridHost cells, TakeAllButton) stay interactive;
-	// empty canvas area passes events through to the sibling.
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World)) { return false; }
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance"), GameInstance)) { return false; }
-
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
-	UW_NearbyContainerPanel* Panel = CreateWidget<UW_NearbyContainerPanel>(
-		GameInstance, UW_NearbyContainerPanel::StaticClass());
-	if (!TestNotNull(TEXT("Nearby panel"), Panel)) { return false; }
-	Panel->AddToViewport();
-
-	UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
-	if (!TestNotNull(TEXT("Mock inventory"), InventorySource)) { return false; }
-	ConfigureHandsPocketsAndBackpackSource(InventorySource);
-
-	AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
-	if (!TestNotNull(TEXT("Loot actor"), NearbyLootActor)) { return false; }
-	UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
-	if (!TestNotNull(TEXT("Loot source"), NearbyLootSource))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
+		// Regression: NearbyContainerPanel.json declares RootCanvas with
+		// anchor=Fill (full viewport). When the panel is Visible, it
+		// intercepts every drag/drop event before they reach the sibling
+		// W_InventoryPanel - even though the actual nearby content is just a
+		// small CenterRight border. Net effect: opening a loot container
+		// breaks all drag/drop in the main inventory panel because the nearby
+		// widget's NativeOnDragOver/Drop run first (return true or return
+		// false-but-Slate-doesn't-bubble-cross-sibling) and the main panel
+		// never sees the event.
+		//
+		// Fix: the user-widget root MUST be SelfHitTestInvisible when shown.
+		// Children (NearbyGridHost cells, TakeAllButton) stay interactive;
+		// empty canvas area passes events through to the sibling.
+
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance"), GameInstance)) { return false; }
+
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+		UW_NearbyContainerPanel* Panel = CreateWidget<UW_NearbyContainerPanel>(
+			GameInstance, UW_NearbyContainerPanel::StaticClass());
+		if (!TestNotNull(TEXT("Nearby panel"), Panel)) { return false; }
+		Panel->AddToViewport();
+
+		UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
+		if (!TestNotNull(TEXT("Mock inventory"), InventorySource)) { return false; }
+		ConfigureHandsPocketsAndBackpackSource(InventorySource);
+
+		AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+		if (!TestNotNull(TEXT("Loot actor"), NearbyLootActor)) { return false; }
+		UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
+		if (!TestNotNull(TEXT("Loot source"), NearbyLootSource))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
+		NearbyLootActor->AddInstanceComponent(NearbyLootSource);
+		NearbyLootSource->RegisterComponent();
+		ConfigureNearbyLootSource(NearbyLootSource);
+
+		UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GameInstance);
+		VM->Initialize(GameInstance);
+		VM->SetInventorySource(InventorySource);
+		VM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
+		VM->ShowPanel();
+		Panel->SetViewModel(VM);
+		Panel->ForceLayoutPrepass();
+
+		TestEqual(
+			TEXT("Nearby panel root MUST be SelfHitTestInvisible when shown - "
+			     "Visible would intercept sibling main-panel drag/drop events because "
+			     "RootCanvas anchors to Fill."),
+			Panel->GetVisibility(),
+			ESlateVisibility::SelfHitTestInvisible);
+
+		// Hide path still collapses (no event interception possible when
+		// Collapsed; this is the close-loot-session state).
+		VM->ClearNearbyContainerSource();
+		Panel->ForceLayoutPrepass();
+		TestEqual(
+			TEXT("Nearby panel collapses when nearby session ends"),
+			Panel->GetVisibility(),
+			ESlateVisibility::Collapsed);
+
 		NearbyLootActor->Destroy();
-		return false;
-	}
-	NearbyLootActor->AddInstanceComponent(NearbyLootSource);
-	NearbyLootSource->RegisterComponent();
-	ConfigureNearbyLootSource(NearbyLootSource);
-
-	UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GameInstance);
-	VM->Initialize(GameInstance);
-	VM->SetInventorySource(InventorySource);
-	VM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
-	VM->ShowPanel();
-	Panel->SetViewModel(VM);
-	Panel->ForceLayoutPrepass();
-
-	TestEqual(
-		TEXT("Nearby panel root MUST be SelfHitTestInvisible when shown - "
-		     "Visible would intercept sibling main-panel drag/drop events because "
-		     "RootCanvas anchors to Fill."),
-		Panel->GetVisibility(),
-		ESlateVisibility::SelfHitTestInvisible);
-
-	// Hide path still collapses (no event interception possible when
-	// Collapsed; this is the close-loot-session state).
-	VM->ClearNearbyContainerSource();
-	Panel->ForceLayoutPrepass();
-	TestEqual(
-		TEXT("Nearby panel collapses when nearby session ends"),
-		Panel->GetVisibility(),
-		ESlateVisibility::Collapsed);
-
-	NearbyLootActor->Destroy();
-	return true;
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -1853,48 +1719,47 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUINearbyPanelAnchoredCenterRightTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+	{
+		// Regression: NearbyContainerPanel.json used "RightCenter" as the
+		// anchor preset name, but the registry exposes "CenterRight". The
+		// silent fallback dropped the panel at TopLeft (0,0) where the editor
+		// title bar covered it, so the user opened a loot box and saw nothing.
+		// This test pins the anchor at the data layer: load the layout, find
+		// NearbyBackground, assert its CanvasPanelSlot anchors land at the
+		// right edge / vertical middle. A future typo ("MiddleRight",
+		// "RightMiddle", whatever) will trip this test instead of shipping
+		// silently.
 
-	// Regression: NearbyContainerPanel.json used "RightCenter" as the
-	// anchor preset name, but the registry exposes "CenterRight". The
-	// silent fallback dropped the panel at TopLeft (0,0) where the editor
-	// title bar covered it, so the user opened a loot box and saw nothing.
-	// This test pins the anchor at the data layer: load the layout, find
-	// NearbyBackground, assert its CanvasPanelSlot anchors land at the
-	// right edge / vertical middle. A future typo ("MiddleRight",
-	// "RightMiddle", whatever) will trip this test instead of shipping
-	// silently.
 
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World)) { return false; }
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
 
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
 
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+		UW_NearbyContainerPanel* Panel = CreateWidget<UW_NearbyContainerPanel>(
+			GameInstance, UW_NearbyContainerPanel::StaticClass());
+		if (!TestNotNull(TEXT("NearbyContainerPanel should construct"), Panel)) { return false; }
+		Panel->AddToViewport();
+		Panel->ForceLayoutPrepass();
 
-	UW_NearbyContainerPanel* Panel = CreateWidget<UW_NearbyContainerPanel>(
-		GameInstance, UW_NearbyContainerPanel::StaticClass());
-	if (!TestNotNull(TEXT("NearbyContainerPanel should construct"), Panel)) { return false; }
-	Panel->AddToViewport();
-	Panel->ForceLayoutPrepass();
+		UWidget* Root = Panel->GetRootWidget();
+		if (!TestNotNull(TEXT("Panel root widget exists"), Root)) { return false; }
 
-	UWidget* Root = Panel->GetRootWidget();
-	if (!TestNotNull(TEXT("Panel root widget exists"), Root)) { return false; }
+		UBorder* NearbyBackground = UProjectWidgetHelpers::FindWidgetByNameTyped<UBorder>(Root, TEXT("NearbyBackground"));
+		if (!TestNotNull(TEXT("NearbyBackground should exist after layout load"), NearbyBackground)) { return false; }
 
-	UBorder* NearbyBackground = UProjectWidgetHelpers::FindWidgetByNameTyped<UBorder>(Root, TEXT("NearbyBackground"));
-	if (!TestNotNull(TEXT("NearbyBackground should exist after layout load"), NearbyBackground)) { return false; }
+		UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(NearbyBackground->Slot);
+		if (!TestNotNull(TEXT("NearbyBackground must be parented to a CanvasPanel"), CanvasSlot)) { return false; }
 
-	UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(NearbyBackground->Slot);
-	if (!TestNotNull(TEXT("NearbyBackground must be parented to a CanvasPanel"), CanvasSlot)) { return false; }
+		const FAnchors Anchors = CanvasSlot->GetAnchors();
+		TestEqual(TEXT("NearbyBackground anchor X (right edge)"), static_cast<float>(Anchors.Minimum.X), 1.0f);
+		TestEqual(TEXT("NearbyBackground anchor Y (vertical center)"), static_cast<float>(Anchors.Minimum.Y), 0.5f);
+		TestEqual(TEXT("NearbyBackground anchor max X matches min (point anchor)"), static_cast<float>(Anchors.Maximum.X), 1.0f);
+		TestEqual(TEXT("NearbyBackground anchor max Y matches min (point anchor)"), static_cast<float>(Anchors.Maximum.Y), 0.5f);
 
-	const FAnchors Anchors = CanvasSlot->GetAnchors();
-	TestEqual(TEXT("NearbyBackground anchor X (right edge)"), static_cast<float>(Anchors.Minimum.X), 1.0f);
-	TestEqual(TEXT("NearbyBackground anchor Y (vertical center)"), static_cast<float>(Anchors.Minimum.Y), 0.5f);
-	TestEqual(TEXT("NearbyBackground anchor max X matches min (point anchor)"), static_cast<float>(Anchors.Maximum.X), 1.0f);
-	TestEqual(TEXT("NearbyBackground anchor max Y matches min (point anchor)"), static_cast<float>(Anchors.Maximum.Y), 0.5f);
-
-	return true;
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -1905,83 +1770,82 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUIInventoryUIVisibilityCoordinatorSpawnsBothPanelsTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
-
-	// Regression: after the nearby-decouple landed, only the main inventory
-	// panel was wired into SinglePlayController's bPanelVisible handler.
-	// The nearby loot panel was registered in ui_definitions.json but
-	// nothing ever called ShowDefinition for it during a real loot
-	// session, so the user opened a cardboard box and saw nothing on the
-	// right side. The dump-tree test "passed" because it manually called
-	// ShowDefinition for both widgets - test theater.
-	//
-	// This test pins down the coordinator contract: a single call to
-	// `InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, true)`
-	// MUST spawn BOTH widgets via the layer host. This is the entry point
-	// every production trigger MUST go through.
-	//
-	// If anyone reroutes the spawn through a direct
-	// `LayerHost->ShowDefinition("...InventoryPanel")` call, this test
-	// keeps firing because that direct call only spawns one widget.
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World)) { return false; }
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
-
-	UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
-	if (!TestNotNull(TEXT("LayerHost subsystem should exist"), LayerHost)) { return false; }
-
-	if (APlayerController* PC = World->GetFirstPlayerController())
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		LayerHost->InitializeForPlayer(PC, true);
-	}
+		// Regression: after the nearby-decouple landed, only the main inventory
+		// panel was wired into SinglePlayController's bPanelVisible handler.
+		// The nearby loot panel was registered in ui_definitions.json but
+		// nothing ever called ShowDefinition for it during a real loot
+		// session, so the user opened a cardboard box and saw nothing on the
+		// right side. The dump-tree test "passed" because it manually called
+		// ShowDefinition for both widgets - test theater.
+		//
+		// This test pins down the coordinator contract: a single call to
+		// `InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, true)`
+		// MUST spawn BOTH widgets via the layer host. This is the entry point
+		// every production trigger MUST go through.
+		//
+		// If anyone reroutes the spawn through a direct
+		// `LayerHost->ShowDefinition("...InventoryPanel")` call, this test
+		// keeps firing because that direct call only spawns one widget.
 
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
 
-	// Sanity: the helper exposes both ids so callers can't silently drift
-	// off-spec. Test by definition id, not by class, so a typo in the
-	// constants surfaces here.
-	const FString MainId = FString(InventoryUIVisibilityCoordinator::GetMainPanelDefinitionId());
-	const FString NearbyId = FString(InventoryUIVisibilityCoordinator::GetNearbyPanelDefinitionId());
-	TestEqual(TEXT("Main panel id wired"), MainId, FString(TEXT("ProjectInventoryUI.InventoryPanel")));
-	TestEqual(TEXT("Nearby panel id wired"), NearbyId, FString(TEXT("ProjectInventoryUI.NearbyContainerPanel")));
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance)) { return false; }
 
-	// Ensure clean baseline.
-	InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, false);
+		UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
+		if (!TestNotNull(TEXT("LayerHost subsystem should exist"), LayerHost)) { return false; }
 
-	// Production-shaped trigger: ONE call, both widgets must come up.
-	InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, true);
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			LayerHost->InitializeForPlayer(PC, true);
+		}
 
-	auto AnyWidgetOfClass = [World](UClass* Class) -> UUserWidget*
-	{
-		TArray<UUserWidget*> Found;
-		UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Found, Class, false);
-		return Found.Num() > 0 ? Found[0] : nullptr;
-	};
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
 
-	UUserWidget* MainPanel = AnyWidgetOfClass(UW_InventoryPanel::StaticClass());
-	UUserWidget* NearbyPanel = AnyWidgetOfClass(UW_NearbyContainerPanel::StaticClass());
+		// Sanity: the helper exposes both ids so callers can't silently drift
+		// off-spec. Test by definition id, not by class, so a typo in the
+		// constants surfaces here.
+		const FString MainId = FString(InventoryUIVisibilityCoordinator::GetMainPanelDefinitionId());
+		const FString NearbyId = FString(InventoryUIVisibilityCoordinator::GetNearbyPanelDefinitionId());
+		TestEqual(TEXT("Main panel id wired"), MainId, FString(TEXT("ProjectInventoryUI.InventoryPanel")));
+		TestEqual(TEXT("Nearby panel id wired"), NearbyId, FString(TEXT("ProjectInventoryUI.NearbyContainerPanel")));
 
-	TestNotNull(
-		TEXT("After SetInventoryUIVisible(true), main inventory panel must exist in viewport"),
-		MainPanel);
-	TestNotNull(
-		TEXT("After SetInventoryUIVisible(true), nearby container panel MUST also exist - "
-		     "this is the regression that hid loot containers in production. If null, the "
-		     "coordinator is no longer spawning the sibling and any production trigger "
-		     "calling SetInventoryUIVisible expects both."),
-		NearbyPanel);
+		// Ensure clean baseline.
+		InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, false);
 
-	// Cleanup: hide both. We don't assert hide post-state because the
-	// LayerHost's HideDefinition leaves the persistent widget instance in
-	// the viewport graph; the layer-host bookkeeping toggles its visibility
-	// via the input-mode pipeline, not via ESlateVisibility on the widget
-	// itself. The contract worth locking down is the SHOW pair (above);
-	// any future hide-side regression should add its own focused test.
-	InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, false);
-	return true;
+		// Production-shaped trigger: ONE call, both widgets must come up.
+		InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, true);
+
+		auto AnyWidgetOfClass = [World](UClass* Class) -> UUserWidget*
+		{
+			TArray<UUserWidget*> Found;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Found, Class, false);
+			return Found.Num() > 0 ? Found[0] : nullptr;
+		};
+
+		UUserWidget* MainPanel = AnyWidgetOfClass(UW_InventoryPanel::StaticClass());
+		UUserWidget* NearbyPanel = AnyWidgetOfClass(UW_NearbyContainerPanel::StaticClass());
+
+		TestNotNull(
+			TEXT("After SetInventoryUIVisible(true), main inventory panel must exist in viewport"),
+			MainPanel);
+		TestNotNull(
+			TEXT("After SetInventoryUIVisible(true), nearby container panel MUST also exist - "
+			     "this is the regression that hid loot containers in production. If null, the "
+			     "coordinator is no longer spawning the sibling and any production trigger "
+			     "calling SetInventoryUIVisible expects both."),
+			NearbyPanel);
+
+		// Cleanup: hide both. We don't assert hide post-state because the
+		// LayerHost's HideDefinition leaves the persistent widget instance in
+		// the viewport graph; the layer-host bookkeeping toggles its visibility
+		// via the input-mode pipeline, not via ESlateVisibility on the widget
+		// itself. The contract worth locking down is the SHOW pair (above);
+		// any future hide-side regression should add its own focused test.
+		InventoryUIVisibilityCoordinator::SetInventoryUIVisible(LayerHost, false);
+		return true;
+	});
 }
 
 bool FProjectUIInventoryNearbyLootPreboundViewModelTest::RunTest(const FString& Parameters)
@@ -2073,131 +1937,125 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUIInventoryNearbyLootDumpTreeTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
-
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World should exist"), World))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		AddError(TEXT("No automation world available for nearby-loot dump"));
-		return false;
-	}
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
-	{
-		AddError(TEXT("GameInstance is null"));
-		return false;
-	}
-
-	UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
-	UProjectUIDebugSubsystem* DebugSub = GameInstance->GetSubsystem<UProjectUIDebugSubsystem>();
-	if (!TestNotNull(TEXT("ProjectUILayerHostSubsystem should exist"), LayerHost)
-		|| !TestNotNull(TEXT("ProjectUIDebugSubsystem should exist"), DebugSub))
-	{
-		return false;
-	}
-
-	ConfigureVerboseUILayoutLogs(World);
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
-
-	if (APlayerController* PlayerController = World->GetFirstPlayerController())
-	{
-		LayerHost->InitializeForPlayer(PlayerController, true);
-	}
-
-	UUserWidget* InventoryWidget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.InventoryPanel"));
-	if (!InventoryWidget)
-	{
-		UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
-		if (!InventoryPanel)
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
 		{
-			AddError(TEXT("Inventory panel could not be created from definition or class"));
+			AddError(TEXT("GameInstance is null"));
 			return false;
 		}
-		InventoryPanel->AddToViewport();
-		InventoryWidget = InventoryPanel;
-	}
 
-	// Nearby-loot panel is a separate widget since the decouple. This call
-	// MUST succeed via layer-host -> ui_definitions.json lookup; we do NOT
-	// fall back to CreateWidget here, because the whole point of this slice
-	// is to guarantee that `ProjectInventoryUI.NearbyContainerPanel` is
-	// wired into `ui_definitions.json`. Falling back would let the test
-	// pass with a broken registration.
-	UUserWidget* NearbyWidget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.NearbyContainerPanel"));
-	if (!TestNotNull(
-		TEXT("LayerHost must resolve ProjectInventoryUI.NearbyContainerPanel via ui_definitions.json"),
-		NearbyWidget))
-	{
-		return false;
-	}
+		UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
+		UProjectUIDebugSubsystem* DebugSub = GameInstance->GetSubsystem<UProjectUIDebugSubsystem>();
+		if (!TestNotNull(TEXT("ProjectUILayerHostSubsystem should exist"), LayerHost)
+			|| !TestNotNull(TEXT("ProjectUIDebugSubsystem should exist"), DebugSub))
+		{
+			return false;
+		}
 
-	UW_InventoryPanel* InventoryPanel = Cast<UW_InventoryPanel>(InventoryWidget);
-	if (!TestNotNull(TEXT("Inventory widget should be W_InventoryPanel"), InventoryPanel))
-	{
-		return false;
-	}
+		ConfigureVerboseUILayoutLogs(World);
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
 
-	UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
-	if (!TestNotNull(TEXT("Mock inventory source should be created"), InventorySource))
-	{
-		return false;
-	}
+		if (APlayerController* PlayerController = World->GetFirstPlayerController())
+		{
+			LayerHost->InitializeForPlayer(PlayerController, true);
+		}
 
-	ConfigureHandsPocketsAndBackpackSource(InventorySource);
+		UUserWidget* InventoryWidget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.InventoryPanel"));
+		if (!InventoryWidget)
+		{
+			UW_InventoryPanel* InventoryPanel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
+			if (!InventoryPanel)
+			{
+				AddError(TEXT("Inventory panel could not be created from definition or class"));
+				return false;
+			}
+			InventoryPanel->AddToViewport();
+			InventoryWidget = InventoryPanel;
+		}
 
-	AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
-	if (!TestNotNull(TEXT("Nearby loot actor should be created"), NearbyLootActor))
-	{
-		return false;
-	}
+		// Nearby-loot panel is a separate widget since the decouple. This call
+		// MUST succeed via layer-host -> ui_definitions.json lookup; we do NOT
+		// fall back to CreateWidget here, because the whole point of this slice
+		// is to guarantee that `ProjectInventoryUI.NearbyContainerPanel` is
+		// wired into `ui_definitions.json`. Falling back would let the test
+		// pass with a broken registration.
+		UUserWidget* NearbyWidget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.NearbyContainerPanel"));
+		if (!TestNotNull(
+			TEXT("LayerHost must resolve ProjectInventoryUI.NearbyContainerPanel via ui_definitions.json"),
+			NearbyWidget))
+		{
+			return false;
+		}
 
-	UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
-	if (!TestNotNull(TEXT("Nearby loot session source should be created"), NearbyLootSource))
-	{
-		NearbyLootActor->Destroy();
-		return false;
-	}
+		UW_InventoryPanel* InventoryPanel = Cast<UW_InventoryPanel>(InventoryWidget);
+		if (!TestNotNull(TEXT("Inventory widget should be W_InventoryPanel"), InventoryPanel))
+		{
+			return false;
+		}
 
-	NearbyLootActor->AddInstanceComponent(NearbyLootSource);
-	NearbyLootSource->RegisterComponent();
-	ConfigureNearbyLootSource(NearbyLootSource);
+		UProjectInventoryReadOnlyMock* InventorySource = NewObject<UProjectInventoryReadOnlyMock>(GameInstance);
+		if (!TestNotNull(TEXT("Mock inventory source should be created"), InventorySource))
+		{
+			return false;
+		}
 
-	UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
-	if (!TestNotNull(TEXT("Inventory view model should be created"), InventoryVM))
-	{
-		NearbyLootActor->Destroy();
-		return false;
-	}
+		ConfigureHandsPocketsAndBackpackSource(InventorySource);
 
-	InventoryVM->Initialize(GameInstance);
-	InventoryVM->SetInventorySource(InventorySource);
-	InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
-	InventoryVM->ShowPanel();
-	InventoryPanel->SetViewModel(InventoryVM);
+		AActor* NearbyLootActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+		if (!TestNotNull(TEXT("Nearby loot actor should be created"), NearbyLootActor))
+		{
+			return false;
+		}
 
-	// The nearby widget binds the same VM. Visibility is NOT forced here -
-	// the widget must derive it from `VM.bPanelVisible && VM.bHasNearbyContainer`
-	// via its own RefreshFromViewModel. If this test starts failing because
-	// visibility stays collapsed, the VM binding / property notification
-	// path is genuinely broken - don't paper over it with SetVisibility.
-	UW_NearbyContainerPanel* NearbyPanel = Cast<UW_NearbyContainerPanel>(NearbyWidget);
-	TestNotNull(TEXT("NearbyContainerPanel definition must resolve to UW_NearbyContainerPanel"), NearbyPanel);
-	if (NearbyPanel)
-	{
-		NearbyPanel->SetViewModel(InventoryVM);
-		NearbyPanel->ForceLayoutPrepass();
-		TestNotEqual(
-			TEXT("NearbyContainerPanel must become visible when bPanelVisible && bHasNearbyContainer both hold"),
-			NearbyPanel->GetVisibility(),
-			ESlateVisibility::Collapsed);
-	}
+		UWorldContainerSessionTestDouble* NearbyLootSource = NewObject<UWorldContainerSessionTestDouble>(NearbyLootActor);
+		if (!TestNotNull(TEXT("Nearby loot session source should be created"), NearbyLootSource))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
 
-	InventoryWidget->SetVisibility(ESlateVisibility::Visible);
-	InventoryWidget->ForceLayoutPrepass();
+		NearbyLootActor->AddInstanceComponent(NearbyLootSource);
+		NearbyLootSource->RegisterComponent();
+		ConfigureNearbyLootSource(NearbyLootSource);
 
-	ADD_LATENT_AUTOMATION_COMMAND(FDumpNearbyLootInventoryTree(this, DebugSub, InventoryPanel));
-	return true;
+		UInventoryViewModel* InventoryVM = NewObject<UInventoryViewModel>(GameInstance);
+		if (!TestNotNull(TEXT("Inventory view model should be created"), InventoryVM))
+		{
+			NearbyLootActor->Destroy();
+			return false;
+		}
+
+		InventoryVM->Initialize(GameInstance);
+		InventoryVM->SetInventorySource(InventorySource);
+		InventoryVM->SetNearbyContainerSource(NearbyLootSource, MakeNearbyLootSessionHandle(NearbyLootSource));
+		InventoryVM->ShowPanel();
+		InventoryPanel->SetViewModel(InventoryVM);
+
+		// The nearby widget binds the same VM. Visibility is NOT forced here -
+		// the widget must derive it from `VM.bPanelVisible && VM.bHasNearbyContainer`
+		// via its own RefreshFromViewModel. If this test starts failing because
+		// visibility stays collapsed, the VM binding / property notification
+		// path is genuinely broken - don't paper over it with SetVisibility.
+		UW_NearbyContainerPanel* NearbyPanel = Cast<UW_NearbyContainerPanel>(NearbyWidget);
+		TestNotNull(TEXT("NearbyContainerPanel definition must resolve to UW_NearbyContainerPanel"), NearbyPanel);
+		if (NearbyPanel)
+		{
+			NearbyPanel->SetViewModel(InventoryVM);
+			NearbyPanel->ForceLayoutPrepass();
+			TestNotEqual(
+				TEXT("NearbyContainerPanel must become visible when bPanelVisible && bHasNearbyContainer both hold"),
+				NearbyPanel->GetVisibility(),
+				ESlateVisibility::Collapsed);
+		}
+
+		InventoryWidget->SetVisibility(ESlateVisibility::Visible);
+		InventoryWidget->ForceLayoutPrepass();
+
+		ADD_LATENT_AUTOMATION_COMMAND(FDumpNearbyLootInventoryTree(this, DebugSub, InventoryPanel));
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -2221,6 +2079,7 @@ bool FProjectUIInventoryHandsSingleStorageIndexingTest::RunTest(const FString& P
 	}
 
 	ConfigureHandsAndSingleStorageSource(Source);
+	ViewModel->Initialize(Source);
 	ViewModel->SetInventorySource(Source);
 
 	TestEqual(TEXT("Only storage containers should appear as tabs"), ViewModel->GetContainerLabels().Num(), 1);
@@ -2257,6 +2116,7 @@ bool FProjectUIInventoryHandsPocketOrderingTest::RunTest(const FString& Paramete
 	}
 
 	ConfigureHandsPocketsAndBackpackSource(Source);
+	ViewModel->Initialize(Source);
 	ViewModel->SetInventorySource(Source);
 
 	TestEqual(TEXT("Pocket container count should be 2"), ViewModel->GetPocketContainerCount(), 2);
@@ -2509,62 +2369,59 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUIInventoryNakedDumpTest::RunTest(const FString& Parameters)
 {
-	if (!ValidateEquipSlotTags(this))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		AddError(TEXT("Equip slot tag validation failed"));
-		return false;
-	}
+		if (!ValidateEquipSlotTags(this))
+		{
+			AddError(TEXT("Equip slot tag validation failed"));
+			return false;
+		}
 
-	UWorld* World = ResolveInventoryAutomationWorld(this);
-	if (!TestNotNull(TEXT("World"), World))
-	{
-		AddError(TEXT("No automation world available for naked inventory dump"));
-		return false;
-	}
 
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance"), GameInstance)) { return false; }
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance"), GameInstance)) { return false; }
 
-	UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
-	UProjectUIDebugSubsystem* DebugSub = GameInstance->GetSubsystem<UProjectUIDebugSubsystem>();
-	if (!LayerHost || !DebugSub)
-	{
-		AddError(TEXT("Required subsystems not found"));
-		return false;
-	}
+		UProjectUILayerHostSubsystem* LayerHost = GameInstance->GetSubsystem<UProjectUILayerHostSubsystem>();
+		UProjectUIDebugSubsystem* DebugSub = GameInstance->GetSubsystem<UProjectUIDebugSubsystem>();
+		if (!LayerHost || !DebugSub)
+		{
+			AddError(TEXT("Required subsystems not found"));
+			return false;
+		}
 
-	ConfigureVerboseUILayoutLogs(World);
+		ConfigureVerboseUILayoutLogs(World);
 
-	FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+		FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
 
-	if (APlayerController* PC = World->GetFirstPlayerController())
-	{
-		LayerHost->InitializeForPlayer(PC, true);
-	}
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			LayerHost->InitializeForPlayer(PC, true);
+		}
 
-	UUserWidget* Widget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.InventoryPanel"));
-	if (!Widget)
-	{
-		UW_InventoryPanel* Panel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
-		if (!Panel) { AddError(TEXT("Could not create inventory panel")); return false; }
-		Panel->AddToViewport();
-		Widget = Panel;
-	}
+		UUserWidget* Widget = LayerHost->ShowDefinition(TEXT("ProjectInventoryUI.InventoryPanel"));
+		if (!Widget)
+		{
+			UW_InventoryPanel* Panel = CreateWidget<UW_InventoryPanel>(GameInstance, UW_InventoryPanel::StaticClass());
+			if (!Panel) { AddError(TEXT("Could not create inventory panel")); return false; }
+			Panel->AddToViewport();
+			Widget = Panel;
+		}
 
-	UW_InventoryPanel* Panel = Cast<UW_InventoryPanel>(Widget);
-	if (!TestNotNull(TEXT("Panel cast"), Panel)) { return false; }
+		UW_InventoryPanel* Panel = Cast<UW_InventoryPanel>(Widget);
+		if (!TestNotNull(TEXT("Panel cast"), Panel)) { return false; }
 
-	// Naked state: no storage, only equip slots
-	UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GameInstance);
-	VM->Initialize(GameInstance);
-	ConfigureNakedViewModel(VM);
-	Panel->SetViewModel(VM);
+		// Naked state: no storage, only equip slots
+		UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GameInstance);
+		VM->Initialize(GameInstance);
+		ConfigureNakedViewModel(VM);
+		Panel->SetViewModel(VM);
 
-	Widget->SetVisibility(ESlateVisibility::Visible);
-	Widget->ForceLayoutPrepass();
+		Widget->SetVisibility(ESlateVisibility::Visible);
+		Widget->ForceLayoutPrepass();
 
-	ADD_LATENT_AUTOMATION_COMMAND(FDumpNakedInventoryTree(this, DebugSub, Panel));
-	return true;
+		ADD_LATENT_AUTOMATION_COMMAND(FDumpNakedInventoryTree(this, DebugSub, Panel));
+		return true;
+	});
 }
 
 #endif

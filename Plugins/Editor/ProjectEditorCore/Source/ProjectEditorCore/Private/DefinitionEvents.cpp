@@ -9,3 +9,9 @@ FOnDefinitionRegenerated& FDefinitionEvents::OnDefinitionRegenerated()
 {
 	return DefinitionRegeneratedDelegate;
 }
+
+ProjectDefinitionCommands::FRegenerate& ProjectDefinitionCommands::RegenerateFromSource()
+{
+	static FRegenerate Command;
+	return Command;
+}

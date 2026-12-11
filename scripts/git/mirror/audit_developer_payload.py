@@ -120,7 +120,7 @@ def build_seed_plan(repo_root: Path) -> dict[str, Any]:
             required_world_artifacts[str(item["path"])] = str(scope["scope_id"])
     seeds = []
     for entry in entries.values():
-        if entry.owner not in REQUIRED_OWNERS and entry.kind != "producer_input_asset":
+        if entry.owner not in REQUIRED_OWNERS and entry.kind not in {"generated_recipe_asset", "producer_input_asset"}:
             continue
         if (entry.owner == "ProjectWorldData"
                 and entry.kind not in {"authored_placement", "generated_recipe_asset"}

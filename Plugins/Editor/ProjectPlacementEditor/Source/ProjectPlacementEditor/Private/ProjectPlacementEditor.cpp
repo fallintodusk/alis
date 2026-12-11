@@ -6,6 +6,7 @@
 #include "ObjectDefinitionThumbnailRenderer.h"
 #include "ReplaceWithDefinitionMenuExtension.h"
 #include "Customization/LootEntryViewCustomization.h"
+#include "Types/LootEntryTypes.h"
 
 #include "PropertyEditorModule.h"
 
@@ -89,8 +90,7 @@ void FProjectPlacementEditorModule::StartupModule()
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "ClassIcon.DataAsset"));
 
 	// Register menu extensions
-	RegisterMenus();
-	FReplaceWithDefinitionMenuExtension::Register();
+	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FProjectPlacementEditorModule::RegisterMenus));
 
 	// Listen for asset changes to auto-refresh
 	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
@@ -99,8 +99,9 @@ void FProjectPlacementEditorModule::StartupModule()
 
 	// Register property customizations
 	FPropertyEditorModule& PropertyModule = FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor");
+	LootEntryTypeName = FLootEntryView::StaticStruct()->GetFName();
 	PropertyModule.RegisterCustomPropertyTypeLayout(
-		TEXT("LootEntryView"),
+		LootEntryTypeName,
 		FOnGetPropertyTypeCustomizationInstance::CreateStatic(&FLootEntryViewCustomization::MakeInstance));
 }
 
@@ -126,7 +127,7 @@ void FProjectPlacementEditorModule::ShutdownModule()
 	if (FModuleManager::Get().IsModuleLoaded("PropertyEditor"))
 	{
 		FPropertyEditorModule& PropertyModule = FModuleManager::GetModuleChecked<FPropertyEditorModule>("PropertyEditor");
-		PropertyModule.UnregisterCustomPropertyTypeLayout(TEXT("LootEntryView"));
+		PropertyModule.UnregisterCustomPropertyTypeLayout(LootEntryTypeName);
 	}
 
 	// Unregister menus
@@ -140,48 +141,42 @@ void FProjectPlacementEditorModule::ShutdownModule()
 
 void FProjectPlacementEditorModule::RegisterMenus()
 {
-	// Extend Level Editor Window menu
-	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateLambda([this]()
+	FToolMenuOwnerScoped Owner(this);
+	FReplaceWithDefinitionMenuExtension::Register();
+	UToolMenu* Menu = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Window");
+	if (Menu)
 	{
-		UToolMenu* Menu = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Window");
-		if (Menu)
-		{
-			FToolMenuSection& Section = Menu->FindOrAddSection("LevelEditor");
-			Section.AddMenuEntry(
-				"ProjectPlacement",
-				LOCTEXT("OpenAssetPicker", "Project Placement"),
-				LOCTEXT("OpenAssetPickerTooltip", "Open the Project Asset Picker panel"),
-				FSlateIcon(FAppStyle::GetAppStyleSetName(), "ClassIcon.DataAsset"),
-				FUIAction(FExecuteAction::CreateLambda([]()
-				{
-					FGlobalTabmanager::Get()->TryInvokeTab(AssetPickerTabId);
-				}))
-			);
-		}
-	}));
+		FToolMenuSection& Section = Menu->FindOrAddSection("LevelEditor");
+		Section.AddMenuEntry(
+			"ProjectPlacement",
+			LOCTEXT("OpenAssetPicker", "Project Placement"),
+			LOCTEXT("OpenAssetPickerTooltip", "Open the Project Asset Picker panel"),
+			FSlateIcon(FAppStyle::GetAppStyleSetName(), "ClassIcon.DataAsset"),
+			FUIAction(FExecuteAction::CreateLambda([]()
+			{
+				FGlobalTabmanager::Get()->TryInvokeTab(AssetPickerTabId);
+			}))
+		);
+	}
 }
 
 void FProjectPlacementEditorModule::UnregisterMenus()
 {
+	UToolMenus::UnRegisterStartupCallback(this);
 	UToolMenus::UnregisterOwner(this);
 }
 
 TSharedRef<SDockTab> FProjectPlacementEditorModule::SpawnAssetPickerTab(const FSpawnTabArgs& Args)
 {
-	// Create picker widget if not exists
-	if (!AssetPickerWidget.IsValid())
-	{
-		AssetPickerWidget = SNew(SProjectAssetPicker);
-	}
-
-	// Panel became visible -> refresh list and warm thumbnails without manual hover.
-	AssetPickerWidget->RefreshAssetView();
+	const TSharedRef<SProjectAssetPicker> Picker = SNew(SProjectAssetPicker);
+	AssetPickerWidget = Picker;
+	Picker->RefreshAssetView();
 
 	return SNew(SDockTab)
 		.TabRole(ETabRole::NomadTab)
 		.Label(LOCTEXT("AssetPickerTabLabel", "Project Placement"))
 		[
-			AssetPickerWidget.ToSharedRef()
+			Picker
 		];
 }
 
@@ -196,9 +191,9 @@ void FProjectPlacementEditorModule::OnAssetAdded(const FAssetData& AssetData)
 	UE_LOG(LogProjectPlacementEditor, Log, TEXT("Asset added: %s"), *AssetData.AssetName.ToString());
 
 	// Refresh picker if it exists
-	if (AssetPickerWidget.IsValid())
+	if (const TSharedPtr<SProjectAssetPicker> Picker = GetAssetPicker())
 	{
-		AssetPickerWidget->RefreshAssetView();
+		Picker->RefreshAssetView();
 	}
 }
 
@@ -213,9 +208,9 @@ void FProjectPlacementEditorModule::OnAssetRemoved(const FAssetData& AssetData)
 	UE_LOG(LogProjectPlacementEditor, Log, TEXT("Asset removed: %s"), *AssetData.AssetName.ToString());
 
 	// Refresh picker if it exists
-	if (AssetPickerWidget.IsValid())
+	if (const TSharedPtr<SProjectAssetPicker> Picker = GetAssetPicker())
 	{
-		AssetPickerWidget->RefreshAssetView();
+		Picker->RefreshAssetView();
 	}
 }
 

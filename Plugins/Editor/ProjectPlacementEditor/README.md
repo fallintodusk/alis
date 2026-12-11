@@ -148,12 +148,18 @@ Automatically synchronizes placed world actors when their definitions are modifi
 1. Add module dependency to `Build.cs`
 2. Add include and entry to `Templates` array in `SProjectAssetPicker::Construct()`
 
-## Dependencies
+## Editor integration
 
-- `ProjectObject` - UObjectDefinition, openable actors, AInteractableActor
-- `ProjectObjectCapabilities` - FCapabilityRegistry
-- `ProjectEditorCore` - FDefinitionEvents delegate for decoupled pub/sub
-- `GameplayTags` - FGameplayTag property special-case in SetPropertyByName
+The object browser offers **Regenerate from Source** when an editor provider binds the
+[synchronous command](../ProjectEditorCore/README.md#editor-commands-and-discovery).
+Browsing and placement work independently. Actor synchronization subscribes to accepted
+publication events. The [module rules](Source/ProjectPlacementEditor/ProjectPlacementEditor.Build.cs)
+and [descriptor](ProjectPlacementEditor.uplugin) declare the placement dependencies.
+
+The dock tab owns the picker and its thumbnail pool. A strong module reference can
+delay pool destruction until after UObject shutdown. The [isolated browser smoke](Tests/test_browser_without_generator.py)
+opens the tab and places an existing mesh with the generator disabled. Run it in the
+full editor and check the process exits cleanly.
 
 ## References
 

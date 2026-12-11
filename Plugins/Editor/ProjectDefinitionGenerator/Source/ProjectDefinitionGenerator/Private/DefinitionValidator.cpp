@@ -3,6 +3,8 @@
 
 #include "DefinitionValidator.h"
 #include "DefinitionJsonParser.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/DataAsset.h"
 #include "Data/ObjectCapabilityPropertyResolver.h"
 
 #include "CapabilityRegistry.h"
@@ -30,17 +32,35 @@ bool FDefinitionValidator::ValidateNativeData(const UObject& Asset, FString& Out
 	return false;
 }
 
-bool FDefinitionValidator::ValidateReflectedImport(
-	const FDefinitionTypeInfo& TypeInfo, const TSharedPtr<FJsonObject>& JsonObject,
-	UObject* ExistingAsset, FString& OutError)
+bool FDefinitionValidator::ValidateIdentity(const UObject& Asset, FName ExpectedId, FString& OutError)
 {
-	if (TypeInfo.DefinitionClass->IsChildOf(UObjectDefinition::StaticClass()))
+	const FPrimaryAssetId Primary = Asset.GetPrimaryAssetId();
+	if (Asset.GetFName() != ExpectedId || ((Primary.IsValid() || Asset.IsA<UPrimaryDataAsset>())
+		&& (!Primary.IsValid() || Primary.PrimaryAssetName != ExpectedId)))
 	{
-		return true;
+		OutError = FString::Printf(TEXT("Imported identity %s (%s) disagrees with discovered ID %s"),
+			*Asset.GetName(), *Primary.ToString(), *ExpectedId.ToString());
+		return false;
 	}
-	UObject* Candidate = NewObject<UObject>(GetTransientPackage(), TypeInfo.DefinitionClass, NAME_None, RF_Transient, ExistingAsset);
-	return FDefinitionJsonParser::ParseJsonToAsset(TypeInfo, JsonObject, Candidate, OutError) &&
-		ValidateNativeData(*Candidate, OutError);
+	return true;
+}
+
+UObject* FDefinitionValidator::ImportCandidate(
+	const FDefinitionTypeInfo& TypeInfo, const TSharedPtr<FJsonObject>& JsonObject,
+	UObject* ExistingAsset, FName ExpectedId, FString& OutError)
+{
+	const FName ScratchName = MakeUniqueObjectName(nullptr, UPackage::StaticClass(), TEXT("/Temp/DefinitionImport"));
+	UPackage* Outer = NewObject<UPackage>(nullptr, ScratchName, RF_Transient);
+	UObject* Candidate = NewObject<UObject>(Outer, TypeInfo.DefinitionClass, ExpectedId, RF_Transient);
+	// The importer reuses localization keys for unchanged item text. Authored values start at class defaults.
+	if (const auto* Previous = Cast<UObjectDefinition>(ExistingAsset))
+	{
+		if (const auto* Item = Previous->Sections.Find(ObjectSectionIds::Item))
+			CastChecked<UObjectDefinition>(Candidate)->Sections.Add(ObjectSectionIds::Item, *Item);
+	}
+	if (!FDefinitionJsonParser::ParseJsonToAsset(TypeInfo, JsonObject, Candidate, OutError)
+		|| !ValidateIdentity(*Candidate, ExpectedId, OutError)) return nullptr;
+	return Candidate;
 }
 
 TArray<FDefinitionValidationError> FDefinitionValidator::ValidateAsset(
@@ -59,11 +79,30 @@ TArray<FDefinitionValidationError> FDefinitionValidator::ValidateAsset(
 		return Errors;
 	}
 
-	// Validate soft object references
-	ValidateSoftObjectReferences(Asset, AssetId, Errors);
-
-	// Validate soft class references
-	ValidateSoftClassReferences(Asset, AssetId, Errors);
+	// Use Unreal's serializer so nested structs and containers contribute their soft references.
+	TSet<FSoftObjectPath> References;
+	FSoftObjectPathFixupArchive Collect([&References](FSoftObjectPath& Path)
+	{
+		if (!Path.IsNull()) References.Add(Path);
+	});
+	Collect.Fixup(Asset);
+	if (const auto* Object = Cast<UObjectDefinition>(Asset))
+	{
+		TArray<FTopLevelAssetPath> CapabilityPaths;
+		for (const auto& Entry : Object->Capabilities)
+		{
+			FString Reason;
+			if (!ProjectObjectCapabilityProperties::CollectSoftReferences(Entry, CapabilityPaths, Reason))
+				Errors.Add({AssetId, TEXT("Capabilities"), Reason, false});
+		}
+		for (const auto& Path : CapabilityPaths) References.Add(FSoftObjectPath(Path));
+	}
+	auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+	for (const FSoftObjectPath& Path : References)
+	{
+		if (Path.ResolveObject() || (Path.GetSubPathString().IsEmpty() && Registry.GetAssetByObjectPath(Path).IsValid())) continue;
+		if (!Path.TryLoad()) Errors.Add({AssetId, TEXT("References"), TEXT("Unresolved asset: ") + Path.ToString(), false});
+	}
 
 	// Object-specific validation: capabilities (scope references, mode exclusivity)
 	if (const UObjectDefinition* ObjectDef = Cast<UObjectDefinition>(Asset))
@@ -112,6 +151,8 @@ void FDefinitionValidator::ShowValidationNotification(
 				*TypeName, *Error.AssetId, *Error.PropertyPath, *Error.Message);
 		}
 	}
+
+	if (IsRunningCommandlet()) return;
 
 	// Build details string for notification (first few errors with messages)
 	FString Details;
@@ -169,8 +210,13 @@ bool FDefinitionValidator::ValidateAndNotify(
 	const FDefinitionTypeInfo& TypeInfo,
 	UObject* Asset,
 	const FString& AssetId,
-	const FString& TypeName)
+	const FString& TypeName, FString& OutError)
 {
+	if (!Asset || !ValidateIdentity(*Asset, FName(*AssetId), OutError) || !ValidateNativeData(*Asset, OutError))
+	{
+		if (!Asset) OutError = TEXT("Unreadable definition: ") + AssetId;
+		return false;
+	}
 	TArray<FDefinitionValidationError> Errors = ValidateAsset(TypeInfo, Asset, AssetId);
 
 	if (Errors.Num() > 0)
@@ -183,143 +229,13 @@ bool FDefinitionValidator::ValidateAndNotify(
 	{
 		if (!Error.bIsWarning)
 		{
+			OutError = AssetId + TEXT(".") + Error.PropertyPath + TEXT(": ") + Error.Message;
 			return false;
 		}
 	}
 	return true;
 }
 
-void FDefinitionValidator::ValidateSoftObjectReferences(
-	UObject* Asset,
-	const FString& AssetId,
-	TArray<FDefinitionValidationError>& OutErrors)
-{
-	if (!Asset)
-	{
-		return;
-	}
-
-	UClass* AssetClass = Asset->GetClass();
-
-	// Iterate all properties looking for TSoftObjectPtr
-	for (TFieldIterator<FProperty> PropIt(AssetClass); PropIt; ++PropIt)
-	{
-		FProperty* Property = *PropIt;
-
-		// Check for FSoftObjectProperty (TSoftObjectPtr<T>)
-		if (FSoftObjectProperty* SoftObjProp = CastField<FSoftObjectProperty>(Property))
-		{
-			FSoftObjectPtr SoftPtr = SoftObjProp->GetPropertyValue_InContainer(Asset);
-			if (!SoftPtr.IsNull() && SoftPtr.IsPending())
-			{
-				// Try to resolve
-				UObject* Resolved = SoftPtr.LoadSynchronous();
-				if (!Resolved)
-				{
-					FDefinitionValidationError Error;
-					Error.AssetId = AssetId;
-					Error.PropertyPath = Property->GetName();
-					Error.Message = FString::Printf(TEXT("Failed to resolve asset: %s"), *SoftPtr.ToString());
-					Error.bIsWarning = true;
-					OutErrors.Add(Error);
-				}
-			}
-		}
-
-		// Check for array of soft object ptrs
-		if (FArrayProperty* ArrayProp = CastField<FArrayProperty>(Property))
-		{
-			if (FSoftObjectProperty* InnerSoftObjProp = CastField<FSoftObjectProperty>(ArrayProp->Inner))
-			{
-				FScriptArrayHelper ArrayHelper(ArrayProp, ArrayProp->ContainerPtrToValuePtr<void>(Asset));
-				for (int32 i = 0; i < ArrayHelper.Num(); ++i)
-				{
-					FSoftObjectPtr SoftPtr = InnerSoftObjProp->GetPropertyValue(ArrayHelper.GetRawPtr(i));
-					if (!SoftPtr.IsNull() && SoftPtr.IsPending())
-					{
-						UObject* Resolved = SoftPtr.LoadSynchronous();
-						if (!Resolved)
-						{
-							FDefinitionValidationError Error;
-							Error.AssetId = AssetId;
-							Error.PropertyPath = FString::Printf(TEXT("%s[%d]"), *Property->GetName(), i);
-							Error.Message = FString::Printf(TEXT("Failed to resolve asset: %s"), *SoftPtr.ToString());
-							Error.bIsWarning = true;
-							OutErrors.Add(Error);
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
-void FDefinitionValidator::ValidateSoftClassReferences(
-	UObject* Asset,
-	const FString& AssetId,
-	TArray<FDefinitionValidationError>& OutErrors)
-{
-	if (!Asset)
-	{
-		return;
-	}
-
-	UClass* AssetClass = Asset->GetClass();
-
-	// Iterate all properties looking for TSoftClassPtr
-	for (TFieldIterator<FProperty> PropIt(AssetClass); PropIt; ++PropIt)
-	{
-		FProperty* Property = *PropIt;
-
-		// Check for FSoftClassProperty (TSoftClassPtr<T>)
-		if (FSoftClassProperty* SoftClassProp = CastField<FSoftClassProperty>(Property))
-		{
-			FSoftObjectPtr SoftPtr = SoftClassProp->GetPropertyValue_InContainer(Asset);
-			if (!SoftPtr.IsNull() && SoftPtr.IsPending())
-			{
-				// Try to resolve
-				UObject* Resolved = SoftPtr.LoadSynchronous();
-				if (!Resolved)
-				{
-					FDefinitionValidationError Error;
-					Error.AssetId = AssetId;
-					Error.PropertyPath = Property->GetName();
-					Error.Message = FString::Printf(TEXT("Failed to resolve class: %s"), *SoftPtr.ToString());
-					Error.bIsWarning = true;
-					OutErrors.Add(Error);
-				}
-			}
-		}
-
-		// Check for array of soft class ptrs
-		if (FArrayProperty* ArrayProp = CastField<FArrayProperty>(Property))
-		{
-			if (FSoftClassProperty* InnerSoftClassProp = CastField<FSoftClassProperty>(ArrayProp->Inner))
-			{
-				FScriptArrayHelper ArrayHelper(ArrayProp, ArrayProp->ContainerPtrToValuePtr<void>(Asset));
-				for (int32 i = 0; i < ArrayHelper.Num(); ++i)
-				{
-					FSoftObjectPtr SoftPtr = InnerSoftClassProp->GetPropertyValue(ArrayHelper.GetRawPtr(i));
-					if (!SoftPtr.IsNull() && SoftPtr.IsPending())
-					{
-						UObject* Resolved = SoftPtr.LoadSynchronous();
-						if (!Resolved)
-						{
-							FDefinitionValidationError Error;
-							Error.AssetId = AssetId;
-							Error.PropertyPath = FString::Printf(TEXT("%s[%d]"), *Property->GetName(), i);
-							Error.Message = FString::Printf(TEXT("Failed to resolve class: %s"), *SoftPtr.ToString());
-							Error.bIsWarning = true;
-							OutErrors.Add(Error);
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
-// -------------------------------------------------------------------------
 // Object Capability Validation
 // -------------------------------------------------------------------------
 

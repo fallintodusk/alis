@@ -18,9 +18,6 @@ public:
 	/** Register the menu extension with UToolMenus. */
 	static void Register();
 
-	/** Unregister the menu extension. */
-	static void Unregister();
-
 private:
 	/** Extend the actor context menu with our submenu. */
 	static void ExtendActorContextMenu(UToolMenu* Menu);

@@ -1,5 +1,5 @@
 {
-  "$schema": "../../Data/Schemas/object.schema.json",
+  "$schema": "../../../Data/Schemas/object.schema.json",
   "id": "GasCloud",
 
   "triggers": [

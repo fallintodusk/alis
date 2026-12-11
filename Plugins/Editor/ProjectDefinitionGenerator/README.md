@@ -83,52 +83,57 @@ The generator handles all logic: parsing, field mapping, incremental generation,
 
 ### Schema-Based Registration (Recommended)
 
-Add `x-alis-generator` block to your JSON schema:
+A [registered schema](../../Gameplay/ProjectObjectCapabilities/Data/Schemas/audio.schema.json)
+declares the reflected class, publishing owner, authoring root, output path and ID property
+in its `x-alis-generator` block. For example, the audio capability plugin defines the audio
+preset contract. ProjectObject publishes the presets authored alongside its concrete objects.
+
+The editor and commandlet use the same source reader as the offline checks.
+See the [shared reader and Python requirements](../ProjectEditorCore/README.md#editor-commands-and-discovery).
+
+Each batch reads the local plugin schemas and walks the registered source roots once. An
+instance's relative `$schema` selects its contract. Its configured ID field supplies its
+asset name. Choose a descriptive filename and put `$schema` first for readers. Discovery
+uses the property name. A filename change within the same folder updates
+provenance and preserves the published package. Follow the schema for ID conventions,
+including the `AUDIO_` prefix for audio preset IDs. Other recipe writers retain their own schemas.
+
+The editor also watches schema directories. The next batch validates current source and
+schema contents before comparing the stored source hash and generator version. Increment
+`GeneratorVersion` when a change to the mapping alters output. Validation-only edits can
+reject an unchanged source or accept it with zero package writes.
+
+An additional publisher declares its locations in its own `.uplugin`. For example, a plugin
+named ProjectAudio could publish definitions against the existing Audio contract with this
+descriptor member:
 
 ```json
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Object Definition",
-
-  "x-alis-generator": {
-    "TypeName": "Object",
-    "DefinitionClass": "/Script/ProjectObject.ObjectDefinition",
-    "SourceSubDir": "",
-    "GeneratedContentPath": "/ProjectObject/Objects",
-    "IdPropertyName": "ObjectId",
-    "GeneratorVersion": 1,
-
-    "FieldMappings": [
-      { "JsonPath": "displayName", "PropertyName": "Data.DisplayName", "FieldType": "Text", "bRequired": true },
-      { "JsonPath": "world.staticMesh", "PropertyName": "WorldStaticMesh", "FieldType": "SoftObject" }
-    ]
-  },
-
-  "type": "object",
-  "properties": { ... }
+  "ProjectDefinitionSources": {
+    "Audio": {
+      "SourceSubDir": "Presets",
+      "GeneratedContentPath": "/ProjectAudio/Presets"
+    }
+  }
 }
 ```
 
-The generator auto-discovers schemas from `Plugins/**/Data/Schemas/*.schema.json`.
+In this example, `Data/Presets` contains the sources. Each source points to the original
+schema. The schema controls IDs, class and mappings for every publisher. The generator
+validates and generates all publishers of a selected type and emits that same type in
+regeneration events. Each publisher owns its output folder. Release selection is separate.
 
-### Manual Registration (C++)
+The source reader checks the registered roots, IDs, output ownership and local JSON schemas
+in one batch. Unreal imports changed records into a temporary object and checks their
+identity, native validation, soft references and capability rules. Before writing, the
+generator rechecks the source and contract hashes. Omitting an optional field
+restores its class default.
 
-```cpp
-FDefinitionTypeInfo TypeInfo;
-TypeInfo.DefinitionClass = UObjectDefinition::StaticClass();
-TypeInfo.PluginName = TEXT("ProjectObject");
-TypeInfo.SourceSubDir = TEXT("");
-TypeInfo.GeneratedContentPath = TEXT("/ProjectObject/Objects");
-TypeInfo.IdPropertyName = TEXT("ObjectId");
-TypeInfo.GeneratorVersion = 1;
-
-TypeInfo.FieldMappings = {
-    { TEXT("displayName"), TEXT("Data.DisplayName"), EDefinitionFieldType::Text, true },
-    { TEXT("world.staticMesh"), TEXT("WorldStaticMesh"), EDefinitionFieldType::SoftObject }
-};
-
-UDefinitionGeneratorSubsystem::Get()->RegisterDefinitionType(TEXT("Object"), TypeInfo);
-```
+The package writer preserves the loaded definition on a refused save. If a new generated
+AbilitySet was needed, it removes that dependency when the parent save fails. The generator emits
+the regeneration event only after the parent and dependency have been saved. A failed
+watcher request stays available for retry. Dismiss keeps the current pending set quiet
+until a source or schema edit adds another outdated definition.
 
 ### Triggering Generation
 
@@ -192,6 +197,12 @@ Each generated asset stores:
 If the asset registry has yet to discover a definition, the generator checks
 its expected package path before creating a replacement. It fully loads an
 existing package before reading or updating its definition.
+Plain item names and descriptions use stable Unreal text keys built from the
+object ID and field in the `ProjectObject.Item` namespace. Keep the source
+wording in JSON. Clean builds and wording edits retain each field's key.
+Explicit localized text and String Table references retain their own identity.
+The [Game localization target](../../../Config/Localization/Game_Gather.ini)
+gathers the published ProjectObject assets for translation.
 
 ### Folder Hierarchy Preservation
 
@@ -209,22 +220,19 @@ When JSON files are moved/renamed/deleted:
 Generator->CleanupOrphanedAssets(TEXT("Item"));
 ```
 
-Compares `SourceJsonPath` metadata against existing JSON files.
+Cleanup requires a complete current scan. Within the selected publisher, it considers
+generated assets whose recorded source disappeared and whose ID is absent. Pending changes
+to the remaining sources, unreadable packages and unsaved asset edits block deletion.
 
-Cleanup is skipped when any generation for the type fails or its source directory
-is missing. Fix the source and rerun; a failed generation must not delete the
-previous generated asset.
+An accepted package reserves its native primary asset ID across registered publishers even
+after its JSON is removed. To transfer an ID, retire the old package before adding the
+new publisher's source. A same-folder JSON rename keeps the package and refreshes provenance.
 
-
-A same-ID filename-only rename updates the existing asset's `SourceJsonPath` in
-place and preserves its package identity; cleanup keeps it instead of deleting
-it as an orphan.
-
-An ID change is a manual identity migration: the previous source-backed asset
-remains, requires an asset-reference audit and deliberate removal, and the
-routine generation command is expected to stop at the authority refresh until
-that is done. See
-[scripts/git/mirror/README.md](../../../scripts/git/mirror/README.md).
+Package relocation and orphan cleanup both check the Unreal Asset Registry for saved
+referencers, including unloaded packages. The generator refreshes dependencies for recent
+editor saves before querying. If a referencer remains, migrate it explicitly and retry.
+An unreferenced move saves the replacement before retiring the old package. Release
+authority is a separate operation. See the [release authority guide](../../../scripts/git/mirror/README.md).
 
 ### Nested Property Paths
 
@@ -244,7 +252,7 @@ Both JSON paths and property names support dot notation:
 | `PluginName` | No | Inferred | Plugin name for FProjectPaths |
 | `SourceSubDir` | No | "" | Subdirectory within Data/ |
 | `IdPropertyName` | No | "Id" | Property name for asset ID |
-| `GeneratorVersion` | No | 1 | Increment on schema changes |
+| `GeneratorVersion` | No | 1 | Increment for output-affecting changes |
 | `HashPropertyName` | No | "SourceJsonHash" | Property for hash storage |
 | `VersionPropertyName` | No | "GeneratorVersion" | Property for version storage |
 | `GeneratedFlagPropertyName` | No | "bGenerated" | Property for generated flag |
@@ -306,15 +314,11 @@ relocating the definition package.
 5. Create source JSON files in `Data/<Type>/`
 6. Run generator (menu or commandlet)
 
-## Extending Field Types
+## Custom import
 
-If your type needs complex parsing not covered by `EDefinitionFieldType`:
-
-1. Add new enum value to `EDefinitionFieldType` in [DefinitionTypeInfo.h](Source/ProjectDefinitionGenerator/Public/DefinitionTypeInfo.h)
-2. Add parsing logic to `SetPropertyFromJson()` in [DefinitionGeneratorSubsystem.cpp](Source/ProjectDefinitionGenerator/Private/DefinitionGeneratorSubsystem.cpp)
-3. Update `StringToFieldType()` for schema parsing
-
-Or use `CustomParser` delegate for one-off complex types.
+Prefer matching JSON fields to reflected properties. For a different property name or
+nested path, declare a field mapping. A type can supply a `CustomParser` for domain-specific
+conversion after reflected import.
 
 ## File Structure
 

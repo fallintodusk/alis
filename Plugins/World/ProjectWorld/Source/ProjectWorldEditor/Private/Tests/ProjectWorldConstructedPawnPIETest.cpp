@@ -32,6 +32,7 @@
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Serialization/JsonSerializer.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Tests/ProjectEditorPlaySession.h"
 #include "UObject/StrongObjectPtr.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -109,13 +110,6 @@ namespace ProjectWorldConstructedPawnPIE
 			Components.Num(),Centers.Num(),Hits,Unknown,MaximumError,*State.Input.Hash));
 		return !State.Test.HasAnyErrors();
 	}
-	class FStart final : public FStartPIEForAutomationCommand
-	{
-	public:
-		explicit FStart(const FRequestPlaySessionParams& Request):FStartPIEForAutomationCommand(Request),Settings(Request.EditorPlaySettings.Get()) {}
-	private:
-		TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-	};
 	class FCleanup final : public IAutomationLatentCommand
 	{
 	public:
@@ -352,7 +346,7 @@ static bool RunPawnScene(FAutomationTestBase& Test,bool Neighborhood,bool Stream
 	Settings->SetPlayNetMode(PIE_Standalone); Settings->SetPlayNumberOfClients(1); Settings->SetRunUnderOneProcess(true);
 	Settings->bLaunchSeparateServer=false; Settings->NewWindowWidth=1280; Settings->NewWindowHeight=720;
 	FRequestPlaySessionParams Request; Request.EditorPlaySettings=Settings; Request.bAllowOnlineSubsystem=false;
-	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStart>(Request));
+	FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));
 	if (Streaming) FAutomationTestFramework::Get().EnqueueLatentCommand(StreamingReturn(Test,State->Input,State->Selection,*State->Streaming,
 		[State](UWorld* PlayWorld,ACharacter* Pawn) { return MeasureScene(*State,PlayWorld,Pawn); }));
 	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FWalk>(State));

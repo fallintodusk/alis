@@ -29,6 +29,8 @@ ASC (GAS attributes) -> VitalsViewModel -> Widget (W_VitalsHUD, W_VitalsPanel)
                                         -> Theme (colors/fonts)
 ```
 
+The shared ViewModel supplies numeric tuning from [ProjectVitals](../../Gameplay/ProjectVitals/README.md#config) for rate labels and panel tooltips. Live values and state tags come from the ability system.
+
 ### Components
 
 | Component | Purpose |
@@ -52,7 +54,7 @@ Icons use game-icons.ttf PUA codepoints (see `Plugins/UI/ProjectUI/Content/Slate
 
 ### Spawning the UI (ProjectUI)
 
-Definitions live in `Config/UI/ui_definitions.json`. ProjectUI loads them and owns creation.
+ProjectUI creates both widgets from the [vitals UI definitions](Data/ui_definitions.json).
 
 ```cpp
 // In your player controller or game mode:
@@ -72,24 +74,9 @@ Notes:
 
 ### Refreshing Data
 
-VitalsViewModel does NOT auto-subscribe to ASC attribute changes (to avoid coupling). Call `RefreshFromASC()` when needed:
+The shared ViewModel observes the local controller's Unreal possession delegate. Both HUD and panel read the current pawn's ability system immediately on possession. Losing the pawn clears its readings, warning flags and rates. A direct pawn or ability-system context binds the ViewModel to that specific source.
 
-```cpp
-// Option 1: Timer-based refresh (simple, 0.5s interval)
-GetWorld()->GetTimerManager().SetTimer(RefreshTimer, [VitalsVM]()
-{
-    VitalsVM->RefreshFromASC();
-}, 0.5f, true);
-
-// Option 2: Subscribe to ASC attribute changes (more efficient)
-ASC->GetGameplayAttributeValueChangeDelegate(UHealthAttributeSet::GetConditionAttribute())
-    .AddUObject(this, &MyClass::OnConditionChanged);
-
-void MyClass::OnConditionChanged(const FOnAttributeChangeData& Data)
-{
-    VitalsVM->RefreshFromASC();
-}
-```
+The ViewModel owns the one-second refresh timer and releases it on source change or shutdown. Widgets only consume property changes.
 
 ### Hotkey Toggle
 

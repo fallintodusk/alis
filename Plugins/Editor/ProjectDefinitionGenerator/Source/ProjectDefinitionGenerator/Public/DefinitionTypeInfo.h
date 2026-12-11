@@ -152,6 +152,9 @@ struct PROJECTDEFINITIONGENERATOR_API FDefinitionTypeInfo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	TObjectPtr<UClass> DefinitionClass = nullptr;
 
+	/** Contract type shared by all publishing routes. */
+	FString SemanticType;
+
 	/** Plugin name for FProjectPaths::GetPluginDataDir() */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString PluginName;
@@ -160,9 +163,9 @@ struct PROJECTDEFINITIONGENERATOR_API FDefinitionTypeInfo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString SourceSubDir;
 
-	/** File glob pattern for source files (empty = "*.json", e.g. "dlg_*.json") */
+	/** Physical schema used to classify source documents. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FString SourceFileGlob;
+	FString SchemaPath;
 
 	/** Content path for generated assets (e.g., "/ProjectObject/Objects") */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
@@ -220,6 +223,6 @@ struct PROJECTDEFINITIONGENERATOR_API FDefinitionTypeInfo
 
 	bool IsValid() const
 	{
-		return DefinitionClass != nullptr && !PluginName.IsEmpty() && !GeneratedContentPath.IsEmpty();
+		return !SchemaPath.IsEmpty() && DefinitionClass != nullptr && !PluginName.IsEmpty() && !GeneratedContentPath.IsEmpty();
 	}
 };

@@ -18,7 +18,6 @@ namespace ProjectBuildingAssembly
             !Positive(K.WallThickness) || K.WallThickness>=std::min(I.Width,I.Depth)/3 ||
             !Positive(K.SlabThickness) || K.SlabThickness>=I.Height/4 ||
             !std::isfinite(K.FoundationEmbed) || K.FoundationEmbed<0 || K.FoundationEmbed>1 ||
-            !std::isfinite(K.FrameFraction) || K.FrameFraction<.05 || K.FrameFraction>.4 ||
             K.WindowEvery<1 || K.MaximumInstances<4 || K.MaximumInstances>65536)
         {Error="Unsupported modular dimensions or terrain support envelope";return false;}
         const int Floors=std::max(1,static_cast<int>(std::floor(I.Height/K.FloorHeight+.5)));

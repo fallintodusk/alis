@@ -15,8 +15,6 @@ public class ProjectCore : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"Projects",       // IPluginManager for FProjectPaths
-			"Json",           // JSON serialization for orchestrator registry
-			"JsonUtilities",  // JSON utilities for parsing/serialization
 			"GameplayTags"    // Hierarchical tag system
 		});
 

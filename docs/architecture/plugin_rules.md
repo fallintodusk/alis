@@ -25,6 +25,9 @@ executable dependency graph.
 1. Foundation does not depend on a higher-level first-party category.
 2. A consumer of a capability uses its ProjectCore interface when it does not
    need to construct or own the provider's concrete type.
+   For cross-component world notifications, consumers use the public
+   [ProjectMessaging](../../Plugins/Foundation/ProjectMessaging/README.md) API.
+   Domain publishers own their topic and payload semantics.
 3. Concrete composition may declare a direct dependency on the component that
    owns the constructed type.
 4. UI may depend on a feature for serialized domain types; behavior still

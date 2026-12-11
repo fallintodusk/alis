@@ -9,5 +9,8 @@ default_tools_approval_mode = "prompt"
 [mcp_servers.unreal-mcp.tools.list_toolsets]
 approval_mode = "approve"
 
-[mcp_servers.unreal-mcp.tools.describe_toolset]
+[mcp_servers.unreal-mcp.tools.describe_tools]
+approval_mode = "approve"
+
+[mcp_servers.unreal-mcp.tools.describe_toolsets]
 approval_mode = "approve"

@@ -40,7 +40,15 @@ One-time setup scripts for new developers. Run these after cloning the repositor
 .\scripts\setup\setup_ue_env.ps1 -Force # Override existing value
 ```
 
-**Why needed:** The `Alis.code-workspace` uses `${env:UE_PATH}` for the UE5 folder path, which requires a system environment variable.
+An already-open PowerShell terminal keeps the environment it inherited. To
+refresh that terminal from this checkout, run
+`.\scripts\setup\setup_ue_env.ps1 -EnvScope Process` directly at its prompt.
+Restart the VS Code host for new terminals to inherit the updated user environment.
+
+`make generate` uses UnrealBuildTool to regenerate the Visual Studio solution,
+VS Code workspace and IntelliSense databases from the selected engine. Local
+VS Code folder settings that reference Unreal's bundled .NET SDK follow the
+engine's own SDK selection.
 
 ---
 

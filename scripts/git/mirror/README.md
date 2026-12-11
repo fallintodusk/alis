@@ -211,8 +211,12 @@ make check-generated-json
 .\scripts\git\mirror\refresh_developer_asset_authority.ps1 -Check
 ```
 
-The check verifies recorded hashes, package/class/schema/path structure, contract
-metadata, and source-root completeness. Each generated-definition manifest pins
+Refresh matches the native Unreal class path from Asset Registry to the approved
+collection. Refresh, check, and payload composition resolve each source's relative
+`$schema` and compare the complete `/Script/Module.Class` registration to that
+approval. The publishing owner and the class module are independent. The check also
+verifies recorded hashes, package paths, contract metadata, and source-root
+completeness. Each generated-definition manifest pins
 its owner's release selection and the shared contract schema version. Changing
 one owner's selection requires refreshing that owner's manifest. The fresh
 editor inventory export proves Asset Registry provenance. The editor-backed

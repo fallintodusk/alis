@@ -11,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
 from World.CanonicalCompilation.app.buildings import _production_containers, prepare_buildings
+from World.CanonicalCompilation.app.contracts import CompilerError
 from World.CanonicalCompilation.app.features import compile_features
 from World.CanonicalCompilation.app.spatial import grid_id
 
@@ -211,7 +212,7 @@ class BuildingVolumeTests(unittest.TestCase):
         features = [
             building("way/1", polygon(0, 0, 20, 10), outline=True, height="20", relation=relation, role="outline"),
             building("way/2", polygon(0, 0, 10, 10), part=True, height="10", relation=relation, role="part"),
-            building("way/3", polygon(10, 0, 20, 10), part=True, height="20", relation=relation, role="part"),
+            building("way/3", polygon(10, 0, 20, 10), part=True, levels="7", relation=relation, role="part"),
         ]
         grid = {
             "coordinate_transform": "fixture_affine",
@@ -242,16 +243,28 @@ class BuildingVolumeTests(unittest.TestCase):
             features=features,
         )
         scratch_parent = REPO_ROOT / "tmp" / "world" / "canonical_compilation" / "tests"
+        scratch_parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=scratch_parent) as directory:
-            result = compile_features(
-                bundle,
-                profile,
-                grid_id(grid),
-                {"overlay_id": "empty", "feature_overrides": []},
-                REPO_ROOT,
-                Path(directory),
-            )
-        emitted = [feature for values in result.by_owner.values() for feature in values]
+            def compile_with(fields):
+                override = {"feature_id": "alis:fixture:relation:90", "set": fields}
+                return compile_features(bundle, profile, grid_id(grid),
+                                        {"overlay_id": "fixture", "feature_overrides": [override]},
+                                        REPO_ROOT, Path(directory))
+
+            result = compile_with({"name": "Mill"})
+            emitted = [feature for values in result.by_owner.values() for feature in values]
+            self.assertEqual("Mill", emitted[0]["attributes"]["name"])
+            volumes = emitted[0]["attributes"]["effective_volumes"]
+            self.assertEqual([10.0, 21.0], [volume["height_m"] for volume in volumes])
+            self.assertEqual(21.0, emitted[0]["attributes"]["height_m"])
+            self.assertEqual("inferred_from_levels", emitted[0]["attributes"]["height_basis"])
+            with self.assertRaises(CompilerError) as ambiguous:
+                compile_with({"height_m": 12, "height_basis": "authored"})
+            self.assertEqual("building_height_override_invalid", ambiguous.exception.code)
+            displaced = [dict(volume, geometry=polygon(2002, 2002, 2012, 2012)) for volume in volumes]
+            with self.assertRaises(CompilerError) as rejected:
+                compile_with({"effective_volumes": displaced})
+            self.assertEqual("derived_attribute_override", rejected.exception.code)
         self.assertEqual(1, len(emitted))
         self.assertEqual("alis:fixture:relation:90", emitted[0]["feature_id"])
         self.assertEqual(2, len(emitted[0]["attributes"]["effective_volumes"]))

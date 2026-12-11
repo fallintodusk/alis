@@ -5,8 +5,13 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data"))
+from _lib.discovery import discover_dialogue_trees
 
 
 ALLOWED_CHANNELS = {"Toast", "Journal", "ToastAndJournal"}
@@ -62,25 +67,7 @@ def _load_json(path: Path, errors: list[str]) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 def _discover_dialogue_trees(root: Path) -> dict[str, dict[str, Any]]:
-    """Return {tree_id: {node_id: node_data, ...}} for all DLG_*.json files."""
-    trees: dict[str, dict[str, Any]] = {}
-    content_dir = root / "Plugins/Resources/ProjectObject/Content"
-    if not content_dir.exists():
-        return trees
-
-    for dlg_file in content_dir.rglob("DLG_*.json"):
-        try:
-            with dlg_file.open("r", encoding="utf-8") as fh:
-                data = json.load(fh)
-        except Exception:
-            continue
-
-        tree_id = data.get("id")
-        nodes = data.get("nodes")
-        if isinstance(tree_id, str) and isinstance(nodes, dict):
-            trees[tree_id] = nodes
-
-    return trees
+    return {key: nodes for key, (_, nodes) in discover_dialogue_trees(root).items()}
 
 
 def _collect_valid_option_transitions(
@@ -458,4 +445,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ValueError, KeyError, OSError) as exc:
+        sys.exit(f"Definition discovery failed: {exc}")

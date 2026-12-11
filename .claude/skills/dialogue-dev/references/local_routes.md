@@ -12,8 +12,8 @@ Use this file as a quick navigation map for dialogue tasks. Load only sections n
 
 ## By Task Type
 
-### Dialogue Data Authoring (`DLG_*.json`)
-- `Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_Test.json`
+### Dialogue Data Authoring
+- `Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_Entry.json`
 - `Plugins/Resources/ProjectObject/Content/HumanMade/Device/Music/Rarity/DLG_Gramophone_Main.json`
 - `Plugins/Features/ProjectDialogue/Source/ProjectDialogue/Public/Data/ProjectDialogueTypes.h`
 - `Plugins/Features/ProjectDialogue/Source/ProjectDialogue/Public/Data/DialogueTreeDefinition.h`

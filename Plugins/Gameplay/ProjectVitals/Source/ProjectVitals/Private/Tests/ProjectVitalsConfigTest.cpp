@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "Types/VitalsConfig.h"
+#include "VitalsConfig.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -53,12 +53,22 @@ bool FProjectVitalsConfigContractTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("BaseRegenPerSec > 0"), C.BaseRegenPerSec > 0.f);
 	TestTrue(TEXT("DehydrationDrainPerSec > 0"), C.DehydrationDrainPerSec > 0.f);
 	TestTrue(TEXT("StarvationDrainPerSec > 0"), C.StarvationDrainPerSec > 0.f);
-	TestTrue(TEXT("FatigueGainPerSec > 0"), C.FatigueGainPerSec > 0.f);
+	TestEqual(TEXT("Published fatigue matches simulation tuning"),
+		FProjectVitalsTuning::Get().FatigueGainPerHour, C.Survival.Fatigue.GetGainPerHour());
+	FVitalsSurvivalFatigue Fatigue;
+	Fatigue.Max = 50.f;
+	Fatigue.HoursToEmpty = 5.f;
+	TestEqual(TEXT("Configured hourly fatigue gain"), Fatigue.GetGainPerHour(), 10.f);
+	for (const float InvalidHours : {0.f, -1.f})
+	{
+		Fatigue.HoursToEmpty = InvalidHours;
+		TestEqual(TEXT("Nonpositive hours preserve the gameplay fallback"), Fatigue.GetGainPerHour(), 6.25f);
+		TestEqual(TEXT("Displayed time uses the effective gain"), Fatigue.GetHoursToExhaustion(), 8.f);
+	}
 
 	// --- If JSON was found (editor), verify exhausted spawn invariants ---
-	if (Cfg.bLoadedFromJson)
+	if (TestTrue(TEXT("The staged vitals tuning loads"), Cfg.bLoadedFromJson))
 	{
-		TestTrue(TEXT("JSON loaded: bLoadedFromJson"), Cfg.bLoadedFromJson);
 
 		// Exhausted spawn: not fully rested
 		TestTrue(TEXT("Condition < Max (not full HP)"), C.Current < C.Max);
@@ -69,6 +79,13 @@ bool FProjectVitalsConfigContractTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Fatigue > 0 (not rested)"),
 			C.Survival.Fatigue.Current > 0.f);
 	}
+
+	const FProjectVitalsDrainRates Rates{1.f, 2.f, 4.f};
+	TestFalse(TEXT("Healthy needs allow regeneration"), Rates.GetDrain(1.f, 1.f, 0.94f, 2.f).IsSet());
+	TestEqual(TEXT("Critical drains stack over elapsed time"), Rates.GetDrain(0.f, 0.f, 0.95f, 2.f).Get(-1.f), 14.f);
+	const FProjectVitalsDrainRates ZeroRates{};
+	TestEqual(TEXT("Critical need still gates regeneration with zero configured drain"),
+		ZeroRates.GetDrain(0.f, 1.f, 0.f, 2.f).Get(-1.f), 0.f);
 
 	// --- Path resolution works ---
 	const FString Path = FVitalsConfigLoader::ResolvePath();
@@ -90,19 +107,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FProjectVitalsConfigFileLoadTest::RunTest(const FString& Parameters)
 {
 	const FString Path = FVitalsConfigLoader::ResolvePath();
-	if (Path.IsEmpty())
+	if (!TestFalse(TEXT("Vitals data path resolves"), Path.IsEmpty()))
 	{
-		AddWarning(TEXT("Plugin data dir not found, skipping file load test"));
-		return true;
+		return false;
 	}
 
 	FVitalsConfig Config;
 	const bool bLoaded = FVitalsConfigLoader::LoadFromFile(Path, Config);
 
-	if (!bLoaded)
+	if (!TestTrue(TEXT("The committed config loads from disk"), bLoaded))
 	{
-		AddWarning(TEXT("vitals_config.json not found at resolved path, skipping"));
-		return true;
+		return false;
 	}
 
 	TestTrue(TEXT("bLoadedFromJson after LoadFromFile"), Config.bLoadedFromJson);
@@ -117,6 +132,12 @@ bool FProjectVitalsConfigFileLoadTest::RunTest(const FString& Parameters)
 	// BaseRegenDays=4, Max=100: 100 / (4*86400) = ~0.000289
 	TestTrue(TEXT("BaseRegenPerSec derived"),
 		FMath::IsNearlyEqual(Config.Condition.BaseRegenPerSec, 100.f / (4.f * 86400.f), 0.000001f));
+
+	const FString MissingPath = Path + FGuid::NewGuid().ToString();
+	TestFalse(TEXT("Missing tuning reports failure"), FVitalsConfigLoader::LoadFromFile(MissingPath, Config));
+	TestFalse(TEXT("Fallback is identified as defaults"), Config.bLoadedFromJson);
+	TestEqual(TEXT("Fallback replaces the previous spawn hydration"), Config.Condition.Survival.Hydration.Current, 3.f);
+	TestTrue(TEXT("Fallback computes rates"), Config.Condition.BaseRegenPerSec > 0.f);
 
 	return true;
 }

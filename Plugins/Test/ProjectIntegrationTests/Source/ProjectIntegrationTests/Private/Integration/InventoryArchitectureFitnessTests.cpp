@@ -7,7 +7,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "Tests/AutomationCommon.h"
+#include "Support/UIAutomationWorld.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -330,20 +330,6 @@ namespace
     // Reused shape from InventoryDragEventBusTests - subsystems need a
     // LocalPlayer outer, so anchor to the automation world.
     // -------------------------------------------------------------------
-
-    UWorld* ResolveArchFitnessAutomationWorld()
-    {
-        UWorld* World = AutomationCommon::GetAnyGameWorld();
-        if (World)
-        {
-            return World;
-        }
-        if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-        {
-            return nullptr;
-        }
-        return AutomationCommon::GetAnyGameWorld();
-    }
 
     UInventoryUIDragHostSubsystem* NewBareArchSubsystem(UWorld* World)
     {
@@ -1020,48 +1006,46 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryArchEveryDragSessionEmitsTerminalTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-
-    UWorld* World = ResolveArchFitnessAutomationWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-
-    UInventoryUIDragHostSubsystem* Subsystem = NewBareArchSubsystem(World);
-    if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
-
-    // Deterministic seed so failures reproduce exactly.
-    constexpr int32 FuzzSeed = 20260421;
-    constexpr int32 SequenceCount = 100;
-    FRandomStream Rng(FuzzSeed);
-
-    int32 Failures = 0;
-
-    for (int32 Seq = 0; Seq < SequenceCount; ++Seq)
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        // Clean slate between sequences: cancel any leftover session,
-        // clear surfaces (there should be none), clear provider.
-        Subsystem->CancelDrag();
-        Subsystem->ClearSurfaces();
-        Subsystem->SetPolicyProvider(TScriptInterface<IInventorySurfacePolicyProvider>());
+        UInventoryUIDragHostSubsystem* Subsystem = NewBareArchSubsystem(World);
+        if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
 
-        TArray<EFuzzAction> Actions;
-        const int32 Terminals = DriveOneFuzzSession(Subsystem, Rng, Actions);
+        // Deterministic seed so failures reproduce exactly.
+        constexpr int32 FuzzSeed = 20260421;
+        constexpr int32 SequenceCount = 100;
+        FRandomStream Rng(FuzzSeed);
 
-        if (Terminals != 1)
+        int32 Failures = 0;
+
+        for (int32 Seq = 0; Seq < SequenceCount; ++Seq)
         {
-            ++Failures;
-            AddError(FString::Printf(
-                TEXT("Fuzz sequence %d (seed=%d) produced %d terminal events; expected exactly 1. "
-                     "Actions=[%s]. Every drag session must end with one and only one of "
-                     "{Completed, Cancelled}."),
-                Seq, FuzzSeed, Terminals, *DescribeActions(Actions)));
+            // Clean slate between sequences: cancel any leftover session,
+            // clear surfaces (there should be none), clear provider.
+            Subsystem->CancelDrag();
+            Subsystem->ClearSurfaces();
+            Subsystem->SetPolicyProvider(TScriptInterface<IInventorySurfacePolicyProvider>());
+
+            TArray<EFuzzAction> Actions;
+            const int32 Terminals = DriveOneFuzzSession(Subsystem, Rng, Actions);
+
+            if (Terminals != 1)
+            {
+                ++Failures;
+                AddError(FString::Printf(
+                    TEXT("Fuzz sequence %d (seed=%d) produced %d terminal events; expected exactly 1. "
+                         "Actions=[%s]. Every drag session must end with one and only one of "
+                         "{Completed, Cancelled}."),
+                    Seq, FuzzSeed, Terminals, *DescribeActions(Actions)));
+            }
         }
-    }
 
-    AddInfo(FString::Printf(
-        TEXT("Drove %d randomized drag sessions (seed=%d); terminal-invariant failures=%d."),
-        SequenceCount, FuzzSeed, Failures));
+        AddInfo(FString::Printf(
+            TEXT("Drove %d randomized drag sessions (seed=%d); terminal-invariant failures=%d."),
+            SequenceCount, FuzzSeed, Failures));
 
-    return Failures == 0;
+        return Failures == 0;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -1098,70 +1082,68 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryArchSubsystemNoProviderFailsClosedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-
-    UWorld* World = ResolveArchFitnessAutomationWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-
-    UInventoryUIDragHostSubsystem* Subsystem = NewBareArchSubsystem(World);
-    if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
-
-    FInventoryDragEventRecorder Recorder(Subsystem);
-
-    // Begin a session, no provider bound.
-    FInventoryDragStartParams Params;
-    Params.SourceTag = ProjectTags::Item_Container_Backpack;
-    Params.SourceCell = FIntPoint(0, 0);
-    Params.InstanceId = 314;
-    Params.Quantity = 1;
-    Subsystem->BeginCellDrag(Params);
-
-    // Attempt a drop with no registered surfaces; controller cannot
-    // resolve, fails with DropRejected{NoTargetUnderCursor} then Cancelled.
-    // The key pin: without a VM bound, the subsystem still reaches a
-    // named terminal - no silent success, no empty stream.
-    FInventoryCellCandidate Cand;
-    Cand.InstanceId = 314;
-    Cand.SourceSurfaceTag = ProjectTags::Item_Container_Backpack;
-    Cand.SourcePos = FIntPoint(0, 0);
-    Cand.Quantity = 1;
-    Cand.ItemSize = FIntPoint(1, 1);
-    const bool bDispatched = Subsystem->CompleteDrop(Cand, FVector2D(10.f, 10.f));
-    TestFalse(
-        TEXT("CompleteDrop with no provider bound MUST return false (fail-closed). "
-             "Returning true here would mean a VM command ran without a VM to receive it."),
-        bDispatched);
-
-    // Verify at least one DropRejected event with a non-None reason fired
-    // (fail-LOUD contract; silent drops are forbidden).
-    bool bSawReject = false;
-    FName Reason;
-    bool bSawCancelled = false;
-    for (const FInventoryDragEvent& Event : Recorder.GetEvents())
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        if (Event.Kind == EInventoryDragEventKind::DropRejected)
-        {
-            bSawReject = true;
-            Reason = Event.RejectReason;
-        }
-        if (Event.Kind == EInventoryDragEventKind::Cancelled)
-        {
-            bSawCancelled = true;
-        }
-    }
+        UInventoryUIDragHostSubsystem* Subsystem = NewBareArchSubsystem(World);
+        if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
 
-    TestTrue(
-        TEXT("CompleteDrop without a provider MUST emit DropRejected with a named reason. "
-             "Silent rejects were the pre-Slice-18 bug class; fail-LOUD is the contract."),
-        bSawReject);
-    TestTrue(
-        TEXT("DropRejected reason must not be None - reason names are part of the contract."),
-        !Reason.IsNone());
-    TestTrue(
-        TEXT("CompleteDrop session MUST terminate with Cancelled even when rejected."),
-        bSawCancelled);
+        FInventoryDragEventRecorder Recorder(Subsystem);
 
-    return true;
+        // Begin a session, no provider bound.
+        FInventoryDragStartParams Params;
+        Params.SourceTag = ProjectTags::Item_Container_Backpack;
+        Params.SourceCell = FIntPoint(0, 0);
+        Params.InstanceId = 314;
+        Params.Quantity = 1;
+        Subsystem->BeginCellDrag(Params);
+
+        // Attempt a drop with no registered surfaces; controller cannot
+        // resolve, fails with DropRejected{NoTargetUnderCursor} then Cancelled.
+        // The key pin: without a VM bound, the subsystem still reaches a
+        // named terminal - no silent success, no empty stream.
+        FInventoryCellCandidate Cand;
+        Cand.InstanceId = 314;
+        Cand.SourceSurfaceTag = ProjectTags::Item_Container_Backpack;
+        Cand.SourcePos = FIntPoint(0, 0);
+        Cand.Quantity = 1;
+        Cand.ItemSize = FIntPoint(1, 1);
+        const bool bDispatched = Subsystem->CompleteDrop(Cand, FVector2D(10.f, 10.f));
+        TestFalse(
+            TEXT("CompleteDrop with no provider bound MUST return false (fail-closed). "
+                 "Returning true here would mean a VM command ran without a VM to receive it."),
+            bDispatched);
+
+        // Verify at least one DropRejected event with a non-None reason fired
+        // (fail-LOUD contract; silent drops are forbidden).
+        bool bSawReject = false;
+        FName Reason;
+        bool bSawCancelled = false;
+        for (const FInventoryDragEvent& Event : Recorder.GetEvents())
+        {
+            if (Event.Kind == EInventoryDragEventKind::DropRejected)
+            {
+                bSawReject = true;
+                Reason = Event.RejectReason;
+            }
+            if (Event.Kind == EInventoryDragEventKind::Cancelled)
+            {
+                bSawCancelled = true;
+            }
+        }
+
+        TestTrue(
+            TEXT("CompleteDrop without a provider MUST emit DropRejected with a named reason. "
+                 "Silent rejects were the pre-Slice-18 bug class; fail-LOUD is the contract."),
+            bSawReject);
+        TestTrue(
+            TEXT("DropRejected reason must not be None - reason names are part of the contract."),
+            !Reason.IsNone());
+        TestTrue(
+            TEXT("CompleteDrop session MUST terminate with Cancelled even when rejected."),
+            bSawCancelled);
+
+        return true;
+    });
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

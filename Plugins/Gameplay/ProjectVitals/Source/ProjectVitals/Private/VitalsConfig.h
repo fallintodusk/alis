@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "CoreMinimal.h"
+#include "ProjectVitalsTuning.h"
 
 // -------------------------------------------------------------------------
 // Condition System (life/death, long-term days)
@@ -29,6 +29,16 @@ struct FVitalsSurvivalFatigue
 	float Max = 100.f;
 	float HoursToEmpty = 16.f;
 	float ConditionDeathDays = 4.f;
+
+	float GetGainPerHour() const
+	{
+		return HoursToEmpty > 0.f ? Max / HoursToEmpty : 6.25f;
+	}
+
+	float GetHoursToExhaustion() const
+	{
+		return HoursToEmpty > 0.f ? HoursToEmpty : Max / GetGainPerHour();
+	}
 };
 
 struct FVitalsSurvival
@@ -51,24 +61,6 @@ struct FVitalsStatus
 	FVitalsStatusEffect Radiation;
 };
 
-struct FVitalsActivity
-{
-	float MET_Idle = 1.3f;
-	float MET_Walk = 2.5f;
-	float MET_Jog = 6.0f;
-	float MET_Sprint = 10.0f;
-	float SpeedThreshold_Idle = 10.0f;
-	float SpeedThreshold_Walk = 150.0f;
-	float SpeedThreshold_Jog = 350.0f;
-};
-
-struct FVitalsMetabolism
-{
-	float CharacterWeightKg = 75.0f;
-	float HydrationPerKcal = 0.001f;
-	FVitalsActivity Activity;
-};
-
 struct FVitalsConditionConfig
 {
 	float Current = 100.f;
@@ -85,7 +77,6 @@ struct FVitalsConditionConfig
 	float DehydrationDrainPerSec = 0.f;
 	float StarvationDrainPerSec = 0.f;
 	float ExhaustionDrainPerSec = 0.f;
-	float FatigueGainPerSec = 0.f;
 
 	// Derive per-second rates from timeline config
 	void ComputeDerivedRates()
@@ -98,37 +89,12 @@ struct FVitalsConditionConfig
 			? (Max / (Survival.Calories.ConditionDeathDays * 86400.f)) : 0.f;
 		ExhaustionDrainPerSec = (Survival.Fatigue.ConditionDeathDays > 0.f)
 			? (Max / (Survival.Fatigue.ConditionDeathDays * 86400.f)) : 0.f;
-		FatigueGainPerSec = (Survival.Fatigue.HoursToEmpty > 0.f)
-			? (Survival.Fatigue.Max / (Survival.Fatigue.HoursToEmpty * 3600.f)) : 0.f;
 	}
 };
 
 // -------------------------------------------------------------------------
 // Stamina System (short-term energy, seconds/minutes)
 // -------------------------------------------------------------------------
-
-struct FVitalsStaminaMovement
-{
-	float SprintDrainPerSec = 10.0f;
-	float JogDrainPerSec = 5.0f;
-	float BaseRegenPerSec = 6.67f;
-};
-
-struct FVitalsStaminaInteractions
-{
-	float Light = 2.0f;
-	float Medium = 5.0f;
-	float Heavy = 15.0f;
-	float MinRequired = 5.0f;
-};
-
-struct FVitalsStaminaCombat
-{
-	float LightAttack = 10.0f;
-	float HeavyAttack = 25.0f;
-	float Dodge = 15.0f;
-	float BlockPerSec = 5.0f;
-};
 
 struct FVitalsStaminaConfig
 {
@@ -157,7 +123,7 @@ struct FVitalsConfig
  * Reads Data/vitals_config.json via FProjectPaths, parses once, caches result.
  * Falls back to struct defaults if file is missing or malformed.
  */
-class PROJECTCORE_API FVitalsConfigLoader
+class FVitalsConfigLoader
 {
 public:
 	// Cached singleton access (parses on first call)

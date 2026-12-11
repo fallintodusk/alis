@@ -69,10 +69,10 @@ echo LINUX_MULTIARCH_ROOT=%LINUX_MULTIARCH_ROOT%
         return @{ ExitCode = $p.ExitCode; Out = $out; Err = $err }
     }
 
-    function Invoke-MakeDryRun([string]$EnvUEPath) {
+    function Invoke-MakeDryRun([string]$EnvUEPath, [string]$Goals = "generate") {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = (Get-Command make).Source
-        $psi.Arguments = "-n generate"
+        $psi.Arguments = "-n $Goals"
         $psi.WorkingDirectory = $script:RepoRoot
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
@@ -154,12 +154,41 @@ Describe "native Windows make cache guard" {
         $result = Invoke-MakeDryRun ($script:CurrentUEPath -replace '/', '\')
         $result.ExitCode | Should -Be 0 -Because ($result.Out + $result.Err)
         ($result.Out + $result.Err) | Should -Not -Match "not recognized"
+        $result.Out | Should -Match '(?i)-VisualStudio\b'
+        $result.Out | Should -Match '(?i)-VSCode\b'
     }
 
     It "fails closed on a stale cache" {
         $result = Invoke-MakeDryRun "C:\DefinitelyStale\UE"
         $result.ExitCode | Should -Not -Be 0
         $result.Err | Should -Match "stale UE_PATH env"
+    }
+
+    It "dispatches a Git-only mirror from a stale shell" {
+        foreach ($goals in @("mirror", "mirror force")) {
+            $result = Invoke-MakeDryRun "C:\DefinitelyStale\UE" $goals
+            $result.ExitCode | Should -Be 0 -Because $result.Err
+            $result.Out | Should -Match "mirror_to_github"
+        }
+    }
+
+    It "keeps the engine guard for mixed goals and reviewed releases" {
+        foreach ($goals in @("mirror generate", "mirror RTAG=v1.0.0")) {
+            $result = Invoke-MakeDryRun "C:\DefinitelyStale\UE" $goals
+            $result.ExitCode | Should -Not -Be 0
+            $result.Err | Should -Match "stale UE_PATH env"
+        }
+    }
+
+    It "refuses Make overrides of configured engine and toolchain paths" {
+        foreach ($name in @("UE_PATH", "UE_SOURCE_PATH", "LINUX_MULTIARCH_ROOT")) {
+            $result = Invoke-MakeDryRun $script:CurrentUEPath "generate $name=C:/WrongInstall"
+            $result.ExitCode | Should -Not -Be 0
+            $result.Err | Should -Match "ue_path.conf"
+        }
+        $result = Invoke-MakeDryRun "C:\DefinitelyStale\UE" "-e generate"
+        $result.ExitCode | Should -Not -Be 0
+        $result.Err | Should -Match "ue_path.conf"
     }
 }
 

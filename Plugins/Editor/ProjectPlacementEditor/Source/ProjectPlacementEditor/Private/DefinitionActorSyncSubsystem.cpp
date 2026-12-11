@@ -13,7 +13,6 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ScopedTransaction.h"
-#include "Subsystems/EditorActorSubsystem.h"
 #include "TimerManager.h"
 #include "UObject/Script.h"
 #include "Framework/Notifications/NotificationManager.h"
@@ -523,6 +522,10 @@ void UDefinitionActorSyncSubsystem::ExecutePendingActorUpdate()
 						UE_LOG(LogDefinitionActorSync, Log, TEXT("[ActorSync] Replace complete: %s -> %s"),
 							*OldActorName, *NewActor->GetName());
 					}
+					else
+					{
+						AllManualFixNeeded.Add(Actor);
+					}
 				}
 				else
 				{
@@ -576,7 +579,7 @@ void UDefinitionActorSyncSubsystem::ExecutePendingActorUpdate()
 		{
 			TSharedRef<FTokenizedMessage> Message = FTokenizedMessage::Create(EMessageSeverity::Warning);
 			Message->AddToken(FTextToken::Create(FText::Format(
-				NSLOCTEXT("DefinitionActorSync", "ManualFixEntry", "  - {0} (structural change - delete & re-place)"),
+				NSLOCTEXT("DefinitionActorSync", "UnappliedActor", "  - {0} (update could not be applied)"),
 				FText::FromString(Actor->GetActorLabel())
 			)));
 			Message->AddToken(FUObjectToken::Create(Actor)->OnMessageTokenActivated(
@@ -606,7 +609,7 @@ void UDefinitionActorSyncSubsystem::ExecutePendingActorUpdate()
 			FText::AsNumber(TotalReapplied + TotalReplaced),
 			FText::AsNumber(ProcessedDefCount)
 		));
-		Notification->SetCompletionState(SNotificationItem::CS_Success);
+		Notification->SetCompletionState(AllManualFixNeeded.IsEmpty() ? SNotificationItem::CS_Success : SNotificationItem::CS_Fail);
 		Notification->ExpireAndFadeout();
 	}
 
@@ -817,25 +820,36 @@ AActor* UDefinitionActorSyncSubsystem::ReplaceActorFromDefinition(AActor* OldAct
 	FString OldLabel = OldActor->GetActorLabel();
 	FName OldFolderPath = OldActor->GetFolderPath();
 
-	// Delete old actor
-	OldActor->Modify();
-	UEditorActorSubsystem* ActorSubsystem = GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
-	bool bDeleted = ActorSubsystem ? ActorSubsystem->DestroyActor(OldActor) : false;
-	if (!bDeleted)
+	UWorld* World = OldActor->GetWorld();
+	if (!World || World->WorldType != EWorldType::Editor)
 	{
-		OldActor->Destroy();
+		return nullptr;
 	}
-
-	// Spawn new
 	FActorSpawnParameters Params;
 	AActor* NewActor = Factory->SpawnActor(Def, Level, OldTransform, Params);
-
-	if (NewActor)
+	if (!NewActor)
 	{
-		NewActor->SetActorLabel(OldLabel);
-		NewActor->SetFolderPath(OldFolderPath);
+		return nullptr;
 	}
-
+	NewActor->SetActorTransform(OldTransform);
+	NewActor->SetFolderPath(OldFolderPath);
+	const bool bPlacementMatches = NewActor->GetLevel() == Level && NewActor->GetFolderPath() == OldFolderPath
+		&& NewActor->GetActorTransform().Equals(OldTransform);
+	const bool bWasSelected = OldActor->IsSelected();
+	OldActor->Modify();
+	if (!bPlacementMatches || !World->EditorDestroyActor(OldActor, true))
+	{
+		if (!World->EditorDestroyActor(NewActor, true))
+		{
+			UE_LOG(LogDefinitionActorSync, Error, TEXT("Failed to remove provisional replacement %s"), *NewActor->GetPathName());
+		}
+		return nullptr;
+	}
+	NewActor->SetActorLabel(OldLabel);
+	if (bWasSelected)
+	{
+		GEditor->SelectActor(NewActor, true, true);
+	}
 	return NewActor;
 }
 

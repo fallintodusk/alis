@@ -13,7 +13,7 @@ Four jobs:
   C. Unreal MCP boundary: the official server and toolsets remain enabled
      only for Editor targets.
   D. Tracked Codex config: the repo's own .codex/config.toml may not pin
-     an engine version - it forwards UE_EDITOR_CMD from the environment.
+     an engine version. The native MCP client uses a loopback endpoint.
      Deliberately does NOT police the user-global ~/.codex/config.toml:
      other projects legitimately target other engines there, and making
      ALIS validation fail over them is the same cross-project coupling
@@ -331,7 +331,7 @@ def check_repo_codex_config(repo_root):
     """The tracked project Codex config must carry NO engine version.
 
     It is committed, so a version there would be wrong on every other machine
-    and on every engine upgrade. The environment supplies UE_EDITOR_CMD.
+    and on every engine upgrade.
     """
     path = os.path.join(repo_root, ".codex", "config.toml")
     if not os.path.isfile(path):
@@ -345,7 +345,7 @@ def check_repo_codex_config(repo_root):
     found = sorted(set(ENGINE_PATH_RE.findall(text)))
     return [
         ".codex/config.toml contains versioned engine path '%s' - the tracked "
-        "project config must forward UE_EDITOR_CMD from the environment "
+        "project config must use the native loopback endpoint "
         "instead of pinning a version" % f
         for f in found
     ]

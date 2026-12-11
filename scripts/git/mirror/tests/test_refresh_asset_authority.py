@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
+from compose_developer_payload import PayloadError, collect_generated_definition_authority
 
 
 OWNERS = ("OwnerA", "OwnerB")
@@ -22,7 +24,9 @@ OWNERS = ("OwnerA", "OwnerB")
 
 class RefreshAssetAuthorityTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        scratch = REPO_ROOT / "tmp/release/definition-authority"
+        scratch.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(dir=scratch)
         self.root = Path(self.temp.name)
         self.contract_path = self.root / "scripts/git/mirror/developer_asset_release.json"
         self.contract_path.parent.mkdir(parents=True)
@@ -39,6 +43,10 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
             collection = authority["collections"][0]
             self.sources[owner] = self.root / collection["source_root"] / "a.json"
             self.sources[owner].parent.mkdir(parents=True)
+            schema = self.root / collection["schema_path"]
+            schema.parent.mkdir()
+            schema.write_text(json.dumps({"x-alis-generator": {"DefinitionClass": collection["asset_class"]}}),
+                              encoding="utf-8")
             self.artifacts[owner] = self.root / collection["artifact_root"] / "A.uasset"
             self.artifacts[owner].parent.mkdir(parents=True)
             self.write_source(owner)
@@ -58,7 +66,7 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
             "manifest_id": f"{owner}_generated_v1",
             "collections": [
                 {
-                    "asset_class": "Thing",
+                    "asset_class": f"/Script/{owner}Runtime.Thing",
                     "schema_path": f"Plugins/Resources/{owner}/Data/Schemas/thing.schema.json",
                     "source_root": f"Plugins/Resources/{owner}/Data/Definitions",
                     "package_root": f"/{owner}/Generated",
@@ -69,7 +77,8 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
 
     def write_source(self, owner: str) -> None:
         self.sources[owner].write_text(
-            json.dumps({"id": "A", "value": "one"}, separators=(",", ":")) + "\n",
+            json.dumps({"$schema": "../Schemas/thing.schema.json", "id": "A", "value": "one"},
+                       separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
 
@@ -84,7 +93,7 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
 
     def inventory_record(self, owner: str) -> dict:
         return {
-            "asset_class": "Thing",
+            "asset_class": f"/Script/{owner}Runtime.Thing",
             "package_name": f"/{owner}/Generated/A",
             "source_json_path": "a.json",
             "source_json_hash": MODULE.normalized_json_md5(self.sources[owner]),
@@ -94,7 +103,7 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
         self.inventory_path.write_text(
             json.dumps(
                 {
-                    "schema_version": 1,
+                    "schema_version": 2,
                     "assets": [self.inventory_record(owner) for owner in OWNERS],
                 },
                 indent=2,
@@ -229,6 +238,64 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
         self.manifests["OwnerA"].write_text(json.dumps(manifest), encoding="utf-8")
         self.assertIn("schema", self.joined(self.failures()).lower())
 
+    def test_refuses_wrong_source_schema_with_matching_hashes(self):
+        source = self.sources["OwnerB"]
+        other_schema = self.root / self.authorities[0]["collections"][0]["schema_path"]
+        wrong_reference = os.path.relpath(other_schema, source.parent).replace(os.sep, "/")
+        source.write_text(
+            json.dumps({"$schema": wrong_reference, "id": "A", "value": "one"}), encoding="utf-8"
+        )
+        self.write_manifests()
+        self.write_inventory()
+        self.assert_ineligible_without_writes("declared schema")
+        entries = {}
+        authority = self.authorities[1]
+        with self.assertRaisesRegex(PayloadError, "declared schema"):
+            collect_generated_definition_authority(
+                self.root, entries, authority, self.manifest("OwnerB"), authority["manifest_path"]
+            )
+        self.assertEqual({}, entries)
+
+    def test_refuses_invalid_or_different_registered_class(self):
+        schema = self.root / self.authorities[0]["collections"][0]["schema_path"]
+        self.write_manifests()
+        for class_path in ("/Script/OwnerARuntime.Other", "/Script/.Thing"):
+            with self.subTest(class_path=class_path):
+                schema.write_text(json.dumps({"x-alis-generator": {"DefinitionClass": class_path}}),
+                                  encoding="utf-8")
+                self.assert_ineligible_without_writes("registered asset class")
+
+    def test_refuses_same_class_name_in_wrong_registered_module(self):
+        owner = "OwnerB"
+        authority = self.authorities[1]
+        schema = self.root / authority["collections"][0]["schema_path"]
+        self.write_manifests()
+        schema.write_text(json.dumps({"x-alis-generator": {"DefinitionClass": "/Script/OtherModule.Thing"}}),
+                          encoding="utf-8")
+        self.assert_ineligible_without_writes("registered asset class")
+        entries = {}
+        with self.subTest(route="payload"):
+            with self.assertRaisesRegex(PayloadError, "registered asset class"):
+                collect_generated_definition_authority(
+                    self.root, entries, authority, self.manifest(owner), authority["manifest_path"]
+                )
+            self.assertEqual({}, entries)
+
+    def test_refuses_unenrolled_source_without_writing_manifests(self):
+        self.write_manifests()
+        extra = self.sources["OwnerA"].with_name("b.json")
+        extra.write_text('{"$schema":"../Schemas/thing.schema.json","id":"B"}\n', encoding="utf-8")
+        self.assert_ineligible_without_writes("b.json")
+
+    def assert_ineligible_without_writes(self, reason):
+        before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in self.manifests.values()}
+        with self.subTest(route="check"):
+            self.assertIn(reason, self.joined(self.failures()))
+        with self.subTest(route="refresh"):
+            with self.assertRaisesRegex(MODULE.AuthorityError, reason):
+                MODULE.refresh(self.root, self.inventory_path, self.contract_path)
+            self.assertEqual(before, {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in self.manifests.values()})
+
     def test_check_detects_package_artifact_mismatch(self):
         self.write_manifests()
         manifest = json.loads(self.manifests["OwnerA"].read_text(encoding="utf-8"))
@@ -297,6 +364,16 @@ class RefreshAssetAuthorityTests(unittest.TestCase):
         self.sources["OwnerA"].write_text('{"id":"A","value":"changed"}\n', encoding="utf-8")
         with self.assertRaisesRegex(MODULE.AuthorityError, "stale"):
             MODULE.refresh(self.root, self.inventory_path, self.contract_path, "OwnerA")
+
+    def test_refuses_inventory_class_from_wrong_module(self):
+        inventory = json.loads(self.inventory_path.read_text(encoding="utf-8"))
+        inventory["assets"][1]["asset_class"] = "/Script/OtherModule.Thing"
+        self.inventory_path.write_text(json.dumps(inventory), encoding="utf-8")
+        self.write_manifests()
+        before = {path: path.read_bytes() for path in self.manifests.values()}
+        with self.assertRaisesRegex(MODULE.AuthorityError, "Unapproved.*OtherModule.Thing"):
+            MODULE.refresh(self.root, self.inventory_path, self.contract_path)
+        self.assertEqual(before, {path: path.read_bytes() for path in self.manifests.values()})
 
     def test_non_definition_authorities_ignored(self):
         self.authorities.append(

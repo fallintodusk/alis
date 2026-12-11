@@ -82,7 +82,7 @@ selection and kit documents live below the reserved `tmp/world/inputs/` namespac
 The [lifecycle test](run_lifecycle.ps1) uses normal profile/producer/manifest
 generation, one shared content lock and the existing outer snapshot restoration.
 It starts with one building and verifies no-op, kit-only change, failed apply
-after an actual actor save, three selected buildings sharing four meshes, cold
+after an actual actor save, three selected buildings sharing two ProjectMesh assets, cold
 reconstruction and selection removal. Per-run receipts retain actual dirty units,
 asset inventories and timings. This is TestData integration, not city admission.
 
@@ -103,3 +103,54 @@ Run each exact test through the safe serialized lane with `-NoRHI` and
 project's default city first adds unrelated asset compilation on a cold cache.
 `Project.World.MeshTerrain.EvidenceDestinations` checks shared evidence roots,
 canonical-input and scratch-input protection, including direct result writes.
+
+## Runtime site feed
+
+Run `Project.World.BuildingAssembly.EffectiveVolumeSupport` for the
+fixture-independent projection check. Its sloping terrain distinguishes the
+logical site outline from two effective volumes, including a multipart volume.
+It checks the ground range, a logical overhang and refusal of a partially
+unsupported volume with the accepted projection preserved.
+
+Prepare the [source-bound native case](#source-bound-native-case) and set the
+same case path and SHA-256. Run the exact test in the serialized native lane.
+
+```powershell
+scripts/ue/test/unit/run_cpp_tests_safe.ps1 -Mode Dev -Map '/Engine/Maps/Entry' -NoRHI -UseTestExitOnly -TestFilter 'Project.World.BuildingAssembly.SiteFeed' -ExpectedTestNames 'Project.World.BuildingAssembly.SiteFeed' -TimeoutSeconds 160 -LogDirectory tmp/world/building_assembly/site_feed/log
+```
+
+This test loads the accepted Manhattan authority and projects buildings
+`alis:osm:way:250440683` and `alis:osm:way:250269730` from two different cells.
+It verifies the source footprints, world positions, volume heights, Terrain
+range and provenance at the Assembly consumer. It also checks refusal of
+duplicate features and missing Terrain, plus the retirement of one site's
+streaming host while the other cell remains available.
+
+## Shared-kit fitting baseline
+
+Run `Project.World.BuildingAssembly.WaterContact` in the same headless lane for
+the fitted foundation's Water gate. The fixture distinguishes dry holes and
+disjoint shapes from bank contact, contained Water and width-bearing ribbons.
+
+After building AlisEditor, run the two territories separately with fresh scratch
+destinations. Both runs use the original procedural kit.
+
+```powershell
+python -B Plugins/World/ProjectBuildingAssembly/Tests/run_fit_baseline.py manhattan tmp/world/building_assembly/baseline/manhattan
+python -B Plugins/World/ProjectBuildingAssembly/Tests/run_fit_baseline.py kazan tmp/world/building_assembly/baseline/kazan
+```
+
+The runner authenticates the currently selected canonical result and reads the
+realization and authored overlay profiles from the territory validation configuration.
+Manhattan covers the owner cells of the four- and seven-corner reference sites.
+Kazan covers the full selected territory. Each owned building gets one row in
+`sites.tsv`. An accepted row requires both a prepared plan and an emitted
+World massing fragment in the owner cell. Fitter refusals carry their first
+reason and leave plan measurements empty. The corner count describes a single
+volume with one hole-free polygon. If World omits a fitted site, the last column
+lists classifier records involving its ID. A pair record can name an admitted
+neighbor as well as a refused site.
+
+`summary.json` records input hashes and counts. The native test log separates
+time spent preparing plans from time spent classifying cells and constructing
+their in-memory massing meshes.

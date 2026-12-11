@@ -5,7 +5,7 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('Surface', 'Texture')]
+    [ValidateSet('Surface', 'Texture', 'Mesh')]
     [string]$Domain = 'Surface',
 
     # RestorePrevious runs no commandlet: it restores the pending journal or the retained
@@ -78,10 +78,9 @@ function Get-PendingRestoreSources {
             ForEach-Object { Join-Path $_.FullName 'world-projection-rollback' } |
             Where-Object { Test-Path -LiteralPath $_ })
     }
-    $siblingDomain = if ($Domain -eq 'Texture') { 'material' } else { 'texture' }
-    $siblingJournal = Join-Path $projectRoot "tmp\$siblingDomain\generation\transactions\journal.json"
-    if (Test-Path -LiteralPath $siblingJournal -PathType Leaf) {
-        $pending += $siblingJournal
+    foreach ($sibling in @('texture', 'material', 'mesh') | Where-Object { $_ -ne $scratchDomain }) {
+        $siblingJournal = Join-Path $projectRoot "tmp\$sibling\generation\transactions\journal.json"
+        if (Test-Path -LiteralPath $siblingJournal -PathType Leaf) { $pending += $siblingJournal }
     }
     return $pending
 }
@@ -113,24 +112,20 @@ if (-not $isRestore) {
     }
 }
 
+$domainName, $commandletName, $scratchDomain, $contentFolder, $validationFolder = switch ($Domain) {
+    'Texture' { 'ProjectTexture', 'ProjectTextureGenerate', 'texture', 'Patterns', 'TexturePatternGeneration' }
+    'Surface' { 'ProjectMaterial', 'ProjectMaterialSurfaceGenerate', 'material', 'Surfaces', 'MaterialSurfaceGeneration' }
+    'Mesh'    { 'ProjectMesh', 'ProjectMeshGenerate', 'mesh', 'Modules', 'MeshModuleGeneration' }
+}
+$manifestFolder = $contentFolder
 $isTexture = $Domain -eq 'Texture'
-$domainName = if ($isTexture) { 'ProjectTexture' } else { 'ProjectMaterial' }
-$commandletName = if ($isTexture) {
-    'ProjectTextureGenerate'
-}
-else {
-    'ProjectMaterialSurfaceGenerate'
-}
-$scratchDomain = if ($isTexture) { 'texture' } else { 'material' }
-$contentFolder = if ($isTexture) { 'Patterns' } else { 'Surfaces' }
-$manifestFolder = if ($isTexture) { 'Patterns' } else { 'Surfaces' }
-$validationFolder = if ($isTexture) {
-    'TexturePatternGeneration'
-}
-else {
-    'MaterialSurfaceGeneration'
+if ($Domain -eq 'Mesh' -and ($CleanupOrphans -or $LayoutReceipt -or $PatternTestRoot)) {
+    throw 'Mesh generation accepts module definitions only.'
 }
 $isTest = -not [string]::IsNullOrWhiteSpace($TestRoot)
+if ($Domain -eq 'Mesh' -and $InjectFailure -and -not $isTest) {
+    throw 'Mesh fault injection requires a disposable test catalog.'
+}
 if (-not [string]::IsNullOrWhiteSpace($PatternTestRoot) -and ($isTexture -or -not $isTest)) {
     throw 'A pattern test root is valid only for a Surface test run.'
 }

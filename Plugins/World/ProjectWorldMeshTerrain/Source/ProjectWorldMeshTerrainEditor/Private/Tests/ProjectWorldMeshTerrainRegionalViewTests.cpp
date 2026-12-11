@@ -35,7 +35,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "UObject/StrongObjectPtr.h"
+#include "Tests/ProjectEditorPlaySession.h"
 #include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -93,12 +93,6 @@ namespace ProjectWorldRegionalViewTest
         Test.TestTrue(TEXT("Known-bad controls leave every saved dependency unchanged."),State.Unchanged(Error));
         State.Receipt->SetBoolField(TEXT("refusal_controls_passed"),!Test.HasAnyErrors());return !Test.HasAnyErrors();
     }
-    class FStart final : public FStartPIEForAutomationCommand
-    {
-        TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-    public:
-        explicit FStart(const FRequestPlaySessionParams& Request):FStartPIEForAutomationCommand(Request),Settings(Request.EditorPlaySettings.Get()) {}
-    };
     class FObserve final : public IAutomationLatentCommand
     {
         TSharedRef<FState> State;bool Tested=false;
@@ -179,7 +173,7 @@ bool FProjectWorldRegionalViewTest::RunTest(const FString&)
     FRequestPlaySessionParams Request;Request.EditorPlaySettings=Settings;Request.bAllowOnlineSubsystem=false;
     Request.GameModeOverride=AGameModeBase::StaticClass();
     Request.StartLocation=FVector(Start[0]->AsNumber(),Start[1]->AsNumber(),Start[2]->AsNumber());
-    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStart>(Request));
+    FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FObserve>(State));
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FEndPlayMapCommand>());
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FCleanup>(State));return true;

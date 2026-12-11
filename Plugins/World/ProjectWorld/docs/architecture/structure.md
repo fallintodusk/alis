@@ -35,6 +35,7 @@ Manhattan data and engine-specific terrain adapters stay outside this component.
 | Part | Responsibility |
 |---|---|
 | `ProjectWorld` | Runtime contracts, services, and reusable actors |
+| World cell feed | Commits available-cell revisions and publishes notifications through [ProjectMessaging](../../../../Foundation/ProjectMessaging/README.md) |
 | `ProjectWorldEditor` | Producer-neutral canonical-input realization, transactions, registry, and editor validation |
 | `ProjectWorldRoadEditor`, `ProjectWorldWaterEditor`, `ProjectWorldVegetationEditor`, `ProjectWorldGameplayEditor` | Layer-owned settings, hashing, realization, artifacts, and verifies |
 | [Building realization](../../Source/ProjectWorldBuildingEditor/README.md) | Building massing and qualified isolated modular-assembly composition |

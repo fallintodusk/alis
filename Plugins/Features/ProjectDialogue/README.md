@@ -12,7 +12,7 @@ Universal data-driven dialogue system for any actor (NPCs, objects, terminals).
 ## Data Flow
 
 ```
-DLG_*.json (ProjectObject/Content/) -> Generator -> UDialogueTreeDefinition (same dir as JSON)
+Dialogue JSON (ProjectObject/Content/) -> Generator -> UDialogueTreeDefinition (same dir as JSON)
                                                           |
                                                   UProjectDialogueComponent
                                                           |
@@ -124,24 +124,24 @@ Validate after any rename:
 python scripts/ue/check/gameplay/projectmind/validate_data.py
 ```
 
-Pre-commit hook (`.githooks/pre-commit`) runs this automatically when
-`DLG_*.json` or `dialogue_thought_mappings.json` are staged.
+The pre-commit hook runs this check on staged plugin Data or Content JSON.
 
 ## JSON Data (co-located with objects)
 
 Dialogue JSON files live alongside their owning entity in `Plugins/Resources/ProjectObject/Content/`.
-Files use `DLG_` prefix so the generator can distinguish them from object definitions.
+The declared schema selects the dialogue writer. Tree IDs retain their established format across source renames.
 
 - Schema: `Data/Schemas/dialogue.schema.json`
-- Object dialogue: `ProjectObject/Content/.../DLG_<name>.json`
-- NPC dialogue: `ProjectObject/Content/Human/<NPC>/DLG_<name>.json`
+- Object dialogue: `ProjectObject/Content/.../<name>.json`
+- NPC dialogue: `ProjectObject/Content/Human/<NPC>/<name>.json`
 - See [ProjectObject](../../Resources/ProjectObject/README.md) for content hierarchy
 
 ### Schema validation
 
-Every `DLG_*.json` file MUST include a `$schema` field pointing to the dialogue schema
-via relative path. This enables IDE-agnostic validation (VS Code, Rider, etc.) without
-any editor-specific configuration.
+Every dialogue source declares the dialogue schema with a relative `$schema`.
+The shared reader uses it for discovery and validation. Choose a descriptive
+filename and keep the dialogue `id` stable so existing soft references resolve.
+[Generator authoring workflow](../../Editor/ProjectDefinitionGenerator/README.md#schema-based-registration-recommended)
 
 ```json
 {
@@ -151,8 +151,7 @@ any editor-specific configuration.
 }
 ```
 
-The `id` field uses `DLG_` prefix (matching filename) for quick asset type identification.
-The generator ignores `$schema` during parsing.
+Use the `DLG_` prefix for dialogue IDs to follow the asset naming convention.
 
 ## Key Files
 

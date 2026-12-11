@@ -2,6 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "DefinitionJsonParser.h"
+#include "DefinitionFieldMappings.h"
 #include "Data/ObjectDefinition.h"
 #include "Data/LootProfileDefinition.h"
 #include "Audio/AudioPresetDefinition.h"
@@ -21,6 +22,15 @@ DEFINE_LOG_CATEGORY_STATIC(LogDefinitionJsonParser, Log, All);
 // Handles: FVector/FRotator string parsing, TSoftObjectPtr/TSoftClassPtr path normalization
 namespace
 {
+	void AssignItemTextKey(const FJsonObject& Item, const TCHAR* JsonField, FName ObjectId, const TCHAR* TextField, FText& Imported)
+	{
+		FString Value;
+		if (Item.TryGetStringField(JsonField, Value) && !Value.IsEmpty() && !FTextStringHelper::IsComplexText(*Value))
+		{
+			Imported = FText::ChangeKey(TEXT("ProjectObject.Item"), ObjectId.ToString() + TEXT(".") + TextField, Imported);
+		}
+	}
+
 	bool ParseGameplayTagContainerField(
 		const TSharedPtr<FJsonObject>& JsonObject,
 		const TCHAR* FieldName,
@@ -400,13 +410,11 @@ bool FDefinitionJsonParser::ParseJsonToAsset(
 	// Other types: auto-parse using FJsonObjectConverter
 	// -------------------------------------------------------------------------
 
+	const auto Callback = FJsonObjectConverter::CustomImportCallback::CreateStatic(&CustomJsonImportCallback);
 	const bool bIsObjectDefinition = TypeInfo.DefinitionClass->IsChildOf(UObjectDefinition::StaticClass());
 
 	if (!bIsObjectDefinition)
 	{
-		FJsonObjectConverter::CustomImportCallback Callback =
-			FJsonObjectConverter::CustomImportCallback::CreateStatic(&CustomJsonImportCallback);
-
 		if (!FJsonObjectConverter::JsonObjectToUStruct(
 			JsonObject.ToSharedRef(),
 			TypeInfo.DefinitionClass,
@@ -440,10 +448,6 @@ bool FDefinitionJsonParser::ParseJsonToAsset(
 	// -------------------------------------------------------------------------
 	if (UObjectDefinition* ObjDef = Cast<UObjectDefinition>(Asset))
 	{
-		// Reusable callback for auto-parsing nested structs
-		FJsonObjectConverter::CustomImportCallback Callback =
-			FJsonObjectConverter::CustomImportCallback::CreateStatic(&CustomJsonImportCallback);
-
 		// Reset optional spawn settings to avoid stale values after regeneration.
 		ObjDef->SpawnClass.Reset();
 		ObjDef->AttachToComponentTag = NAME_None;
@@ -697,6 +701,8 @@ bool FDefinitionJsonParser::ParseJsonToAsset(
 				ItemObj->ToSharedRef(), FItemSection::StaticStruct(), &ItemData, 0, 0, false, nullptr, &Callback))
 			{
 				ParseGameplayTagContainerField(*ItemObj, TEXT("tags"), ItemData.Tags, Asset->GetName());
+				AssignItemTextKey(**ItemObj, TEXT("displayName"), ObjDef->ObjectId, TEXT("DisplayName"), ItemData.DisplayName);
+				AssignItemTextKey(**ItemObj, TEXT("description"), ObjDef->ObjectId, TEXT("Description"), ItemData.Description);
 
 				// Normalize GrantedAbilities (class paths - /Script/ passes through)
 				for (FSoftClassPath& ClassPath : ItemData.GrantedAbilities)
@@ -869,6 +875,11 @@ bool FDefinitionJsonParser::ParseJsonToAsset(
 
 		UE_LOG(LogDefinitionJsonParser, Log, TEXT("[%s] ObjectDefinition: %d meshes, %d capabilities, %d sections"),
 			*Asset->GetName(), ObjDef->Meshes.Num(), ObjDef->Capabilities.Num(), ObjDef->Sections.Num());
+	}
+
+	if (!ApplyDefinitionFieldMappings(TypeInfo, JsonObject, Asset, Callback, OutError))
+	{
+		return false;
 	}
 
 	// Call custom parser if provided (works for both modes)

@@ -5,7 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "Widgets/ProjectUserWidget.h"
-#include "ProjectVitalsComponent.h"
+#include "VitalsEnums.h"
 #include "Interfaces/ProjectViewModelConsumer.h"
 #include "W_VitalsHUD.generated.h"
 

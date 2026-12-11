@@ -4,7 +4,7 @@
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Environment/Hazard/AUDIO_SniperZone.uasset",
       "artifact_sha256": "7c141def8210a7cd9d9b6938389326ff55132c1eb25343f968c2608d57c36fc1",
-      "asset_class": "AudioPresetDefinition",
+      "asset_class": "/Script/ProjectObjectCapabilities.AudioPresetDefinition",
       "package_name": "/ProjectObject/Environment/Hazard/AUDIO_SniperZone",
       "schema_path": "Plugins/Gameplay/ProjectObjectCapabilities/Data/Schemas/audio.schema.json",
       "source_json_hash_md5": "d2ac360fdeed4708b55f7c097479a731",
@@ -13,38 +13,38 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Environment/Hazard/GasCloud.uasset",
-      "artifact_sha256": "c8abb246a6a20ff4bc970e57edeff5627ea891d81b22e04bc5976d0740e68cde",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "28f1bcb2e8c4f81577980117d99b0e42b91a1e04e0b9889b8707c07b43f10171",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Environment/Hazard/GasCloud",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "aee855fb63a112df6b06be910a02b2fb",
+      "source_json_hash_md5": "3d22e75a3e490752c918d4f8fe81789e",
       "source_path": "Plugins/Resources/ProjectObject/Content/Environment/Hazard/GasCloud.json",
-      "source_sha256": "9c3b4b43ab83397e2de422f7dfac8f8a3f97d1f33933fd9ac4dd8931b147c48c"
+      "source_sha256": "1b5832e240ace1c164b57562f4b0d451f17e5fec2aaf775fcf75c15145aff34a"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Environment/Hazard/SniperZone.uasset",
-      "artifact_sha256": "10b768132668af69a0d7d7d93279f2ace3734073d1857ba9169adb31d972f450",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "2f37cd6ca51e4c1cd8b0e7daad16adc4cb71deaa7e59452777184f9dd3d52b57",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Environment/Hazard/SniperZone",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "a406337bc0f9a1c3cad7012fe5237e20",
+      "source_json_hash_md5": "804a8b08db33e7e9e2bd531440ad130a",
       "source_path": "Plugins/Resources/ProjectObject/Content/Environment/Hazard/SniperZone.json",
-      "source_sha256": "5e303ec23f684dac58633385f4ddc5cc7cc900bb727fb3bb91f585e1858776ce"
+      "source_sha256": "f2052c190db57e1576d451ebeb144ff505d5fa3fc629f392870e533098099355"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/DeadJunky/Loot_DeadJunky.uasset",
-      "artifact_sha256": "aebd361986185634dea1a942c85a3ed3b07b163833e6187d4102f076c09c2dfa",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "942e5f08034c0da3f4ea16c02576e39fb726be9f4a24411c7041a0d3f3d20835",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Human/DeadJunky/Loot_DeadJunky",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "eb31bbbb4d5bca5ed048def796e7186d",
+      "source_json_hash_md5": "927f2d6373a2ed65081cda5dfb5bdd32",
       "source_path": "Plugins/Resources/ProjectObject/Content/Human/DeadJunky/Loot_DeadJunky.json",
-      "source_sha256": "25ab9a23514ea083b057afee9ea1ce1b869e697ad1308eb3fc0ddd25df6163a3"
+      "source_sha256": "f518a7d6e183e9c3b9394bf3aee00948caec64f15600e4a2efdc5ac8c9f869a6"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_Cigarettes.uasset",
       "artifact_sha256": "68f01425540d57c59f244071c40ae14620be0484c7b708083723624d8330f37d",
-      "asset_class": "DialogueTreeDefinition",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/Human/GrandPa/DLG_GrandPa_Cigarettes",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
       "source_json_hash_md5": "1a6482d91c9169f4c1c46c7b04b8c4c4",
@@ -54,7 +54,7 @@
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_Entry.uasset",
       "artifact_sha256": "e95bd31cfd9eb4de65928ea6bb5a6fff529f9cc96a18118ff2e643425e46ba23",
-      "asset_class": "DialogueTreeDefinition",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/Human/GrandPa/DLG_GrandPa_Entry",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
       "source_json_hash_md5": "f1f35bb51375d25f272869855dffdbe7",
@@ -64,7 +64,7 @@
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_FamilyApartment.uasset",
       "artifact_sha256": "437f18f5e9e52727d10c6f5a148ec847b92269cd602de8f733cf9383220cdf2e",
-      "asset_class": "DialogueTreeDefinition",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/Human/GrandPa/DLG_GrandPa_FamilyApartment",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
       "source_json_hash_md5": "dd8a9559f210838c6418bc68765b5c43",
@@ -74,7 +74,7 @@
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/DLG_GrandPa_Inside.uasset",
       "artifact_sha256": "8fff2c1bd3eb7edbe10ba402318588b1f2c89cb3b39fbd3e3a4156f0c3478e8f",
-      "asset_class": "DialogueTreeDefinition",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/Human/GrandPa/DLG_GrandPa_Inside",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
       "source_json_hash_md5": "2d32d8ae192f39fe449ec791ad30236c",
@@ -83,18 +83,18 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/GrandPa.uasset",
-      "artifact_sha256": "df6c3dde898be030e827e38c95dc0df7b06fa7428bea8aa93e397881ebff4b7b",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "4d322336e00d9c5d6f79b990594ca0dcf1f68974f57c04c20f2c7a0b8139cee2",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Human/GrandPa/GrandPa",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "06782d4605aec77823e2a28d9d02644d",
+      "source_json_hash_md5": "bf1fbf91897b0c402c738daddbe77de7",
       "source_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/GrandPa.json",
-      "source_sha256": "ee90cd9cf49589aa24604a8d6fe8fb08c3ad9529ccd3fefb17c67e51b716714f"
+      "source_sha256": "e9385824fc201150e10bf9f1858669969d2f76d6563e0a6460c859bc0901de34"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/Hero/Hero.uasset",
-      "artifact_sha256": "5cd199e3bf8db7c8173344a9208d80b1a768aa10b0d945508fd3f961c3260b4b",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "a86d415deadc0fbe55de5a2893a45b102b7b6957be63923ad94a34c589e57748",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Human/Hero/Hero",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "32faf58117dcd3b06f6d144b6481dca3",
@@ -103,48 +103,48 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/EngineeringSystem/ElectricalInfrastructure/DistributionPanel/ElectricPanel_Entrance.uasset",
-      "artifact_sha256": "ee39a75b460a0e6b83aef0f3ee22f2ee07614e2787268e6540a42a31ccaeee3a",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "b5b5ed0fd5e32f4a169c5b561d6c4c198d09d94d53a62374589b89304a28dd16",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/EngineeringSystem/ElectricalInfrastructure/DistributionPanel/ElectricPanel_Entrance",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "0ee04bfe75a7f42f91cda68dbc6d3e18",
+      "source_json_hash_md5": "93470339dfecf23f8e4fec99be88b11d",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/EngineeringSystem/ElectricalInfrastructure/DistributionPanel/ElectricPanel_Entrance.json",
-      "source_sha256": "4ad792781b890cda017ed99874288f444f6c2675261ab407c7673c85d9c53270"
+      "source_sha256": "b0701f4d0432d30c1f50c3530b31e5328d0ff7c5ee69290e68106e2edddbb13c"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Accessory/Key/KeyLuxuryApartment.uasset",
-      "artifact_sha256": "c57fca67be8e6d5094d9161bb96770b0db957bc2985a72685154e32578258c38",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "dbcd068ce6392fbe526f7d173a98583446777fc9af80e82dd9c1b418d37b31f2",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Accessory/Key/KeyLuxuryApartment",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "e8eedbeb963f599aa914a759d64273d1",
+      "source_json_hash_md5": "204013eea011c3199437de0fd587e1b8",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Accessory/Key/KeyLuxuryApartment.json",
-      "source_sha256": "dff82eaba8f8cb3ac3de659e5a03f7805dbf7bc69256a5133865e88b26c753cf"
+      "source_sha256": "4b71cd57890db8cfaa0e2ec6327f7714045af98ff4c6667408596612602f0e58"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Accessory/Key/KeyPlayerApartment.uasset",
-      "artifact_sha256": "bad307c0a51e62c98b38ce6fd9392be765e00022586bb875dc103fe055cae0ef",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "a13d5ea0374807b151aafed42c5bb8050a4c10ad874485af01731ceac73ab7a7",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Accessory/Key/KeyPlayerApartment",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "44371345e38ad6bfc6a32a095d2a4f5d",
+      "source_json_hash_md5": "5d44df9582b7bdc9934f2bb79563e57a",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Accessory/Key/KeyPlayerApartment.json",
-      "source_sha256": "61613edd5c2ca18c9a207026c819ae449b86c504d37e7617d383bd5627fde22e"
+      "source_sha256": "3fe606260c07b825c75a0670fee045448757d2400edd69144a1c913aef4feb37"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige.uasset",
-      "artifact_sha256": "dc79609fe788fd03384627a5fe0a8d5d5de62e2facfb61d031110feabd2f8eac",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "01ddb385487e348776309816450e6b8379c8e566e182cecbfaccbdf62dca2ae3",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "81bf2ea3b6103ef22a1b2c509520b6b5",
+      "source_json_hash_md5": "f09ba01d19534b25ebef519a47dd1fb2",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige.json",
-      "source_sha256": "1ea7f5e0d1693fabe47ebcda64513d0a356243cd0aa73e46c18339abd6c1e1f2"
+      "source_sha256": "98fa85e0855ab11e6f2e2186a04b57bf6cd2c523a7ab51615b5b6b5fba8bf383"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige_Angled.uasset",
-      "artifact_sha256": "987ad44ba4dc2a301313926425808856386d85ba0e78e0842a4baf6b4d932c85",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "093d37ed40956492b3225cbdddab5efffcdaf0d49aa96c49f040195709066fff",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige_Angled",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "81f755d678e47999d1c5e0add8a45c70",
@@ -153,38 +153,38 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown.uasset",
-      "artifact_sha256": "6d7b7ac31f5de6478ec05c0121b2721f7fc49b86373f70b393466da982480c68",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "f20cd70ed8622d9af653419cee14d8efdb1d066bc13ba8e2a79eb3ad2a8cc8ab",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "fcbb53c8b8e86018ead569cf0805431a",
+      "source_json_hash_md5": "74bf075e51a42395e759722f98c289b2",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown.json",
-      "source_sha256": "99749446ba703e985562073535bf2a61ecf598475befbd0ea8af63b91856f3b7"
+      "source_sha256": "0ab73c33c4c96f339a306db6645187b817704b3f8138c94fde6d133d4d5888bb"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown_Reverse.uasset",
-      "artifact_sha256": "1f93ac063f923fe77111091ca3a26217550e4c9249c99125d8156b7cc22a583b",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "36db44aa41aabe6d96feb36f0a8cd85d08e16cd4f58a2de26f5a8a54a5c42494",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown_Reverse",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "6d3ce25716bfccdd50df5d2a466ec101",
+      "source_json_hash_md5": "f5e39652cb28e1a285e7885364dc7bdf",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_2/ComplexDoor_Inner_Brown_Reverse.json",
-      "source_sha256": "175e3f7e9dbdae7711f346818b3b41bdd9e45c9e00b645d88ca52657b96d64f6"
+      "source_sha256": "cc79d5306878866726b07acbc29c9270101261c85df6a08b9caa5dd665958345"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Frame/ComplexFrame_Inner_4_Slide/Door_Slide.uasset",
-      "artifact_sha256": "1295aff3127a45fa2a743050e5066bf886641df462d503229e99eabe3dd8a943",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "672469a6fd6924f31f6376b4f33a4bce58737bb974ec5d4a134fe31bf96f30e9",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Indoor/Inner/Frame/ComplexFrame_Inner_4_Slide/Door_Slide",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "faef545dfe1e5c53cd1f71d686bd9241",
+      "source_json_hash_md5": "348798f33a5499e94945cd46406d7799",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Frame/ComplexFrame_Inner_4_Slide/Door_Slide.json",
-      "source_sha256": "22a845d40f1d9f35e8b9c39acd72bd7b3419b6ee17b9b99b0963fc7fdbc4d3c4"
+      "source_sha256": "7960eca77d711a4457bf56681b2c9f56262267691e229f5878b54e3e90174fdd"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Outdoor/Entrance_1/Door_Shop.uasset",
-      "artifact_sha256": "a19603ada5f2812706c743af95c1eda76bb42a2acaaf1ea19c8cac0a602c389a",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "7e389e0ceabae390d06f5b72074cb553b5a7b5ec88abef69760d11336c270804",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Outdoor/Entrance_1/Door_Shop",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "4fbacc739abf9c3978dc5270126d5271",
@@ -193,48 +193,48 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Outdoor/Entrance_Intercom/Entrance_Intercom.uasset",
-      "artifact_sha256": "f6e6195e2761be09b36d8484b99e6b927dd0804a11661d789c635ca107ff8ada",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "4a2961fc120324652c83859d59860c2fc8ca40b85c5eae58b40d79464fa81e26",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Outdoor/Entrance_Intercom/Entrance_Intercom",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "6be97aa644737c3341260b95e23916fb",
+      "source_json_hash_md5": "63ad3fc243df026e942921b6b408f052",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Outdoor/Entrance_Intercom/Entrance_Intercom.json",
-      "source_sha256": "4258c2b143f731cae0afdde66fa8b96d955cb7fb5a16aa3600fdbf7ceac416a0"
+      "source_sha256": "68592fc57449825c29b2e61bce2924d12435c1f9eb72e1aa3a5c7ac249eb1524"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_FamilyApartment.uasset",
-      "artifact_sha256": "5f7a25f7494618267d8d9fac3cce37750007f6dd763395a03f25d2a857d75d0e",
-      "asset_class": "DialogueTreeDefinition",
+      "artifact_sha256": "194bc23e43369d54766952141bc67492fae8a49604b972769b1a2864fd2ea1fc",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_FamilyApartment",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
-      "source_json_hash_md5": "6845109fac83cf241592c201c9baef1c",
+      "source_json_hash_md5": "6308b8c5633395df59d52a68f2e627ff",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_FamilyApartment.json",
-      "source_sha256": "306d8a449099f944a272a24684cb124a990bed9d9fcb3897870c4a907d0d3fa8"
+      "source_sha256": "11c258a27ace3bff02e11f9e4ccec81e3ade444a294b6cf357a54ba43ccd41e8"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_Handyman.uasset",
-      "artifact_sha256": "e71c39d3de7faf5bbbac718c58dc826c8ed1127694a3353094c92704a8c902d9",
-      "asset_class": "DialogueTreeDefinition",
+      "artifact_sha256": "845a6e447fbcb8c63969899b1ac67d3ec7d1412f0ab95bb0d99b73021eb3ae39",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_Handyman",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
-      "source_json_hash_md5": "758675be6ba59ca33789f2b156ee6caa",
+      "source_json_hash_md5": "a48630b51db7747cf4e4c2ce2ab0ef36",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_Handyman.json",
-      "source_sha256": "8526cd704fd6099da2f9b6ea5d878a191dcc6f6c6468dcd48b6a0d93ce0675fa"
+      "source_sha256": "a4f7b7e164b12416ee946204a8545409b1f618a76ae4fbc7b2b3bf7f87f727d6"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_LuxuryApartment.uasset",
-      "artifact_sha256": "d42b0994d7ffa2dea7e17e8e06ecbf16cb52fe0cac7f51e87942057cc6ff896d",
-      "asset_class": "DialogueTreeDefinition",
+      "artifact_sha256": "8c59b7d0eb94d03ea5f0282f854d5cfc569f136c886ed5275ca3f4445b330872",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_LuxuryApartment",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
-      "source_json_hash_md5": "b067bd7e843c5a0ae63cc4557580e3bf",
+      "source_json_hash_md5": "476ae40ba07259d90bd663b2bd77c955",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/DLG_Door_LuxuryApartment.json",
-      "source_sha256": "30a7bbe30bb68a7501c02feaeccd474c40f9f967c6c76bfcd148509a4c84a572"
+      "source_sha256": "2b2e427af7cb35080eb2375ba7a8ede0f9d4a60b589c5d6a11b902a0ab15829c"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/Door_FamilyApartment.uasset",
-      "artifact_sha256": "b11f818522bf48e9ee23b7605be405a28c658a7d8e34a8c929d1ce9ed25227d7",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "cddecadd2aabba285325ad35975e496adec02799cb1b5f53b110f500750fda03",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Scenario/Door_FamilyApartment",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "2981f9271cf2c0a8a04d027c8fde37e8",
@@ -243,8 +243,8 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/Door_GrandPa.uasset",
-      "artifact_sha256": "fd40adb19ea93392391f254e41509bc4c17a52bab261815d8d8284ad72cde25b",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "4fd792694105820f1086561c90f80e4dedb43c22ab7c23d36f5a096b1a7fc798",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Scenario/Door_GrandPa",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "84157f953932e6ca20086387b0958bec",
@@ -253,8 +253,8 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/Door_Handyman.uasset",
-      "artifact_sha256": "d45bdef75f1027d1daa91627104df507239460afe2e2f2f61c3b06abf40912be",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "6f50f68c94d447e94e20f7c1498de45493617e56ea8b30953199e12fac9bd23a",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Scenario/Door_Handyman",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "cfa4f50fee04d0549aceea2fe99d4f67",
@@ -263,8 +263,8 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Door/Scenario/Door_LuxuryApartment.uasset",
-      "artifact_sha256": "7766f74e879beeb9ead713970388f82dbad9a49e8e041d2fdebf6cdc3dc16ece",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "3f4582ba0c58ddac700289a283afffbe8d6f92e0145f925924c18866c8298a34",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Door/Scenario/Door_LuxuryApartment",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "2322146e339dbe508c31da346501fcab",
@@ -273,328 +273,328 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/BalconyFrame/Complex/Complex_1/BalconyFrame_Complex_Plastic.uasset",
-      "artifact_sha256": "58c7cd6eb409b157c41ca9bbb62930130966b356c48e920ad50e42d0987502c9",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "5510fc13e185209eb8d3998bc5d7635ec7d8e72c5742e138a3ab90d2aa1fa790",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Window/BalconyFrame/Complex/Complex_1/BalconyFrame_Complex_Plastic",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "27b29dd4d614b1454c6838160233fa51",
+      "source_json_hash_md5": "d9d8609e2b767c034bf65f2b6cbe8bc5",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/BalconyFrame/Complex/Complex_1/BalconyFrame_Complex_Plastic.json",
-      "source_sha256": "1b9e75be8d5270d01f3afec11c7aef0a8aac4d9bd6c07955a5c34b591b5bb94a"
+      "source_sha256": "b0a565f61ebb1194fc044a1c551ac0a7ec455920defdf7a5685cc6b8b7ae7097"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/BalconyFrame/Simple/BalconyFrame_Plastic/BalconyFrame_DoubleGlazed_1/BalconyFrame_DoubleGlazed_Left.uasset",
-      "artifact_sha256": "6640943d0b85f7a19dc80db380e25ef42684c358d3e8ffb512d6c77306eecfe2",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "08da990af557253c1bfe1168df2839f41073935f6f32815e002bb25a25c157ba",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Window/BalconyFrame/Simple/BalconyFrame_Plastic/BalconyFrame_DoubleGlazed_1/BalconyFrame_DoubleGlazed_Left",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "675e1897fbfa77cb6246ddeffa28de4c",
+      "source_json_hash_md5": "1d96d9acfcc16e52f6d50daa69c7b645",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/BalconyFrame/Simple/BalconyFrame_Plastic/BalconyFrame_DoubleGlazed_1/BalconyFrame_DoubleGlazed_Left.json",
-      "source_sha256": "4e14ba7bcc60a6629a3ba94af9634fe21048ef2db896121c5257fc9a856667a1"
+      "source_sha256": "4b6ebf2fb286e5e29e6e03a5d60ca15920f9582c64bad6306b92127f82b9cf9d"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/BalconyFrame/Simple/BalconyFrame_Plastic/BalconyFrame_DoubleGlazed_Wooden_1_Left/BalconyFrame_DoubleGlazed_Wooden_Left.uasset",
-      "artifact_sha256": "e075a8dd7eb7987fa9c759daaf8c0766c0e032f9749e69237d7a9206c673edbc",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "49281cd6e58a76d11047d739d42c66083824c02463cf1cba14e749a91ed6ad2d",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Window/BalconyFrame/Simple/BalconyFrame_Plastic/BalconyFrame_DoubleGlazed_Wooden_1_Left/BalconyFrame_DoubleGlazed_Wooden_Left",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "a0f95157b5bcf5902df1bbf68cedd511",
+      "source_json_hash_md5": "6a77a1a838e69f8afa7bcdf52d121e11",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/BalconyFrame/Simple/BalconyFrame_Plastic/BalconyFrame_DoubleGlazed_Wooden_1_Left/BalconyFrame_DoubleGlazed_Wooden_Left.json",
-      "source_sha256": "be07a5ceba7f38bed3602bdf32a8d90851322e6cb31951241e86d767910569e3"
+      "source_sha256": "a7e06287ce7c30175d64311660e1be63e69d0cf5ad9954ed9cae48282f70db06"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Plastic/Window_Plastic_Large/Window_Plastic_Large.uasset",
-      "artifact_sha256": "96211d94c2b7f5d1d2b0904c7f7acfe26e2d7e6c72cb33fb126b67fdeb95318c",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "412e52a8df9e8edbeefce8987f2b41dbc0c42804e656c785209caeb664da9717",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Plastic/Window_Plastic_Large/Window_Plastic_Large",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "948bf550be2a2aec96af823c1a4106df",
+      "source_json_hash_md5": "63a8367bbeb6cfcb30e2ed5a92100d8f",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Plastic/Window_Plastic_Large/Window_Plastic_Large.json",
-      "source_sha256": "da6dbe44e3295423c4f5f0dcd27f6f69370b192b381e307a387e82fe5736a89d"
+      "source_sha256": "66060b46b55b0ce0b485e5ad1eec2beaba4871f11798c0d5f906a6081d00893b"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Plastic/Window_Plastic_Small/Window_Plastic_Small.uasset",
-      "artifact_sha256": "2eb3bd4dfe32b289a576e05a0c69200c4ae4921fd336059adc7ab9b482dd06f1",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "ef80ce5ab5e8abeac1bde9704c77d4bafe63d4193a07ef0a9c61b12fe49476c3",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Plastic/Window_Plastic_Small/Window_Plastic_Small",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "4e08a28b4a60824a298b02948420e57a",
+      "source_json_hash_md5": "43a6e03bf6278385df25b02a7cc2ebb0",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Plastic/Window_Plastic_Small/Window_Plastic_Small.json",
-      "source_sha256": "4834fa9250d4a38dcc818ccf49bcb624be5ba2bb9e7fb718feb13adc4d1fc28c"
+      "source_sha256": "f529505780996072921e54327d06e957b58e3e884ffd50d892c712f8974ea65a"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Wooden_Left/Window_Wooden_Small_Left.uasset",
-      "artifact_sha256": "b7b25ecc0e6f12d7704d7f4cd0daff9e9ebb0a01242166212456796277d5cc28",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "ad472061c3db703034c1100ae80f50b1bd03057396a8d95ccab164172755f8c0",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Wooden_Left/Window_Wooden_Small_Left",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "61abeb0da83710bfa93a6a91a8186d63",
+      "source_json_hash_md5": "4971d8e7f82c23d9a9c8eea6d710f7d1",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Fenestration/Window/SimpleFrame/Window_Wooden_Left/Window_Wooden_Small_Left.json",
-      "source_sha256": "c7befc60100c4fdd08ad5ce348b93f151194e5c70afd508638af63a30d1c28a3"
+      "source_sha256": "ca06f19cc622789080bd6208918b3120a7231f7c2d58fb110c8d6a48cc2bba81"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Sanitation_Hygiene/SanitaryWare/Toilet/Toilet_4/Toilet_Base.uasset",
-      "artifact_sha256": "79bac7061d68aeded6cf768c6c7445a67506043a87d90c6e4ec37e60be0f2929",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "5b74d03ee0023eb280d0b48fb84bae280ebfe43ee636efb5f55a69010cadded5",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Building/Sanitation_Hygiene/SanitaryWare/Toilet/Toilet_4/Toilet_Base",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "6e06bdaed4cb997b27cd3fa7a13abb5e",
+      "source_json_hash_md5": "44f05f48f4929693ca6ab5ba1f18aca7",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/Sanitation_Hygiene/SanitaryWare/Toilet/Toilet_4/Toilet_Base.json",
-      "source_sha256": "912d8e22dfb435333dfde53d9b5248b34e56a7d68d9ceb0b0d197476eff900b2"
+      "source_sha256": "87cb06577640334ab7976a3f6ac2c2a76e216df259df047f47cc8747cfa7135e"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Clothes/Head/Cap.uasset",
-      "artifact_sha256": "7c197336bc1629776596aea6a87108e5a1b9233cf0566ea4b96fb3c3a831a907",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "8ea6bc9294175d7f713a9201ed8db5024b1ad65183895808de7038d87e20041d",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Clothes/Head/Cap",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "efdc7ab68bfb7e7530c26705bf2b264e",
+      "source_json_hash_md5": "62506eeb147c4d5250d42c9563294a9e",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Clothes/Head/Cap.json",
-      "source_sha256": "629fc56a6e73eaccb2ec9903ad0f8433df3d974af25748441c0a8876a1a3db14"
+      "source_sha256": "4e661d8bf6b2df2fba35a5a78819d5120914f61914aaad6e2bf917ae998d2a65"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Relax/Cigarette/Cigarette.uasset",
-      "artifact_sha256": "3d2a3d71ee93cf2737a54e561b3354c828b7dbe9f65146ee2497d0508660c5ba",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "4aa28accb4fe6dc1038a39ca274e7f905f25064a36a267561f230a92e742c1ce",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Relax/Cigarette/Cigarette",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "b25a9dca70dd12c40ce7a3b1bae6defa",
+      "source_json_hash_md5": "c94575e3e326b94cfead0d509d5456de",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Relax/Cigarette/Cigarette.json",
-      "source_sha256": "0a3f83ee3fadc10d11b513025346a73175defc53d3ba9cff3a317921766c1a66"
+      "source_sha256": "f3beb1f74f179604403cd0865c5eb94b0c1cd857e9dbec869a7dd930437c79de"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Relax/Cigarette/CigarettePacket.uasset",
-      "artifact_sha256": "d62854eebf5d09d36bdbdbcf321e3bc17931bdff946fbb4c7813bdbbac6cc190",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "11f56bf7c6126d634356211dd8caad5b498f834764a77287eb3c2790c59ffe28",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Relax/Cigarette/CigarettePacket",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "ffeaf903a0891f8fa81f46a8ef58e0cb",
+      "source_json_hash_md5": "e923270479090066c53705dac80930e1",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Relax/Cigarette/CigarettePacket.json",
-      "source_sha256": "beeb961ad11ae7b08b224a869a3801053024246c0272e90d4e4af6b3a8b59850"
+      "source_sha256": "f05a01ab3bf86ab4f2f9adfbc2e474602701236d9c4d4c89c137428d9c6878e6"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Health/Medical/EmergencyMedkit/EmergencyMedkit.uasset",
-      "artifact_sha256": "3cac0d9511548d2dd790f0716a919e68146c1560f5020a103e40761043d12593",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "0e2546a471e98476267f35dbbf8f325d266e63112960e3cf2a8e32236505f8cf",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Health/Medical/EmergencyMedkit/EmergencyMedkit",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "cb018317a10e3ddb970cf6e549eeecc0",
+      "source_json_hash_md5": "c08d32f90493712bd8d54ee4f2536762",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Health/Medical/EmergencyMedkit/EmergencyMedkit.json",
-      "source_sha256": "eedcf783f0af8df7226449ed5c159d30eaef714d022c1fbf2b28100d5ae083e9"
+      "source_sha256": "072bbb13d5d781391fac665b49068d235b96addd38a018f98bba104c7304d683"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Health/Medical/Medkit/Medkit.uasset",
-      "artifact_sha256": "2c05c35bebcfc950c08b90c4971af31979168bcc086642a3afc92c91784a7017",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "d94edf978af25f3d4af2ac9e0194fb3e3235473bf3d52188b5ca41711ea50a0e",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Health/Medical/Medkit/Medkit",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "58337bfc0ef325363fec047aa915cc98",
+      "source_json_hash_md5": "273e89625da6e1a5258f12d65c511141",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Health/Medical/Medkit/Medkit.json",
-      "source_sha256": "3b4254f7090d504f23aff2ee0b6f3e6304155767d42bbec400238c9219405e55"
+      "source_sha256": "eaaddf853453a66ced271d07ca05ec5d5f4764beae9a928a4b28b71fb9fa7ddf"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/EmergencyWater/EmergencyWater.uasset",
-      "artifact_sha256": "0872746e919e20099e34a0d3aab89400efd09323cb4fdd3f6fe612e6eac3a0ab",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "dd365566898b4d13044315d7947a57b5afbc92833cf85246b3f52eb8e3fde7b5",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/EmergencyWater/EmergencyWater",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "884b7faf2ea4d4db2c99ca5e49616282",
+      "source_json_hash_md5": "9146e32c12bf3d70d59e68a1dcbfe3a8",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/EmergencyWater/EmergencyWater.json",
-      "source_sha256": "08c7d6d8f84dde94192c9a30d528e050be317d76e6c7f8d34492a697c01a02e9"
+      "source_sha256": "9c263a1fe4c98f397944d0bf26deca0a54cb063b1b66a2bb3a9b636173d4bd0f"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottle.uasset",
-      "artifact_sha256": "e176398a3966c6c65ae3f53b1fff9d8b5de3258337ea5f211a96486389b4b7e9",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "9a0ec539bf7f77d3275ecd9d020662c50f59082b71f54d9daa14b6df20431835",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottle",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "59e06fae8a7418906887164b98174bf4",
+      "source_json_hash_md5": "ff1a8342b3438bd20551fbe01f08898c",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottle.json",
-      "source_sha256": "1e55a5cb673772902e6a691b206a003fc1e1af70577cb0e64c9da797aafb522f"
+      "source_sha256": "8831faf0df1ddc9e8c4884e1d13077bcbb2b69948ef8b1050f768f90af85284c"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleBig/WaterBottleBig.uasset",
-      "artifact_sha256": "19da54a21a5a8f20e7cc6e013f8c2ae16f254e07f065e5f9c91a0889ec6262d3",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "aa91fa0ff26fcd4a32e14fc28d14adaa4127afe4c63cdc947213401174801567",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleBig/WaterBottleBig",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "39611a56eeaaf73f058fcd1a12235c69",
+      "source_json_hash_md5": "e4d7ee966b8cdbe1857620a051b5ab7e",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleBig/WaterBottleBig.json",
-      "source_sha256": "a75e3e7961734549155a8400f9db75e5ba6133c9b4ae3d70f65b3d43f056a10e"
+      "source_sha256": "3e2d437c245052762a61e29859178c8ce6ee460d9aa6ee51f4e44ae627e33741"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleMedium.uasset",
-      "artifact_sha256": "21f7afe54d2d6f1dee29281b4b04f27ae5cc23018c01fced8c51791b1095787e",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "c78f54473a3caf264c866cd169c48201b6d3fd90fb8d00e00af635fe9f928ff3",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleMedium",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "cefb29da7cbcc7133eecb904c7529e3d",
+      "source_json_hash_md5": "4d1eb8bce40a66f2060be48e280684d0",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleMedium.json",
-      "source_sha256": "3373423c7d589dabd2a29c12f09ee190a0b395592adb0b68ca613feb2ecd060c"
+      "source_sha256": "f5bc6e9a4c360e0171bad93757949ac2bff8378d9e840d30b0891421e6821959"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleSmall.uasset",
-      "artifact_sha256": "7f548e07212ae662f1d415956e81dbe04206a47da74a8c029260542b994e6b95",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "e8afe420ef5422fb922cf54b8313080e6e8faa2ff421fe4ce939e2b51dc063aa",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleSmall",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "58862f0d9e13fd51cf369167a5b74db7",
+      "source_json_hash_md5": "a97e710c57bcb68703b4cbbe1fb5131d",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Drink/WaterBottle/WaterBottleSmall.json",
-      "source_sha256": "e10a0a87f89f18ded5f2e3ff57f2b6c5d4c778f192390ced88499adaba847454"
+      "source_sha256": "4f005f84cc789dca953a423488b95aa33c778e55519f48d5fdf8b9bf179699f2"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Bread/BreadBlackQuarters.uasset",
-      "artifact_sha256": "fbf66a1fc5146e5c1001c33d63e42365ece443f19f4476698f00704d08ac873c",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "6b68d37d646e96b257aae6e4affd55010ff07628d6ca02c80ea6d870d2f46566",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Food/Bread/BreadBlackQuarters",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "90989871412a2cbc36d4eb556e9ffd1f",
+      "source_json_hash_md5": "98c5b60db3ca0096f2c294004dbb0d1b",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Bread/BreadBlackQuarters.json",
-      "source_sha256": "0e4f7dd1aeef589055f5062eab931e66fd321cc3b034c31a31950197fa233ee6"
+      "source_sha256": "423b487769daf358e8ddacb9942192e34098b77d0d548d74fae185f80c5f7e2a"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Bread/Bread_Slice/BreadSlice.uasset",
-      "artifact_sha256": "c67c4e2cb1c19c3470a36b59c4bc02397ff1ad6223602c413672723028416a9b",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "6d2d2e6868fb1fdf5d1e2b0a123f4633c583bb484ebb209df338faca0af47589",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Food/Bread/Bread_Slice/BreadSlice",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "3a12d07a316a179e6dfd23196abdd883",
+      "source_json_hash_md5": "d5304eab15ae670c4ca7ff2b6b0229d4",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Bread/Bread_Slice/BreadSlice.json",
-      "source_sha256": "1007886d3399cf1bfe1a441947621b510826764abffb0743e4af870bbb454e17"
+      "source_sha256": "edc8b5ce6b84cabefa147d8b4d4b6643c050a4acb214dc910aaf63a7b4e22538"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Can/FishPaste/FishPaste.uasset",
-      "artifact_sha256": "45afb6e2ca79aded4a07aa88d2caf33d0a778228b1e8391b101831774f272cc1",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "5a412b9a4b5833333900d4bd0e4ef4bf391e11ff00bb0a145b0c223f880ded65",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Food/Can/FishPaste/FishPaste",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "d540509e99d3af022138e626d9e9c7bb",
+      "source_json_hash_md5": "c096f2bdc99cfd7b48159af960f22962",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Can/FishPaste/FishPaste.json",
-      "source_sha256": "675dc8dc9361ec84c9bdeae6cf6bbb87788502c8c85541d9e97143e169c542f5"
+      "source_sha256": "d8a424ef3a5b5f724b88edcca86c25bd5ce99e63dcf40e0475db32f7c39c6897"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Can/Set_1/BraisedBeans.uasset",
-      "artifact_sha256": "a1869e60ce64d29b290a6d516cb065c6eb6fb532fe61d3ce3574b68b347ccfed",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "23254b9de9b6aa1ed9cba74d906d1514447e1f062a0655da34c546cb424ddc41",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Food/Can/Set_1/BraisedBeans",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "1df52c4506b489740194d09bfbde17ed",
+      "source_json_hash_md5": "35700a2cdcead324401436505fabf2f8",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Can/Set_1/BraisedBeans.json",
-      "source_sha256": "b4e37619d44ba1e1625a0d29e58e274b3029367c65fc9ea850077e084167a6f6"
+      "source_sha256": "98ac5bec3baec1eff61fcb6f3c5d316fba703aab5358912a177630bae1db0cfe"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Can/Set_1/ChiliConCarne.uasset",
-      "artifact_sha256": "d4abb66bb369e5d7ad414bf83ec93c701070dba0873588a9a94929eb5a41e320",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "a0738f6673eac7f6e27ea311c0f213fb04129497846268c0dd780ef3598f6f61",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Food/Can/Set_1/ChiliConCarne",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "5e885dc5f40d216933efa1d744a828fc",
+      "source_json_hash_md5": "d24b539d74d8cab80b9cbc6fcf2d68c1",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Can/Set_1/ChiliConCarne.json",
-      "source_sha256": "0a836414a31b7c5e35a52fcfb93ccbcb0975e79527fcd057560cbd7bb481d1ab"
+      "source_sha256": "c18b80dcabcbdf5902eb504b6a3dab8e9de7b5ce676ed2b0876cdb984240c496"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Ration/EmergencyRation/EmergencyRation.uasset",
-      "artifact_sha256": "502272251b08ef67b4b132275051f229c4239f203a30a64f4a45fee5974f61cf",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "6c822ea629f3ca132fa5cf50f0910b47c39eed33cec3e5f7e796559154b75210",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Consumables/Vital/Nutrition/Food/Ration/EmergencyRation/EmergencyRation",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "8f5d59f955ebbc214f3c5e78db51abfb",
+      "source_json_hash_md5": "bcc65a4ec86434aed678cc86e0eea738",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Consumables/Vital/Nutrition/Food/Ration/EmergencyRation/EmergencyRation.json",
-      "source_sha256": "e8eb88d1a8a16940f31e351b199a294937806572f50397a907f0a9b671809ec0"
+      "source_sha256": "a944bc502566227c8034f9c3a1b4b12a3995a7e40428de63ee095079c5e9504e"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Backpack/Backpack_Leather/Backpack.uasset",
-      "artifact_sha256": "d4f75ca951308378897a0efe74b7d179899adecd0fe7eeae17e0c01b85cbe971",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "3be026b2f6651299ba9eeb82a91288b6745caf9645cf1c1a68869b4ac942e257",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Container/Bags/Backpack/Backpack_Leather/Backpack",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "0b31b4f000eec8fd8731d4b39491152b",
+      "source_json_hash_md5": "72fe238aa86318b532299083f3fe503e",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Backpack/Backpack_Leather/Backpack.json",
-      "source_sha256": "a1621ff9404cb57c0c80ea6a7aeb9792b9d57823413be4f405d4b87c6cb5e734"
+      "source_sha256": "056343c7dfd4c4cf90d46e81ce173a0e390dd855e247dd38a289c6a083e22919"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Bag/EmergencySupplyCache.uasset",
-      "artifact_sha256": "451cba315f1b861d6903cb0419d170fbf7b49bdb5e8ded90ee5f9239aee226ef",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "0453fba5c60e5a2632bbf4518370d907179605bf912a698e819f90b5d816f920",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Container/Bags/Bag/EmergencySupplyCache",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "3d584a9f05bce48fd697d7a363f94032",
+      "source_json_hash_md5": "aadeabf462a9518ea697458ddfa63723",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Bag/EmergencySupplyCache.json",
-      "source_sha256": "a971dc308afb05510f28d61f1772f6560d2f68b5fb93a64b1cca44010e884a84"
+      "source_sha256": "a2415e880cf96b45aa9c99bd505aad6d7c392acffc7c6de808c79ed224cd0f9d"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Bag/Loot_DuffleBag.uasset",
-      "artifact_sha256": "83f2bee72bd91360b076b4d5355453e4e74deea3a4b26c13cb94c87dbf29ff62",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "baa1d152bb3562d1796cc94b2c6f5644734164dcce4c29d826c7a7513591d40c",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Container/Bags/Bag/Loot_DuffleBag",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "8afd318a07c06a46e02e0e77096bdad7",
+      "source_json_hash_md5": "42e481d8ed9cbafcf11f729738c0aebf",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Bag/Loot_DuffleBag.json",
-      "source_sha256": "7135061f966629e8aa08601c636e60cac172946e66251f8721db92233e06ba83"
+      "source_sha256": "d070c3a49818014385e9643c638e2f297a6307678295c021616a46cff2ec4e56"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Pouch/EmergencyPouch/EmergencyPouch.uasset",
-      "artifact_sha256": "da80315c1aff2da474d6d7a2e8dfa716a3890ac51ee9e009e523fb2e10c1db55",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "8d15339971bf6ebaf93d7f2a79576e9c8c0356506c89a1632cd73de39489ddb9",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Container/Bags/Pouch/EmergencyPouch/EmergencyPouch",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "2a61f7313dfe624d83928d83a6ce572a",
+      "source_json_hash_md5": "055ef0c5e6a6b4402329213a03b682ef",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Bags/Pouch/EmergencyPouch/EmergencyPouch.json",
-      "source_sha256": "ef3c600483f3beb4bb6fdb5de756122bd7b229ff69f27823fdee87c471eaeb25"
+      "source_sha256": "75d820a07c93a774fb36ca3b85d1f7f661153a43166c994e94d37fbdefaaf83d"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Locker/Locker_Steel.uasset",
-      "artifact_sha256": "a7db7739e4382d1988422a7557a53990612d762875560419aeefcc10f146ab78",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "53ffedad86b445c44ed5abee33cc180eae5ac42b169f1876d018837d01c2bd4e",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Container/Locker/Locker_Steel",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "d1c9fdc727b7ffbc956e909e2a43b84a",
+      "source_json_hash_md5": "7896f9a58bc67ecfb7e90433dc5e359a",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Locker/Locker_Steel.json",
-      "source_sha256": "2e0a433960affc6e35e67e0bca37f97233fb44f8716252693bb30d3dd261fbe6"
+      "source_sha256": "7380706c42278f082ae8cd3290a1834c1c8e5b609bd06b5e667c8ed425f05819"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Store/Mailcase/Loot_Postbox.uasset",
-      "artifact_sha256": "0d19e51ce72c6309b6cf420e02c781eeb4bffae96c60745dde2f096d5e176910",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "ae3603df6757359f863cf0d9dd7f29bd02d39c7a2c280a4176195b7832418401",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Container/Store/Mailcase/Loot_Postbox",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "409e78b094932fff9f3bfe964142cb4e",
+      "source_json_hash_md5": "8364ec91619958ae222e6a81174a9162",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Container/Store/Mailcase/Loot_Postbox.json",
-      "source_sha256": "d92a2bc4a500b7962c81478e0b3c9b37d5bfe434ca4602b0e10a7251278e2b64"
+      "source_sha256": "59e849c9d07159a4e3f122c871d94fa2b535ca9be6fa26f4bbabcc8dd76466e7"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Cook/Stove/GasCooker/GasCooker_2/GasCooker_Stove.uasset",
-      "artifact_sha256": "07430d5ff9f63a74cd11adb906ad8dece8d9a69ebecc1fbe53c1cf881f9724ca",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "ddc7cbbecbcd16b004557e499b50e4b96071f17c480121ced12b9edf11407bae",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Cook/Stove/GasCooker/GasCooker_2/GasCooker_Stove",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "7b249a63b3e624249ab7d542ac530ca7",
+      "source_json_hash_md5": "a7cb7ef40d15df4d65c7928cf6d9e857",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Cook/Stove/GasCooker/GasCooker_2/GasCooker_Stove.json",
-      "source_sha256": "5ee49c935a84fe344935fac3368f887c70a3a27bdf35c84596903739c00ca412"
+      "source_sha256": "640766220b4d9a06804c082a704dd7c2512745ca7eb912ce053e0277141739f2"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Cool/Refrigerator/Refrigerator_2/Refrigerator_2_Modern_TwoDoor.uasset",
-      "artifact_sha256": "b56aaa71d9b6d77a3aafb50000f6c00c25360ac1f55ef48d411293699b28282e",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "b72a476e276610f3f0e63e3761a06b773b9e9baea9daafb13292fe3da5a6db02",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Cool/Refrigerator/Refrigerator_2/Refrigerator_2_Modern_TwoDoor",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "c7dd9b72a8cc85f98f309b28ac59fbc5",
+      "source_json_hash_md5": "0a485595e8d357459de97029885ab359",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Cool/Refrigerator/Refrigerator_2/Refrigerator_2_Modern_TwoDoor.json",
-      "source_sha256": "2dfb2181c448801401049db8f3b845737258e7d9e000ef1d5fe2d7c89d10d225"
+      "source_sha256": "93ec198bdcdde7af48bd852ca2a11734564e72eb72a2e480cbba4e96ec724e62"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Lighting/Lighter/Lighter_Zippo/Lighter_Zippo_1/Lighter.uasset",
-      "artifact_sha256": "6f33b6dc3cdac314529a5a79948c9df1db69d60c39c00cd25c80db1b5c50e104",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "0e4154a9b19524c3d9f154886df02af2dbbdf7deaef3aac9484b599098f227d4",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Lighting/Lighter/Lighter_Zippo/Lighter_Zippo_1/Lighter",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "2ae0e0524265700259a0e2b3a3e8d02c",
+      "source_json_hash_md5": "9acd656a07523d350bd638cd3bc66fd0",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Lighting/Lighter/Lighter_Zippo/Lighter_Zippo_1/Lighter.json",
-      "source_sha256": "d865491db912dd99db0f676955738a0d547bdc22b4190f486cf865f577c2a094"
+      "source_sha256": "4ed2ce54d6884cad17d71d858205fb96abfe97f13f150cea3e61282b58efd3cd"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Music/Rarity/AUDIO_Gramophone.uasset",
-      "artifact_sha256": "90c5d5925dd12ab41cff4d8d5f85c4ca99c0344716369091194df8c64dadbd74",
-      "asset_class": "AudioPresetDefinition",
+      "artifact_sha256": "a51f820ba3251f31a5c08b2a21f0030a462714d811d25c19b8a25220cf1da0a0",
+      "asset_class": "/Script/ProjectObjectCapabilities.AudioPresetDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Music/Rarity/AUDIO_Gramophone",
       "schema_path": "Plugins/Gameplay/ProjectObjectCapabilities/Data/Schemas/audio.schema.json",
       "source_json_hash_md5": "cd9fcbabe6218e9fdfb7df434f571b71",
@@ -604,7 +604,7 @@
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Music/Rarity/DLG_Gramophone_Main.uasset",
       "artifact_sha256": "b977aebdfc5071115faf4eaab32fcebd5189af4b308ebddd654b6079b458a878",
-      "asset_class": "DialogueTreeDefinition",
+      "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Music/Rarity/DLG_Gramophone_Main",
       "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
       "source_json_hash_md5": "4b0d7115e853d8cc580e5e33cd94c3bb",
@@ -613,8 +613,8 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Music/Rarity/Gramophone.uasset",
-      "artifact_sha256": "a628c23db75a1af5d87c03f4fba7f33839ff434baf7cbc840c995ad2c0538219",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "958fe5ac63a6f1921a1ce502976f4303cc47a8ba8f96bcadad5c8bea86ae621b",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Music/Rarity/Gramophone",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "5ce35e9a69520b5d4bfd9aad7a407b99",
@@ -623,28 +623,28 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Worktool/Fasteners_Installation/Crowbar/Crowbar_1/Crowbar.uasset",
-      "artifact_sha256": "09f56c59702c2c8ffd85c9d44a88d9d1c5895a66d939c0996bf39fec237f0d4f",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "45b3f1545b6f150027119e6101f1d165e7701b63f6a4f351a438e8b3a4602863",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Worktool/Fasteners_Installation/Crowbar/Crowbar_1/Crowbar",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "76c1f44eb8bb45a368219d5168c3c4fd",
+      "source_json_hash_md5": "9b7ac903db3debfe04ae83925118d3d1",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Worktool/Fasteners_Installation/Crowbar/Crowbar_1/Crowbar.json",
-      "source_sha256": "6b71776c71ec6bf52dfad5e946a718c4caefde462a2c6e1f15646bd0debec859"
+      "source_sha256": "52ee301763d5efb70c47e0d46f3499523dea822cb1e4d38025def3f3f42bbfc0"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Worktool/Fasteners_Installation/PryBar/CompactPryBar/CompactPryBar.uasset",
-      "artifact_sha256": "21dc031248a01bffde17f869cedf044420fd9ae5e093c2369c5cd28e9f899188",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "54b6e2aee55ed84ae9358b8b72e6bbc5ae48d612d726207f8469383ff4d2bcf6",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Device/Worktool/Fasteners_Installation/PryBar/CompactPryBar/CompactPryBar",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "5776f8aab481b20e2907a0dc5c43099b",
+      "source_json_hash_md5": "c28ca9e3db335c8b4c2754a9cf654399",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Device/Worktool/Fasteners_Installation/PryBar/CompactPryBar/CompactPryBar.json",
-      "source_sha256": "4c0bf23f9469dfb882889f95eacd7560993c9ad0bd2d2ec8643042d3c7dd08ed"
+      "source_sha256": "4b6dd2c377ef25d44f8851edabe63fe8757f7b8193a3396ac500cea5a2d9fa31"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Lay/Bed/DoubleBed/DoubleBed_2_Wooden/DoubleBed_2_Wooden.uasset",
-      "artifact_sha256": "12254f245d36af83759fccc972007e1aebafedcf64dca6c352966fe33252900a",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "e69df12bc0ac57dd9f842c8b7ed6701f2d103fed858a4d6d60a32fde280f3a95",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Lay/Bed/DoubleBed/DoubleBed_2_Wooden/DoubleBed_2_Wooden",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "951e6af18f1311bf9852ea320cc1a2ce",
@@ -653,88 +653,88 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Lay/Bed/SingleBed/BedBaby/BedBaby.uasset",
-      "artifact_sha256": "77ab1a8132c8e4a4db9f50826ad90fb7ed4a15060e091dee3b0b60045fbac6b6",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "0b8ce804a7371b48f207ebcfcf2ed1969d5b4d600a7469c108730046089c2f6f",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Lay/Bed/SingleBed/BedBaby/BedBaby",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "6b75bc3a042d1d61a251a9b46c33621c",
+      "source_json_hash_md5": "24e5f0d51ba92737ba172712962eb8a9",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Lay/Bed/SingleBed/BedBaby/BedBaby.json",
-      "source_sha256": "b9901a509324fdb1137a9d9c5a6661e322b0cb9b1a22fbbe05d050d7f483ae54"
+      "source_sha256": "0b352b6e8e89f23d75378c760bdcaae0166a4f63b9a5d0158a78f134b419f498"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_1/KitchenCabinet_Base_Sink_Set_1.uasset",
-      "artifact_sha256": "bf937d0e64da3319961d7194de8f2c83e0e574ad020eb1f1d381c13e26219fce",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "0395bbafe8ede928b2b31e876129bd7ce7387fee25670f7b107bae864379db84",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_1/KitchenCabinet_Base_Sink_Set_1",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "752cbcc12d68d276a28f3245da7fb201",
+      "source_json_hash_md5": "b703a599380b2f23d722941b5921a930",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_1/KitchenCabinet_Base_Sink_Set_1.json",
-      "source_sha256": "1b54e8dcaa3bcd3c00326471973debbddb96f61584603caa31ed3c2ecdfceaa0"
+      "source_sha256": "4d06df1c315f41f654ad84b91f40218bf0903f70e500568a3b9c14a0ed55b056"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_2/KitchenCabinet_Base_TwoDoor_Set_1.uasset",
-      "artifact_sha256": "906b7591f5db817baecaa7c7165905dfab83b07a92bce46cc1402a148ed0ccb9",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "2b2b034321e1ab8ba7886c5416fb544b55c6a398ad7ede1c32166d19ca4b64bd",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_2/KitchenCabinet_Base_TwoDoor_Set_1",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "b6980df4b21e6d28f6690444df66a574",
+      "source_json_hash_md5": "16033987890e58db10d0b903a922aa29",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_2/KitchenCabinet_Base_TwoDoor_Set_1.json",
-      "source_sha256": "ffa70b4133757c577d8316f9e4b4293d0c21e35bd322de0e98be5b57f92e8a25"
+      "source_sha256": "98f18a227c0262abf1a473370af2664ec76159150b8c1d8950add64c83bbc05d"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_3/KitchenCabinet_Base_OneDoor_Drawer_Set_1.uasset",
-      "artifact_sha256": "26a6d3844c92dbf447842cfc71dbd52d539ee637792fdd65efe6affdfc951dcd",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "3df55c12083cf6407e224a423e85093774ae1a34a41283412318182509b85787",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_3/KitchenCabinet_Base_OneDoor_Drawer_Set_1",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "0a1236e838ccec71ab6f535ee747151b",
+      "source_json_hash_md5": "8862e1d9134e753be176358e2b2116fd",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_3/KitchenCabinet_Base_OneDoor_Drawer_Set_1.json",
-      "source_sha256": "51f83f123f168ee3f00013fe72e3f247fb212ebebab3b653c076607e9e58da40"
+      "source_sha256": "5dea5646c5d41e2d9ce3f381e1e814c01b4c3bbfd65844f6dcc749ed00c00510"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_4/KitchenCabinet_Base_OneDoor_Set_1.uasset",
-      "artifact_sha256": "88ca80509453ec78707d40984cb6247d773e652fa06a6f7b8c9506611438fafe",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "345975399f089b564a30aedf4a4781e25fb8368b9e0f20616e74fa590a0828c4",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_4/KitchenCabinet_Base_OneDoor_Set_1",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "a469fb7f857025f3b02f42efc98fc03e",
+      "source_json_hash_md5": "24f2d535ddcfcf30dedbdb68db5bdbf1",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_4/KitchenCabinet_Base_OneDoor_Set_1.json",
-      "source_sha256": "cf3b50569848fa84f30ae0211b76424caca389748cc57dc33430019ebca34732"
+      "source_sha256": "d77915ec960fe20e4df1012ba1cb5f4b6b6579320daed1746bb89ecb94e0a1f9"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_5/KitchenCabinet_Wall_OneDoor_Corner.uasset",
-      "artifact_sha256": "7ad9cb335879b3032b1a0953cbd33b6dbd335e83bcabaad09178bf36cf9541a5",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "80f26fee5b33020bb60f16d82a9eccc2aed8524a8deb9b539cabc0c52f951017",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_5/KitchenCabinet_Wall_OneDoor_Corner",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "7ff10ef5af79d2c30a10e3f6c62a6dca",
+      "source_json_hash_md5": "cb01d6bb12f1282046088bc2e1803187",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_5/KitchenCabinet_Wall_OneDoor_Set_1.json",
-      "source_sha256": "6f4384189c6c8cf2f23177df9e471f2652568ee66e83508df901bd6ec1da4444"
+      "source_sha256": "802ab2c0d6e02b6acfde0cd5969b2d11bd8b1dda412a5bbc92c9974fc734cd85"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_6/KitchenCabinet_Wall_TwoDoor_Set_1.uasset",
-      "artifact_sha256": "34bfca11fbcca0da08a3e5a84fd8987e3e3bb3348102f9beeee326a83316a76b",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "07bde341afd7d9849010f2beda10c47526b66aba804602c34872e0b2d9857e68",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_6/KitchenCabinet_Wall_TwoDoor_Set_1",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "9cc88756c350bb8e1a7c06a6f7ae94b2",
+      "source_json_hash_md5": "28a60b46d152565e63c6e370e2c08b3e",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_6/KitchenCabinet_Wall_TwoDoor_Set_1.json",
-      "source_sha256": "e32cef381708fbb5699ff0e77fe00082b666a4f8498fbb60ba0ea839b8b53e17"
+      "source_sha256": "100b9cc89ad535f6046d5d0f79a77a281e2f4706f97f8c5d748a2d3eca1178c9"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenCabinet_Wall_OneDoor.uasset",
-      "artifact_sha256": "0acf7d01e6c25195a00c9406d4c699d244ad15b3cf4822f1e5af0e4431b9bf30",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "618859aa7052ac1873984440d609bcf39d8ba25acfc2c392fc026c22af5fc689",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenCabinet_Wall_OneDoor",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "f25d6b970880cac25cea4b3adc78d0e5",
+      "source_json_hash_md5": "80377cec67986b845e4fa91fdbe02381",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenSet_8.json",
-      "source_sha256": "2ca720ce79fd6956577ea49918453195962de98c8bc5c710987d87d7c924c042"
+      "source_sha256": "a8f66d473718a2ee573891fcef9ae522eed4abd42b3637c5703e05d4f3e10b91"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenCabinet_Wall_OneDoor_Reverse.uasset",
-      "artifact_sha256": "f538d66f24dca80439eb1a9f47e3b966099f4e513e8fcece455a15901dac8392",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "4b3b33481e8c50238b3797e362b2c1128c85bc4a0d27137fba61e33fb30f61a8",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_7/KitchenCabinet_Wall_OneDoor_Reverse",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "31dd44e3d3019bfedb37ca020e851d50",
@@ -743,18 +743,18 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_8/KitchenCabinet_Base_TwoDoor_B_Set_1.uasset",
-      "artifact_sha256": "e256ad3d9cdf78c25e010d78e09adad22a4d6946bc8c59feaa9039be5f87550d",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "42a0b7c3dbbf175c8cf61a2d12d86ce45061a86690a16b89155116dbba1274e7",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_8/KitchenCabinet_Base_TwoDoor_B_Set_1",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "8b4f0760ddb0b804dafb73227ea16cb6",
+      "source_json_hash_md5": "53c02a5e2eed6140bce248dfae50d4f9",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/ReadySet/Kitchen_Set_1/Table_8/KitchenCabinet_Base_TwoDoor_B_Set_1.json",
-      "source_sha256": "d676c14fa720969372271d8711ef9e3616a7c1ac24eff3d655d0dd6bc8c4a678"
+      "source_sha256": "91f5c4654e7ecf492ba3058738ae9ccc4a96d301333dfcc042f0258178334152"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_1/Dresser_Classic.uasset",
-      "artifact_sha256": "f83753bd64206b406ec362c1e37f418d918de5938435d4e496d2cff00c454b2d",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "53cc6919d4859c4a479fca26dce5cab6e8765b1fe8835c73eb48acbc6ba0c914",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_1/Dresser_Classic",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "229f067da2c3df759c515bae109e62ce",
@@ -763,38 +763,38 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_2/Dresser_Classic_Wide.uasset",
-      "artifact_sha256": "57824508cb3736008664575a752dc9f7e9268cefdbda445965af192ac1e3d642",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "564835483d6286bc7bf4a7a98a7e10b099a0228ca152609a2499483e8b23d18a",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_2/Dresser_Classic_Wide",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "a9658220d2e04a7e083b495b148e314e",
+      "source_json_hash_md5": "a8b9caeda274c5790b9c53418b7a7d38",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_1_Classic/Dresser_Classic_1_2/Dresser_Classic_Wide.json",
-      "source_sha256": "48ac716d781e1b8c5b38675f6acaca9f77dc269349a52c083069102094651a4a"
+      "source_sha256": "4b4d455363751983ab070bbe72789999798520b6fa5c50f5daac4d5a9cc9993b"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_Kid/ChangingDresser_Kid.uasset",
-      "artifact_sha256": "165e962965a4fb013be036d0927790dc12f99864b9eaf7e45a8e837607773b5c",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "0d0149d23f5d0672d0f5115c476320ad44106f4bef85064f3c29de82dfaf110e",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Store/Dresser/Dresser_Kid/ChangingDresser_Kid",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "472ecc4d216366c8ed1b6e0947a77806",
+      "source_json_hash_md5": "429db5a3a8bae4e8ea26f199985c495d",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Dresser/Dresser_Kid/ChangingDresser_Kid.json",
-      "source_sha256": "7d9b7f771e6024c18b91c212c790973f8e9660be426a44af998311c5e0a24b1c"
+      "source_sha256": "f40cbf6920a65a8282dcc06c3d63cd3bfbe7792bd09a29cb04ba6677f053e18f"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Wardrobe/Hutch_Cabinet/WardrobeSlider2.uasset",
-      "artifact_sha256": "20f32c270ade23a2a8fd7fb8f484add9b2cd5c8faf9068032041f154134c229b",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "e8ff5d9264fe37e97a4c62709df54e09e52ab1da110bf967415dca8db36e8c8b",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Store/Wardrobe/Hutch_Cabinet/WardrobeSlider2",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "5ccd0a8266fcb941508a89dd03119c90",
+      "source_json_hash_md5": "2bb4f8d7d1c5292f9a13de7dca7520d6",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Wardrobe/Hutch_Cabinet/WardrobeSlider2.json",
-      "source_sha256": "d181ca26be58ecdd835f18e6e544cb6edd7f88e7d228649742cbc05bd7698197"
+      "source_sha256": "58a4ba7a0d8b39f4fbfb86bac9f6741c2de93e181a68d3767a56fb1dbd9a9b57"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Store/Wardrobe/Wardrobe_3/Wardrobe_Classic.uasset",
-      "artifact_sha256": "563cb2c00cbee03831602dd8e243f003c7991bddce16cdc71af18d92d86f6f1f",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "767ac5e4ff6b7e1b529d7ed28e723d6421503fefb5891ddc5c3d8c38338bae15",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Store/Wardrobe/Wardrobe_3/Wardrobe_Classic",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
       "source_json_hash_md5": "d1580fa182245958377d2b9a0fd9eaf6",
@@ -803,48 +803,48 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Table/Dining/Occasional/BedsideTable/BedsideTable.uasset",
-      "artifact_sha256": "c04d84b480515eb9221657fb80e19f9e6701dc19a64090e16b796f8704364ed5",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "4c556a9185b09c227601e3358d65de7041ea44be9802eba40c639ef0da11afad",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Table/Dining/Occasional/BedsideTable/BedsideTable",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "19a527f43f2db93c3fa50b8f47a47a7d",
+      "source_json_hash_md5": "42058e717bc74c699340677f18cad85e",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Table/Dining/Occasional/BedsideTable/BedsideTable.json",
-      "source_sha256": "3e8ae474614a4f709e1cd4df62a2de5d2b24347bb8ef1f20b1be0dbc4dcc0a7d"
+      "source_sha256": "8c92dc0a36dc80df4f62cd8800a18c5bad34bfbac79ec86f696982ce99a9b1d4"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Table/Toilet/BathRoom_Table/BathRoom_Table.uasset",
-      "artifact_sha256": "779d9036a5b275506133dcf194dbf8e04e744fad2e6cbd742489d6cf8f068cd6",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "738f4aebd843ccbf1d2da1c2f59b3f353ccfe41ac46ad5b1de05b044a6b044c7",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Table/Toilet/BathRoom_Table/BathRoom_Table",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "e4ae15ce59f7d2cb3e37596be5c2b5f5",
+      "source_json_hash_md5": "85b8f9209bc275674e5b8993b440eb63",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Table/Toilet/BathRoom_Table/BathRoom_Table.json",
-      "source_sha256": "9f6ca471f0b8a1f843ee5483f90cce23d0bf72c10a56d927665b6b7829355a1c"
+      "source_sha256": "1b4cfd08ff9b7b5a096fb7b7971c6ab55f8350614d1ac82db3e1daf793619735"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Table/Toilet/ToiletTable/ToiletTable.uasset",
-      "artifact_sha256": "a6bf0faaa7476cb8ecedcced105b504aaa97395580796ce890775dcf8db8bef6",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "e3ae2a13d22ccbbac84d990a0c91b9abf6d0b907a00c7028b2e370b88a607e7b",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Furniture/Table/Toilet/ToiletTable/ToiletTable",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "3171c4cc363b39a585633f19d6286881",
+      "source_json_hash_md5": "05f770ce22a6d0f71cdd58ef7993dfd8",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Furniture/Table/Toilet/ToiletTable/ToiletTable.json",
-      "source_sha256": "0199e804d14a9e99833030b1debf39805b5f4901ef1d176f5d1666738ec8fb9a"
+      "source_sha256": "599bcaa955a52b876a098e050f0c6a9e1c3ff8dc6236e76daeda4502c99d38df"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Trash/Packaging/Cardboard/Set_1/Loot_CardboardBox.uasset",
-      "artifact_sha256": "f41cfc9d8e0accfec5cbb723fd1a9d1d3de644d89b3b3368480e17d3cdb68721",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "333f59d36483bc7937faffbd7e358fef8eb851da47136efecd921c3c9c6375ac",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/HumanMade/Trash/Packaging/Cardboard/Set_1/Loot_CardboardBox",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "ed9b1d0717fdbefd2bed814f4c6f217b",
+      "source_json_hash_md5": "23fab57fb93c9a0d77c4cdcac4b525ec",
       "source_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Trash/Packaging/Cardboard/Set_1/Loot_CardboardBox.json",
-      "source_sha256": "43ae65744c7568cc355364674b44ec4d577c271544c6c2b6fd82fa258ab0185b"
+      "source_sha256": "9b869ea7d5a134367eda05b63a9fee34fa8f27074541665c1caef9e303e554d1"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/LootProfiles/Scavenge/Scavenge_SmallConsumables.uasset",
       "artifact_sha256": "ee61e78290a6ab2de6b778997285b1dbc632659572c2d12035d75891d4b0e917",
-      "asset_class": "LootProfileDefinition",
+      "asset_class": "/Script/ProjectObject.LootProfileDefinition",
       "package_name": "/ProjectObject/LootProfiles/Scavenge/Scavenge_SmallConsumables",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/loot_profile.schema.json",
       "source_json_hash_md5": "a835c2b036203555913ec4daeec50133",
@@ -853,17 +853,17 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Nature/ExteriorPlant/Mushroom/Mushrooms.uasset",
-      "artifact_sha256": "1b7f59bb3772d4777b182351ffed054ec3727847c002ba360bb5f6030238e00c",
-      "asset_class": "ObjectDefinition",
+      "artifact_sha256": "6a74cc6b06e6c7bcecb259773fc30e39b25d583eb9264e209191267be233a024",
+      "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Nature/ExteriorPlant/Mushroom/Mushrooms",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "80b34bdaae9df87aa3423da7c30bd9cd",
+      "source_json_hash_md5": "7488870927043f8d951e4ed70cc765f4",
       "source_path": "Plugins/Resources/ProjectObject/Content/Nature/ExteriorPlant/Mushroom/Mushrooms.json",
-      "source_sha256": "54dcc006adba269f3ee2de34fa1435c60c868654841c444d481c90a9382bec35"
+      "source_sha256": "735d03738f6e8ad4c0354320d228948d551c710df427d3194f65ed38005e86c6"
     }
   ],
-  "authority_selection_sha256": "b27e106f873bc47d0383f7dc415dd4dd390ab99efcf111e14de160cef4807073",
+  "authority_selection_sha256": "2989536aa5075f4c3d7b5b3751fc12c78300f7fa2a3445b7b1714071e885cc76",
   "manifest_id": "project_object_public_generated_definitions_v1",
   "owner": "ProjectObject",
-  "schema_version": 2
+  "schema_version": 3
 }

@@ -22,7 +22,10 @@ Owns the periodic vitals simulation on server. **Does NOT own AttributeSets or A
 ## Config
 
 All tuning values: [Data/vitals_config.json](Data/vitals_config.json) (two systems: `condition` + `stamina`).
-Rates derived at runtime from timelines. See `ComputeDerivedRates()` in [VitalsConfig.h](../../Foundation/ProjectCore/Source/ProjectCore/Public/Types/VitalsConfig.h).
+ProjectVitals loads the file once and derives rates from its timelines. Consumers can read the [published numeric tuning](Source/ProjectVitals/Public/ProjectVitalsTuning.h).
+Simulation and HUD use the same hourly fatigue gain. A nonpositive `hoursToEmpty` uses
+6.25 fatigue units per hour, and the exhaustion timeline reflects that rate.
+A critical need suppresses condition regeneration even when its configured drain is zero.
 
 ## Design
 
@@ -94,11 +97,12 @@ ProjectVitals/
   Source/ProjectVitals/
     Public/
       ProjectVitalsComponent.h      # Main component
-      VitalsConfig.h                # Config structs + loader
+      ProjectVitalsTuning.h         # Read-only tuning values
       Effects/GE_ThresholdDebuffs.h # Debuff GE definitions
     Private/
       ProjectVitalsComponent.cpp
-      VitalsConfig.cpp              # JSON parser
+      VitalsConfig.h                # Config structs and defaults
+      VitalsConfig.cpp              # JSON parser and published tuning
 ```
 
 ## References

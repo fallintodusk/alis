@@ -26,21 +26,11 @@
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Slate/SceneViewport.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "UObject/StrongObjectPtr.h"
+#include "Tests/ProjectEditorPlaySession.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
 
 namespace
 {
-	class FStartBirdPassagePIE final : public FStartPIEForAutomationCommand
-	{
-		TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-
-	public:
-		explicit FStartBirdPassagePIE(const FRequestPlaySessionParams& Params)
-			: FStartPIEForAutomationCommand(Params), Settings(Params.EditorPlaySettings.Get())
-		{
-		}
-	};
 
 	class FCheckBirdPassages final : public IAutomationLatentCommand
 	{
@@ -136,6 +126,7 @@ namespace
 				|| !Test.TestEqual(TEXT("The material has a live normalized age per bird"), NormalizedAges.Num(), Positions.Num()))
 				return false;
 			int32 Visible = 0;
+			TArray<FIntPoint> Projected;
 			for (int32 Bird = 0; Bird < Positions.Num(); ++Bird)
 			{
 				const float NormalizedAge = NormalizedAges[Bird];
@@ -148,12 +139,46 @@ namespace
 				FVector2D Screen = FVector2D::ZeroVector;
 				if (Player.ProjectWorldLocationToScreen(Positions[Bird], Screen)
 					&& Screen.X >= 0 && Screen.X < 2560 && Screen.Y >= 0 && Screen.Y < 1440)
+				{
 					++Visible;
+					Projected.Emplace(FMath::RoundToInt(Screen.X), FMath::RoundToInt(Screen.Y));
+				}
 			}
 			Test.AddInfo(FString::Printf(TEXT("%s pass %d: %.2fs, %d live birds, %d projected in frame, %s"),
 				Index == 0 ? TEXT("Near") : TEXT("Distant"), Lane.Launches, Age, Positions.Num(), Visible,
 				bTail ? TEXT("fade-out") : TEXT("crossing")));
-			return bTail || Test.TestTrue(TEXT("The crossing is visible in the player view"), Visible >= 1);
+			if (bTail || !Test.TestTrue(TEXT("The crossing projects into the player view"), Visible >= 1))
+				return bTail;
+			if (CaptureRoot.IsEmpty() || Lane.Launches != 1)
+				return true;
+			auto* Viewport = Player.GetLocalPlayer()->ViewportClient->GetGameViewport();
+			auto ReadSilhouettes = [&](bool bVisible, TArray<FColor>& Pixels)
+			{
+				Component.SetVisibility(bVisible);
+				Component.GetWorld()->SendAllEndOfFrameUpdates();
+				Viewport->Draw(false);
+				return GetViewportScreenShot(Viewport, Pixels) && Pixels.Num() == 2560 * 1440;
+			};
+			TArray<FColor> Hidden, HiddenAgain, Restored;
+			const bool bFirst = ReadSilhouettes(false, Hidden);
+			const bool bSecond = ReadSilhouettes(false, HiddenAgain);
+			const bool bRestored = ReadSilhouettes(true, Restored);
+			if (!Test.TestTrue(TEXT("Read both hidden controls and restored flock"), bFirst && bSecond && bRestored))
+				return false;
+			int32 DarkPixels = 0;
+			for (const FIntPoint& Point : Projected)
+			{
+				for (int32 Y = FMath::Max(0, Point.Y - 24); Y <= FMath::Min(1439, Point.Y + 24); ++Y)
+					for (int32 X = FMath::Max(0, Point.X - 24); X <= FMath::Min(2559, Point.X + 24); ++X)
+					{
+						const int32 P = Y * 2560 + X;
+						if (FMath::Abs(int32(Hidden[P].G) - HiddenAgain[P].G) < 6
+							&& int32(HiddenAgain[P].G) - Restored[P].G > 24)
+							++DarkPixels;
+					}
+			}
+			Test.AddInfo(FString::Printf(TEXT("Band %d: %d dark silhouette pixels at projected birds"), Index, DarkPixels));
+			return Test.TestTrue(TEXT("Restoring the flock renders a silhouette against the hidden controls"), DarkPixels >= 2);
 		}
 
 	public:
@@ -370,7 +395,7 @@ bool FProjectWorldBirdPassageTest::RunTest(const FString&)
 	Params.EditorPlaySettings = Settings;
 	Params.GlobalMapOverride = Menu;
 	Params.bAllowOnlineSubsystem = false;
-	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStartBirdPassagePIE>(Params));
+	FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Params));
 	FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FCheckBirdPassages>(
 		*this, Experience == TEXT("KazanTerritory") ? TEXT("Kazan") : TEXT("Manhattan"), CaptureRoot));
 	return true;

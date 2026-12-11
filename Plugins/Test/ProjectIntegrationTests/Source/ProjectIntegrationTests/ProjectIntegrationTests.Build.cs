@@ -36,6 +36,7 @@ public class ProjectIntegrationTests : ModuleRules
 			"ProjectMind",          // FMindServiceImpl integration coverage
 			"ProjectMindUI",        // MindThoughtViewModel integration tests
 			"ProjectVitals",        // Vitals component logic contracts
+			"ProjectCoreEditor",
 			"ProjectCore",          // Types/ProjectLoadRequest.h
 			"ProjectInteraction",   // UInteractionComponent focus/selection integration tests
 			"ProjectObject",        // ObjectDefinition and spawn utility integration tests
@@ -45,6 +46,9 @@ public class ProjectIntegrationTests : ModuleRules
 			"ProjectObjectCapabilities", // Lockable capability test coverage
 			"ProjectMotionSystem",  // Spring motion capability mesh-target selection coverage
 			"ProjectWorld",         // ObjectDefinition host helper integration tests
+			"ProjectWorldEditor",   // Accepted canonical fixture admission in the site-feed test
+			"ProjectBuildingAssembly",
+			"ProjectMessaging",
 			"ProjectVFXSystem",
 			"ProjectTime",
 			"EngineSettings",

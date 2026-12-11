@@ -33,3 +33,10 @@ public:
 private:
 	static FOnDefinitionRegenerated DefinitionRegeneratedDelegate;
 };
+
+namespace ProjectDefinitionCommands
+{
+	// An optional synchronous editor command. The provider returns a result for the initiating UI.
+	DECLARE_DELEGATE_RetVal_TwoParams(bool, FRegenerate, UObject*, FString&);
+	PROJECTEDITORCORE_API FRegenerate& RegenerateFromSource();
+}

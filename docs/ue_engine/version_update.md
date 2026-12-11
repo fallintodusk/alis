@@ -46,11 +46,11 @@ What `-Apply` does: preflight (engine identity from Build.version,
 managed-file cleanliness, editor/UBT process checks, plugin-pin
 inventory) -> stops the persistent editor -> rewrites the SOT files ->
 syncs ALL machine-local derived state via `scripts/setup/setup_ue_env.ps1`
-(env cache, .vscode, .claude/settings.local.json grants, .mcp.json engine path
-and absolute commandlet project root) ->
-regenerates project files through `make generate` -> runs full resolver
+(env cache, VS Code folder settings and machine-local engine path grants) ->
+runs full resolver
 conformance (PowerShell/batch, Python, shell/Make, and affected BuildService
-crates) -> runs project gates (validate_all, editor build, smoke boot, unit
+crates) -> runs project gates (validate_all, `make generate` for Visual
+Studio and VS Code, editor build, smoke boot, unit
 tier, dev cook/package, package boot) -> restores a previously running
 persistent editor. Machine-local rewriting moves only paths equal to or below
 the previously selected roots; unrelated engine grants are preserved. All
@@ -74,10 +74,11 @@ backups live under `Saved/EngineUpdate/<run-id>/`.
 `ACTION_REQUIRED` pauses are external process restarts the script cannot own
 (VS Code and its MCP host). Reload them, then use `-Resume`; that resume is the
 operator attestation because a shared VS Code process replacement cannot be
-identified reliably. Independently, a fresh MCP stdio client is launched from
-the exact `.mcp.json` command and environment and must successfully call
-BlueprintMCP `server_status`. The probe proves configuration and protocol
-health, not replacement of the existing client process.
+identified reliably. A fresh client checks the configured native loopback
+endpoint, matches the project and launcher build reported by the editor and
+calls `list_toolsets`. If the project editor is closed, the probe can start
+and close its own offscreen editor. An existing editor must have its MCP server
+running. See [editor control](mcp_editor_control.md).
 
 ## Completion states
 
@@ -127,10 +128,8 @@ it lists them and does not pretend the old engine builds.
 - Restart VS Code / MCP host when prompted (ACTION_REQUIRED).
 - Re-verify `docs/agents/canonical.md` engine line-number citations
   against the new engine and update its version stamps.
-- If `${UE_PATH}` expansion in `.mcp.json` ever fails after a restart,
-  rerun `scripts/setup/setup_ue_env.ps1` and check env `UE_PATH`; the
-  config phase pinpoints path drift and the external-action probe prevents
-  completion until a configured MCP client can call `server_status`.
+- If the native endpoint does not answer, use the
+  [editor connection proof](mcp_editor_control.md#connection-proof).
 
 Enforcement: `scripts/ue/check/governance/validate_engine_env.py` (in
 `validate_all`) fails on engine-identity drift, any hardcoded versioned

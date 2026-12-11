@@ -3,17 +3,17 @@
   "assets": [
     {
       "artifact_path": "Plugins/Resources/ProjectAudio/Content/Generated/ProceduralAmbient/DA_OutdoorAmbience.uasset",
-      "artifact_sha256": "8fc69abc62a872ffd632312dc163aa59ff2bdb801211eaf4c1215725665a336c",
-      "asset_class": "ProjectProceduralAmbienceRecipe",
+      "artifact_sha256": "4e2cd75a60d5f80f9bff8e68ac0cbd17713bac6b3cb2532104f2f068835ca709",
+      "asset_class": "/Script/ProjectSoundSystem.ProjectProceduralAmbienceRecipe",
       "package_name": "/ProjectAudio/Generated/ProceduralAmbient/DA_OutdoorAmbience",
       "schema_path": "Plugins/Resources/ProjectAudio/Data/Schemas/procedural-ambient.schema.json",
       "source_json_hash_md5": "f561a694b4e2882e7dd80d4e043b7f9d",
-      "source_path": "Plugins/Resources/ProjectAudio/Data/ProceduralAmbient/outdoor_ambience.json",
+      "source_path": "Plugins/Resources/ProjectAudio/Data/ProceduralAmbient/GlobalAmbient.json",
       "source_sha256": "0ffc19508b5afcd636bd98449e297a5d591279bb34fc22a148bbaec11fad3eb6"
     }
   ],
-  "authority_selection_sha256": "08f728cf48392ee64dbb05cd3f7fd12a7dcca25645b6241cf4f0ee3609c1d585",
+  "authority_selection_sha256": "6a3b7ab804b0a889e4c7d64dc649eb8e5c9028ac38059d71b2ca17469c0058fc",
   "manifest_id": "project_audio_public_generated_ambience_v1",
   "owner": "ProjectAudio",
-  "schema_version": 2
+  "schema_version": 3
 }

@@ -515,8 +515,8 @@ Defaults:
 
 - reads `UE_PATH` from `scripts/config/ue_path.conf`
 - for Linux, reads the exact side-by-side `LINUX_MULTIARCH_ROOT` from the same
-  config owner, validates the UE 5.8 v26 SDK, scopes it to UAT, and restores the
-  caller environment
+  config owner, checks it against the selected engine's `Linux_SDK.json`,
+  scopes it to UAT, and restores the caller environment
 - binds the package to one unchanged source revision and effective source-state
   digest in `package_summary.txt`
 - uses `Shipping`

@@ -1,4 +1,5 @@
 {
+  "$schema": "../../../../../Data/Schemas/object.schema.json",
   "id": "Cigarette",
   "meshes": [
     {

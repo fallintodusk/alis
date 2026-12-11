@@ -4,7 +4,7 @@
     {
       "artifact_path": "Plugins/Resources/ProjectExperienceData/Content/Experiences/KazanTerritory.uasset",
       "artifact_sha256": "73c25da4aa9b8d1cc5d46124978ec77a23c1ebd4072dd0a369baa0c2f0f824a2",
-      "asset_class": "ProjectExperienceDefinition",
+      "asset_class": "/Script/ProjectCore.ProjectExperienceDefinition",
       "package_name": "/ProjectExperienceData/Experiences/KazanTerritory",
       "schema_path": "Plugins/Resources/ProjectExperienceData/Data/Schemas/experience.schema.json",
       "source_json_hash_md5": "36998c65ec2c10bfed7c2dad210ef9dd",
@@ -14,7 +14,7 @@
     {
       "artifact_path": "Plugins/Resources/ProjectExperienceData/Content/Experiences/ManhattanShowcase.uasset",
       "artifact_sha256": "599ca69f0d56e7cbfbb67564d976422defdabaedbb35f89a6f8f12a6b1e16c80",
-      "asset_class": "ProjectExperienceDefinition",
+      "asset_class": "/Script/ProjectCore.ProjectExperienceDefinition",
       "package_name": "/ProjectExperienceData/Experiences/ManhattanShowcase",
       "schema_path": "Plugins/Resources/ProjectExperienceData/Data/Schemas/experience.schema.json",
       "source_json_hash_md5": "ff032ca35a02ca533dbcdfd40cfa87fd",
@@ -22,8 +22,8 @@
       "source_sha256": "8051f3d0bd190a4292e6506ffafbb630be2e637c127b39af44a3e6a3b523efb6"
     }
   ],
-  "authority_selection_sha256": "d4caa455640367526a17b429213658c610ddef415f89f90c62fe6a1556aafd8a",
+  "authority_selection_sha256": "056c34dd6feebf1c2b08b931bea363d65d6c41fa5e5198889bacd497b1738e47",
   "manifest_id": "project_experience_data_public_generated_experiences_v1",
   "owner": "ProjectExperienceData",
-  "schema_version": 2
+  "schema_version": 3
 }

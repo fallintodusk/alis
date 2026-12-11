@@ -20,115 +20,30 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogJsonAssetRefFixer, Log, All);
 
-int32 FJsonAssetRefFixer::FixReferences(
-	const TMap<FString, FString>& PathMappings,
-	const TArray<FString>& JsonRoots,
-	TArray<FString>* OutChangedFiles,
-	TMap<FString, FString>* OutChangedFileHashes)
-{
-	if (PathMappings.Num() == 0 || JsonRoots.Num() == 0)
-	{
-		return 0;
-	}
-
-	int32 TotalFixed = 0;
-
-	if (OutChangedFiles)
-	{
-		OutChangedFiles->Reset();
-	}
-	if (OutChangedFileHashes)
-	{
-		OutChangedFileHashes->Reset();
-	}
-
-	// Build a set of normalized old paths for quick substring check
-	TSet<FString> OldPathSubstrings;
-	for (const auto& Pair : PathMappings)
-	{
-		// Add both normalized and original form for substring matching
-		FString Normalized = NormalizePath(Pair.Key);
-		OldPathSubstrings.Add(Normalized);
-		OldPathSubstrings.Add(Pair.Key);
-
-		UE_LOG(LogJsonAssetRefFixer, Log, TEXT("Searching for path: %s (normalized: %s) -> %s"),
-			*Pair.Key, *Normalized, *Pair.Value);
-	}
-
-	// Scan all JSON files
-	for (const FString& RootDir : JsonRoots)
-	{
-		TArray<FString> JsonFiles;
-		IFileManager::Get().FindFilesRecursive(JsonFiles, *RootDir, TEXT("*.json"), true, false);
-
-		UE_LOG(LogJsonAssetRefFixer, Log, TEXT("Scanning %d JSON files in: %s"), JsonFiles.Num(), *RootDir);
-
-		for (const FString& JsonFile : JsonFiles)
-		{
-			// Quick check: read file as string and check if any old path exists
-			FString FileContent;
-			if (!FFileHelper::LoadFileToString(FileContent, *JsonFile))
-			{
-				continue;
-			}
-
-			bool bMayContainRef = false;
-			FString MatchedPath;
-			for (const FString& OldPath : OldPathSubstrings)
-			{
-				if (FileContent.Contains(OldPath))
-				{
-					bMayContainRef = true;
-					MatchedPath = OldPath;
-					break;
-				}
-			}
-
-			if (!bMayContainRef)
-			{
-				continue;
-			}
-
-			UE_LOG(LogJsonAssetRefFixer, Log, TEXT("File contains path '%s': %s"), *MatchedPath, *JsonFile);
-
-			// File may contain references - do proper JSON parsing
-			FString WrittenHash;
-			int32 FixedInFile = FixReferencesInFile(
-				JsonFile,
-				PathMappings,
-				OutChangedFileHashes ? &WrittenHash : nullptr);
-			TotalFixed += FixedInFile;
-
-			if (FixedInFile > 0)
-			{
-				if (OutChangedFiles)
-				{
-					OutChangedFiles->Add(JsonFile);
-				}
-				if (OutChangedFileHashes && !WrittenHash.IsEmpty())
-				{
-					OutChangedFileHashes->Add(JsonFile, WrittenHash);
-				}
-				UE_LOG(LogJsonAssetRefFixer, Log, TEXT("Fixed %d references in: %s"), FixedInFile, *JsonFile);
-			}
-		}
-	}
-
-	return TotalFixed;
-}
-
 int32 FJsonAssetRefFixer::FixReferencesInFile(
 	const FString& JsonFilePath,
 	const TMap<FString, FString>& PathMappings,
-	FString* OutWrittenHash)
+	FString& WrittenHash)
 {
 	// Read JSON file
 	FString JsonString;
 	if (!FFileHelper::LoadFileToString(JsonString, *JsonFilePath))
 	{
 		UE_LOG(LogJsonAssetRefFixer, Warning, TEXT("Failed to read JSON file: %s"), *JsonFilePath);
-		return 0;
+		return INDEX_NONE;
 	}
+
+	// Specialist authoring files only need parsing when an affected path is present.
+	bool bMayContainReference = false;
+	for (const auto& Pair : PathMappings)
+	{
+		if (Pair.Key != Pair.Value && JsonString.Contains(NormalizePath(Pair.Key)))
+		{
+			bMayContainReference = true;
+			break;
+		}
+	}
+	if (!bMayContainReference) return 0;
 
 	// Parse JSON
 	TSharedPtr<FJsonValue> JsonRoot;
@@ -136,7 +51,7 @@ int32 FJsonAssetRefFixer::FixReferencesInFile(
 	if (!FJsonSerializer::Deserialize(Reader, JsonRoot) || !JsonRoot.IsValid())
 	{
 		UE_LOG(LogJsonAssetRefFixer, Warning, TEXT("Failed to parse JSON file: %s"), *JsonFilePath);
-		return 0;
+		return INDEX_NONE;
 	}
 
 	// Fix references recursively
@@ -151,7 +66,7 @@ int32 FJsonAssetRefFixer::FixReferencesInFile(
 	if (!CheckoutFileIfNeeded(JsonFilePath))
 	{
 		UE_LOG(LogJsonAssetRefFixer, Warning, TEXT("Failed to checkout file: %s"), *JsonFilePath);
-		return 0;
+		return INDEX_NONE;
 	}
 
 	// Write back to file - handle both object and array roots
@@ -178,25 +93,22 @@ int32 FJsonAssetRefFixer::FixReferencesInFile(
 	else
 	{
 		UE_LOG(LogJsonAssetRefFixer, Warning, TEXT("JSON root is neither object nor array: %s"), *JsonFilePath);
-		return 0;
+		return INDEX_NONE;
 	}
 
 	if (!bSerializeSuccess)
 	{
 		UE_LOG(LogJsonAssetRefFixer, Warning, TEXT("Failed to serialize JSON: %s"), *JsonFilePath);
-		return 0;
+		return INDEX_NONE;
 	}
 
 	if (!FFileHelper::SaveStringToFile(OutputString, *JsonFilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 	{
 		UE_LOG(LogJsonAssetRefFixer, Warning, TEXT("Failed to write JSON file: %s"), *JsonFilePath);
-		return 0;
+		return INDEX_NONE;
 	}
 
-	if (OutWrittenHash)
-	{
-		*OutWrittenHash = FSyncHashUtils::ComputeNormalizedHashFromString(OutputString);
-	}
+	WrittenHash = FSyncHashUtils::ComputeNormalizedHashFromString(OutputString);
 
 	return FixedCount;
 }
@@ -233,7 +145,7 @@ int32 FJsonAssetRefFixer::FixReferencesInJsonValue(
 					FString NormalizedNew = NormalizePath(Pair.Value);
 
 					// Check for exact match (normalized)
-					if (NormalizedValue == NormalizedOld)
+					if (NormalizedValue == NormalizedOld && NormalizedOld != NormalizedNew)
 					{
 						// Preserve original format (with or without .AssetName)
 						FString NewValue;

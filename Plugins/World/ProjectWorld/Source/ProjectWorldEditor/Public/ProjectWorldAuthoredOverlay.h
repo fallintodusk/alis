@@ -125,7 +125,7 @@ namespace ProjectWorldAuthoredOverlay
 	// against a different version is refused rather than silently re-placed.
 	constexpr int32 SupportedResolverVersion = 3;
 
-	bool Load(
+	PROJECTWORLDEDITOR_API bool Load(
 		const FString& Path,
 		FProjectWorldAuthoredOverlaySet& OutSet,
 		FString& OutErrorCode,

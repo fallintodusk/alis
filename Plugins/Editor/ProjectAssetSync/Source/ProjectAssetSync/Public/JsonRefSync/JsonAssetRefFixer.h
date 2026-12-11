@@ -14,20 +14,9 @@
 class PROJECTASSETSYNC_API FJsonAssetRefFixer
 {
 public:
-	/**
-	 * Scan all JSON files in given directories and fix asset references.
-	 *
-	 * @param PathMappings Map of OldPath -> NewPath to replace
-	 * @param JsonRoots Root directories to scan for JSON files
-	 * @param OutChangedFiles Optional list of files that were modified
-	 * @param OutChangedFileHashes Optional map of file path -> content hash for modified files
-	 * @return Number of references fixed
-	 */
-	static int32 FixReferences(
-		const TMap<FString, FString>& PathMappings,
-		const TArray<FString>& JsonRoots,
-		TArray<FString>* OutChangedFiles = nullptr,
-		TMap<FString, FString>* OutChangedFileHashes = nullptr);
+	/** Returns the edit count, or INDEX_NONE if the file must be retried. */
+	static int32 FixReferencesInFile(const FString& JsonFilePath,
+		const TMap<FString, FString>& PathMappings, FString& WrittenHash);
 
 	/**
 	 * Normalize asset path to canonical form (without .AssetName suffix).
@@ -47,18 +36,6 @@ public:
 	static bool LooksLikeAssetPath(const FString& Value);
 
 private:
-	/**
-	 * Fix references in a single JSON file.
-	 *
-	 * @param JsonFilePath Path to JSON file
-	 * @param PathMappings Map of OldPath -> NewPath to replace
-	 * @return Number of references fixed in this file
-	 */
-	static int32 FixReferencesInFile(
-		const FString& JsonFilePath,
-		const TMap<FString, FString>& PathMappings,
-		FString* OutWrittenHash = nullptr);
-
 	/**
 	 * Recursively fix references in a JSON value.
 	 *

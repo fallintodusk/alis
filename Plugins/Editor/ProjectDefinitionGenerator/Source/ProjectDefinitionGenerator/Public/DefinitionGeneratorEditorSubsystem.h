@@ -113,6 +113,9 @@ public:
 	int32 GetTotalOutOfDateCount() const;
 
 private:
+	TArray<FDefinitionValidationResult> ValidateRoute(const FString& Route);
+	friend class FDefinitionSchemaDismissTest;
+
 	/** Called after engine init */
 	void OnPostEngineInit();
 
@@ -140,17 +143,11 @@ private:
 	/** Show notification about specific changed files */
 	void ShowChangedFilesNotification(int32 FileCount, const FString& FileList);
 
-	/** Handle "Regenerate All" button in startup notification */
-	void OnRegenerateClicked();
-
 	/** Handle "Regenerate" button for changed files notification */
 	void OnRegenerateChangedFilesClicked();
 
 	/** Handle "Dismiss" button in notification */
 	void OnDismissClicked();
-
-	/** Regenerate only the specific files that changed */
-	int32 RegenerateSpecificFiles(const TArray<FString>& FilePaths);
 
 	/** Out of date count per type */
 	TMap<FString, int32> OutOfDateCounts;

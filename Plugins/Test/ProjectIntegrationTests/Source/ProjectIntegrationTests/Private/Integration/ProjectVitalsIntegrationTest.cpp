@@ -11,6 +11,8 @@
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "AbilitySystemComponent.h"
 #include "Attributes/HealthAttributeSet.h"
 #include "Attributes/StaminaAttributeSet.h"
@@ -20,6 +22,8 @@
 #include "MVVM/VitalsViewModel.h"
 #include "Widgets/W_VitalsHUD.h"
 #include "Widgets/W_VitalsPanel.h"
+#include "Components/TextBlock.h"
+#include "Presentation/ProjectUIWidgetBinder.h"
 #include "ProjectGameplayTags.h"
 #include "ProjectVitalsComponent.h"
 
@@ -100,21 +104,6 @@ namespace
 		}
 	}
 
-	UWorld* ResolveVitalsTestWorld()
-	{
-		UWorld* World = AutomationCommon::GetAnyGameWorld();
-		if (World)
-		{
-			return World;
-		}
-
-		if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-		{
-			return nullptr;
-		}
-
-		return AutomationCommon::GetAnyGameWorld();
-	}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -400,11 +389,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectVitalsDebuffLifecycleASCTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = ResolveVitalsTestWorld();
-	if (!TestNotNull(TEXT("Automation world should exist"), World))
-	{
-		return false;
-	}
+	FTestWorldWrapper Fixture;
+	if (!TestTrue(TEXT("Create a vitals test world"), Fixture.CreateTestWorld(EWorldType::Game))) return false;
+	UWorld* World = Fixture.GetTestWorld();
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.ObjectFlags |= RF_Transient;
@@ -486,11 +473,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectVitalsViewModelTagPriorityTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = ResolveVitalsTestWorld();
-	if (!TestNotNull(TEXT("Automation world should exist"), World))
-	{
-		return false;
-	}
+	FTestWorldWrapper Fixture;
+	if (!TestTrue(TEXT("Create a vitals test world"), Fixture.CreateTestWorld(EWorldType::Game))) return false;
+	UWorld* World = Fixture.GetTestWorld();
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.ObjectFlags |= RF_Transient;
@@ -524,12 +509,86 @@ bool FProjectVitalsViewModelTagPriorityTest::RunTest(const FString& Parameters)
 	VM->Initialize(ASC);
 	VM->RefreshFromASC();
 	TestEqual(TEXT("Without tags, ViewModel should use percent fallback (90% -> OK)"), VM->GetCaloriesState(), EVitalState::OK);
+	TestEqual(TEXT("Idle hydration readout from the committed tuning"), VM->GetHydrationRateText().ToString(),
+		FString(TEXT("-0.10 L/hr (Idle)")));
+	TestEqual(TEXT("Idle calorie readout from the committed tuning"), VM->GetCaloriesRateText().ToString(),
+		FString::Printf(TEXT("-%.0f kcal/hr (Idle)"), 97.5));
+
+	UProjectVitalsComponent* Vitals = NewObject<UProjectVitalsComponent>(TestActor);
+	TestActor->AddInstanceComponent(Vitals);
+	Vitals->RegisterComponent();
+	const IVitalsReadOnly* ReadOnly = Cast<IVitalsReadOnly>(Vitals);
+	FVitalsReadOnlySnapshot Snapshot;
+	if (TestTrue(TEXT("Independent consumer can read the live snapshot"), ReadOnly && ReadOnly->GetVitalsSnapshot(Snapshot)))
+	{
+		TestEqual(TEXT("Snapshot matches the live calorie value"), Snapshot.Calories, VM->GetCaloriesCurrent());
+	}
 
 	ASC->AddLooseGameplayTag(ProjectTags::State_Calories_Critical.GetTag());
 	VM->RefreshFromASC();
 	TestEqual(TEXT("State tag should override percent fallback (tag priority)"), VM->GetCaloriesState(), EVitalState::Critical);
 
+	Vitals->Start();
+	VM->RefreshFromASC();
+	if (TestTrue(TEXT("Snapshot resolves after gameplay applies tuning"), ReadOnly && ReadOnly->GetVitalsSnapshot(Snapshot)))
+	{
+		TestEqual(TEXT("Gameplay applied the authored spawn hydration"), Snapshot.Hydration, 0.1f);
+		TestEqual(TEXT("ViewModel reads the same live hydration"), VM->GetHydrationCurrent(), Snapshot.Hydration);
+	}
+	Vitals->Stop();
 	TestActor->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProjectVitalsPawnChangeTest,
+	"ProjectIntegrationTests.UI.Vitals.PawnLifecycle",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FProjectVitalsPawnChangeTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper Fixture;
+	if (!TestTrue(TEXT("Create a possession test world"), Fixture.CreateTestWorld(EWorldType::Game))) return false;
+	UWorld* World = Fixture.GetTestWorld();
+	APlayerController* Controller = World->SpawnActor<APlayerController>();
+	APawn* First = World->SpawnActor<APawn>();
+	APawn* Second = World->SpawnActor<APawn>();
+	if (!TestTrue(TEXT("Controller and both pawns must spawn"), Controller && First && Second)) return false;
+
+	auto AttachVitals = [](APawn* Pawn, float Condition)
+	{
+		UAbilitySystemComponent* ASC = NewObject<UAbilitySystemComponent>(Pawn);
+		Pawn->AddInstanceComponent(ASC);
+		ASC->RegisterComponent();
+		ASC->AddAttributeSetSubobject(NewObject<UHealthAttributeSet>(Pawn));
+		ASC->InitAbilityActorInfo(Pawn, Pawn);
+		ASC->SetNumericAttributeBase(UHealthAttributeSet::GetMaxConditionAttribute(), 100.f);
+		ASC->SetNumericAttributeBase(UHealthAttributeSet::GetConditionAttribute(), Condition);
+		return ASC;
+	};
+	UAbilitySystemComponent* FirstASC = AttachVitals(First, 25.f);
+	UAbilitySystemComponent* SecondASC = AttachVitals(Second, 80.f);
+	SecondASC->AddAttributeSetSubobject(NewObject<USurvivalAttributeSet>(Second));
+	UStatusAttributeSet* Status = NewObject<UStatusAttributeSet>(First);
+	FirstASC->AddAttributeSetSubobject(Status);
+	FirstASC->SetNumericAttributeBase(UStatusAttributeSet::GetBleedingAttribute(), 0.5f);
+
+	UVitalsViewModel* VM = NewObject<UVitalsViewModel>(Controller);
+	VM->Initialize(Controller);
+	Controller->Possess(First);
+	TestEqual(TEXT("HUD created before possession reads the first pawn"), VM->GetConditionCurrent(), 25.f);
+	TestTrue(TEXT("First pawn is bleeding"), VM->GetbIsBleeding());
+	Controller->Possess(Second);
+	TestEqual(TEXT("Replacement pawn supplies the live value"), VM->GetConditionCurrent(), 80.f);
+	TestFalse(TEXT("Replacement without a status set clears bleeding"), VM->GetbIsBleeding());
+	TestFalse(TEXT("Bound panel has a condition rate"), VM->GetConditionRateText().IsEmpty());
+	Controller->UnPossess();
+	TestEqual(TEXT("Unpossessed HUD clears the last condition"), VM->GetConditionMax(), 0.f);
+	TestTrue(TEXT("Unpossessed panel clears the rate"), VM->GetConditionRateText().IsEmpty());
+	VM->Shutdown();
+	Controller->Possess(First);
+	TestEqual(TEXT("Shutdown releases the possession subscription"), VM->GetConditionCurrent(), 0.f);
 	return true;
 }
 
@@ -544,7 +603,9 @@ bool FProjectVitalsSharedViewModelContractTest::RunTest(const FString& Parameter
 	UVitalsViewModel* SharedVM = NewObject<UVitalsViewModel>(GetTransientPackage(), UVitalsViewModel::StaticClass());
 	UAbilitySystemComponent* SharedASCContext = NewObject<UAbilitySystemComponent>(GetTransientPackage(), TEXT("SharedVMContextASC"));
 	UW_VitalsHUD* HUD = NewObject<UW_VitalsHUD>(GetTransientPackage(), UW_VitalsHUD::StaticClass());
-	UW_VitalsPanel* Panel = NewObject<UW_VitalsPanel>(GetTransientPackage(), UW_VitalsPanel::StaticClass());
+	FTestWorldWrapper Fixture;
+	if (!TestTrue(TEXT("Create a panel test world"), Fixture.CreateTestWorld(EWorldType::EditorPreview))) return false;
+	UW_VitalsPanel* Panel = NewObject<UW_VitalsPanel>(Fixture.GetTestWorld());
 
 	if (!TestNotNull(TEXT("Shared VitalsViewModel should be created"), SharedVM) ||
 		!TestNotNull(TEXT("Shared VM context ASC should be created"), SharedASCContext) ||
@@ -554,6 +615,15 @@ bool FProjectVitalsSharedViewModelContractTest::RunTest(const FString& Parameter
 		return false;
 	}
 
+	Panel->Initialize();
+	const TSharedRef<SWidget> SlatePanel = Panel->TakeWidget();
+	FProjectUIWidgetBinder Rows(Panel->GetRootWidget());
+	UTextBlock* RegenDays = Rows.FindOptional<UTextBlock>(TEXT("ConditionRegenDays"));
+	if (TestNotNull(TEXT("Constructed panel has its recovery timeline row"), RegenDays))
+	{
+		TestEqual(TEXT("Panel displays the configured recovery timeline"), RegenDays->GetText().ToString(), FString(TEXT("4.0 days")));
+		TestNotNull(TEXT("Recovery timeline has its tuning tooltip"), RegenDays->GetToolTip());
+	}
 	SharedVM->Initialize(SharedASCContext);
 	HUD->SetVitalsViewModel(SharedVM);
 	Panel->SetVitalsViewModel(SharedVM);

@@ -18,7 +18,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
-RECIPE_OWNERS = ("ProjectTexture", "ProjectMaterial")
+RECIPE_OWNERS = ("ProjectTexture", "ProjectMaterial", "ProjectMesh")
 
 
 class DeveloperPayloadTests(unittest.TestCase):
@@ -379,15 +379,19 @@ class DeveloperPayloadTests(unittest.TestCase):
             if item["owner"] == owner and item["authority_kind"] == "generated_recipe_manifest"
         )
 
-    def _write_recipe_fixture(self, root, owners=RECIPE_OWNERS):
+    @classmethod
+    def _write_recipe_fixture(cls, root, owners=RECIPE_OWNERS):
         # Copies each owner's accepted manifest, recipe tree, and selected packages into an
         # isolated repository root whose release contract declares only those owners.
-        authorities = [self._recipe_authority(owner) for owner in owners]
+        authorities = [cls._recipe_authority(owner) for owner in owners]
         for authority in authorities:
             manifest_path = REPO_ROOT / authority["manifest_path"]
             (root / authority["manifest_path"]).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(manifest_path, root / authority["manifest_path"])
             shutil.copytree(REPO_ROOT / authority["recipe_root"], root / authority["recipe_root"])
+            if schema := authority.get("recipe_schema"):
+                (root / schema).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO_ROOT / schema, root / schema)
             manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
             for record in manifest["records"]:
                 package = record["output_object_path"].partition(".")[0]
@@ -432,13 +436,27 @@ class DeveloperPayloadTests(unittest.TestCase):
             root = Path(temp_value)
             self._write_recipe_fixture(root, ("ProjectVFX",))
             for relative in SOURCE_ROOTS:
-                shutil.copytree(REPO_ROOT / relative, root / relative)
+                shutil.copytree(REPO_ROOT / relative, root / relative, dirs_exist_ok=True)
             for relative in HOST_INPUTS:
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_ROOT / relative, target)
 
             MODULE.collect_public_asset_authority(root, {})
+            authority = self._recipe_authority("ProjectVFX")
+            manifest = MODULE.read_json(root / authority["manifest_path"])
+            row = manifest["records"][0]
+            recipe = root / authority["recipe_root"] / row["recipe_path"]
+            original = recipe.read_bytes()
+            for field, value, reason in (("id", "AnotherEffect", "Recipe ID and output disagree"),
+                                         ("$schema", "other.schema.json", "Invalid recipe schema")):
+                data = json.loads(original)
+                data[field] = value
+                recipe.write_text(json.dumps(data), encoding="utf-8")
+                row["recipe_source_sha256"] = MODULE.normalized_json_sha256(recipe)
+                with self.assertRaisesRegex(MODULE.PayloadError, reason):
+                    MODULE.collect_recipe_authority(root, {}, authority, manifest, {}, [])
+            recipe.write_bytes(original)
             source = next((root / SOURCE_ROOTS[0]).rglob("*.cpp"))
             with source.open("a", encoding="utf-8") as stream:
                 stream.write("\n// Compiler input changed.\n")
@@ -602,13 +620,23 @@ class DeveloperPayloadTests(unittest.TestCase):
             self.assertIn("[INFO] Release signature was not required", result.stdout)
             self.assertNotIn("WARNING:", result.stdout + result.stderr)
             self.assertTrue(all((project / Path(entry["path"])).is_file() for entry in manifest["entries"]))
+            catalog = MODULE.read_json(project / self._recipe_authority("ProjectMesh")["manifest_path"])
+            accepted = {row["output_object_path"].split(".")[-1]: row["package_sha256"] for row in catalog["records"]}
+            self.assertTrue({"SM_OpenFrame", "SM_UnitBlock"} <= accepted.keys())
+            mesh_dir = Path("Plugins/Resources/ProjectMesh/Content/Modules")
+            self.assertFalse((seed / mesh_dir).exists())
+            self.assertEqual(accepted, {p.stem: MODULE.sha256_file(p) for p in (project / mesh_dir).glob("*.uasset")})
+            installed = {p: p.stat().st_mtime_ns for p in (project / mesh_dir).glob("*.uasset")}
+            reinstall = subprocess.run(result.args, capture_output=True, text=True)
+            self.assertEqual(0, reinstall.returncode, reinstall.stderr)
+            self.assertEqual(installed, {p: p.stat().st_mtime_ns for p in installed})
 
             conflict = temp_root / "conflict"
             self._write_project_checkout(conflict)
             bad_path = conflict / Path(manifest["entries"][0]["path"])
             bad_path.parent.mkdir(parents=True, exist_ok=True)
             bad_path.write_bytes(b"conflict")
-            subprocess.run(["git", "add", "."], cwd=conflict, check=True)
+            subprocess.run(["git", "add", "-f", "--", str(bad_path)], cwd=conflict, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "conflicting public source"], cwd=conflict, check=True)
             conflict_revision = subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=conflict, check=True, capture_output=True, text=True
@@ -738,8 +766,8 @@ class DeveloperPayloadTests(unittest.TestCase):
             manifest = json.loads(next(release.glob("*.developer-payload.json")).read_text())
             self.assertFalse(any((project / Path(entry["path"])).exists() for entry in manifest["entries"]))
 
-    @staticmethod
-    def _compose_installer_fixture(release: Path, tag: str, revision: str, split_mb: int = 1700) -> None:
+    @classmethod
+    def _compose_installer_fixture(cls, release: Path, tag: str, revision: str, split_mb: int = 1700) -> None:
         source = release.parent / (release.name + "-source")
         owner = source / "Plugins/World/ProjectWorldData"
         level = "Authored/Presentation/L_Ambience"
@@ -758,8 +786,11 @@ class DeveloperPayloadTests(unittest.TestCase):
         authored.parent.mkdir(parents=True)
         authored.write_bytes(random.Random(2026).randbytes(1100 * 1024))
         release_contract = source / MODULE.ASSET_RELEASE_CONTRACT
-        release_contract.parent.mkdir(parents=True)
-        release_contract.write_text(json.dumps({"world_authorities": [{
+        mesh = cls._write_recipe_fixture(source, ("ProjectMesh",))["ProjectMesh"]
+        descriptor = Path("Plugins/Resources/ProjectMesh/ProjectMesh.uplugin")
+        shutil.copy2(REPO_ROOT / descriptor, source / descriptor)
+        (source / mesh["artifact_root"] / "SM_Unaccepted.uasset").write_bytes(b"private neighbor")
+        release_contract.write_text(json.dumps({"asset_authorities": [mesh], "world_authorities": [{
             "owner": "ProjectWorldData",
             "canonical_profiles": ["fixture"],
             "authored_placement_levels": [{
@@ -770,13 +801,14 @@ class DeveloperPayloadTests(unittest.TestCase):
             }],
         }]}), encoding="utf-8")
         canonical = owner / "Data/Canonical/fixture"
-        canonical.mkdir(parents=True)
-        bundle = canonical / "bundle.zip"
+        bundle = canonical / "bundles/bundle.zip"
+        bundle.parent.mkdir(parents=True)
         with zipfile.ZipFile(bundle, "w") as archive:
             archive.writestr("reports/attribution.json", "{}")
         (canonical / "active.json").write_text(json.dumps({
             "profile_id": "fixture", "authority_id": "fixture",
-            "bundle": {"path": bundle.name, "sha256": MODULE.sha256_file(bundle), "byte_size": bundle.stat().st_size},
+            "bundle": {"path": bundle.relative_to(canonical).as_posix(), "sha256": MODULE.sha256_file(bundle),
+                       "byte_size": bundle.stat().st_size},
         }), encoding="utf-8")
         subprocess.run(["git", "init", "-q", str(source)], check=True)
         subprocess.run(["git", "add", "."], cwd=source, check=True)
@@ -784,7 +816,11 @@ class DeveloperPayloadTests(unittest.TestCase):
 
     @staticmethod
     def _write_project_checkout(project: Path, verifier_text: str | None = None) -> str:
+        from prepare_public_source import public_gitignore
+
         project.mkdir(parents=True)
+        shutil.copy2(REPO_ROOT / ".gitignore", project)
+        public_gitignore(project)
         shutil.copy2(REPO_ROOT / "Alis.uproject", project / "Alis.uproject")
         plugin = project / "Plugins" / "World" / "ProjectWorldData"
         plugin.mkdir(parents=True)
@@ -805,6 +841,8 @@ class DeveloperPayloadTests(unittest.TestCase):
             target = project / source.relative_to(REPO_ROOT)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+            if owner == "ProjectMesh":
+                shutil.copytree(source.parent / "Data", target.parent / "Data")
         mirror = project / "scripts/git/mirror"
         package = project / "scripts/ue/package"
         mirror.mkdir(parents=True)

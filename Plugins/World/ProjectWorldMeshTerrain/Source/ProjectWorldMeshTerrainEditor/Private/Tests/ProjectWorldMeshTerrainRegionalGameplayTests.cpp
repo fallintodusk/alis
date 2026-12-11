@@ -27,7 +27,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "UObject/StrongObjectPtr.h"
+#include "Tests/ProjectEditorPlaySession.h"
 #include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -94,12 +94,6 @@ namespace ProjectWorldRegionalGameplayTest
         {Error=FString::Printf(TEXT("Actual Hero foot exceeds its native capsule/slope envelope: offset_cm=%.17g bound_cm=%.17g."),Foot,Bound);return false;}
         return true;
     }
-    class FStart final : public FStartPIEForAutomationCommand
-    {
-        TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-    public:
-        explicit FStart(const FRequestPlaySessionParams& Request):FStartPIEForAutomationCommand(Request),Settings(Request.EditorPlaySettings.Get()) {}
-    };
     class FWalk final : public IAutomationLatentCommand
     {
         TSharedRef<FState> State;double Began=0,Until=0,RouteBegan=0;uint64 Last=0;
@@ -275,7 +269,7 @@ bool FProjectWorldRegionalGameplayTest::RunTest(const FString&)
     auto* Settings=NewObject<ULevelEditorPlaySettings>(GetTransientPackage());Settings->SetPlayNetMode(PIE_Standalone);Settings->SetPlayNumberOfClients(1);Settings->SetRunUnderOneProcess(true);Settings->bLaunchSeparateServer=false;
     FRequestPlaySessionParams Request;Request.EditorPlaySettings=Settings;Request.bAllowOnlineSubsystem=false;Request.GameModeOverride=State->Selection.GameModeClass;
     Request.StartLocation=State->Routes[0].Points[0]+FVector(0,0,150);
-    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStart>(Request));FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FWalk>(State));
+    FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FWalk>(State));
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FEndPlayMapCommand>());FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FCleanup>(State));return true;
 }
 #endif

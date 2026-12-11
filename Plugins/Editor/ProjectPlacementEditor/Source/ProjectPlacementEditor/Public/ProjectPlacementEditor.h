@@ -29,7 +29,7 @@ public:
 	virtual void ShutdownModule() override;
 
 	/** Get the asset picker widget (for external refresh calls). */
-	TSharedPtr<SProjectAssetPicker> GetAssetPicker() const { return AssetPickerWidget; }
+	TSharedPtr<SProjectAssetPicker> GetAssetPicker() const { return AssetPickerWidget.Pin(); }
 
 private:
 	void RegisterMenus();
@@ -44,6 +44,8 @@ private:
 	/** Tab identifier. */
 	static const FName AssetPickerTabId;
 
-	/** Cached picker widget. */
-	TSharedPtr<SProjectAssetPicker> AssetPickerWidget;
+	FName LootEntryTypeName;
+
+	/** The dock tab owns the picker and its thumbnail resources. */
+	TWeakPtr<SProjectAssetPicker> AssetPickerWidget;
 };

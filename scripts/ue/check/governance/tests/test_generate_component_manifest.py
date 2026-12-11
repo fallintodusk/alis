@@ -154,7 +154,7 @@ class ComponentManifestTests(unittest.TestCase):
             "authority_kind": "generated_definition_manifest",
             "owner": "Test", "license_id": "MPL-2.0",
             "manifest_id": "test_definitions",
-            "collections": [{"asset_class": "ObjectDefinition",
+            "collections": [{"asset_class": "/Script/ProjectObject.ObjectDefinition",
                              "source_root": "Plugins/UI/Test/Content",
                              "schema_path": "Plugins/UI/Test/Data/object.schema.json"}],
             "manifest_path": manifest_path,
@@ -168,7 +168,7 @@ class ComponentManifestTests(unittest.TestCase):
             "schema_version": generate_component_manifest.GENERATED_DEFINITION_MANIFEST_VERSION,
             "authority_selection_sha256": generate_component_manifest.authority_selection_sha256(contract, authority),
             "assets": [{"source_path": source,
-                        "asset_class": "ObjectDefinition",
+                        "asset_class": "/Script/ProjectObject.ObjectDefinition",
                         "schema_path": "Plugins/UI/Test/Data/object.schema.json",
                         "source_sha256": hashlib.sha256(b"{}").hexdigest()}],
         }))

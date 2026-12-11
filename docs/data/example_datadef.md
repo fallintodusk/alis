@@ -6,8 +6,8 @@ This document serves as the **Standard Operating Procedure (SOP)** for convertin
 
 ## Golden Rules (The "Law")
 
-1.  **ID = Filename**
-    *   The `id` field inside the JSON **MUST** match the filename exactly (case-sensitive, without `.json`).
+1.  **Stable definition ID**
+    *   Use the [schema authoring workflow](../../Plugins/Editor/ProjectDefinitionGenerator/README.md#schema-based-registration-recommended).
 
 2.  **Absolute Paths ONLY**
     *   Always use full package paths for assets: `/ProjectObject/HumanMade/...`.
@@ -172,7 +172,7 @@ This document serves as the **Standard Operating Procedure (SOP)** for convertin
 ## Pre-Flight Checklist
 
 1.  [ ] **Schema**: Is the path correct? (check `../../` count).
-2.  [ ] **ID**: Does it match the filename?
+2.  [ ] **ID**: Is it valid and unique for the generated asset class?
 3.  [ ] **Hierarchy**: Are moving parts Siblings (Roots)?
 4.  [ ] **Coords**: If Sliding, did I set `ClosedPosition` to match Z-height?
 5.  [ ] **Icon**: Did I restart/regenerate to check the icon?

@@ -7,6 +7,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Interfaces/IPluginManager.h"
+#include "HAL/FileManager.h"
 #include "NiagaraSystem.h"
 #include "Serialization/JsonSerializer.h"
 #include "UObject/Package.h"
@@ -64,17 +66,21 @@ namespace
 		return true;
 	}
 
-	bool ReadRecipe(const FString& Filename, float& Lifetime, float& CullDistance, TArray<FProjectAmbientPassageBand>& Bands)
+	bool ReadRecipe(const FString& Filename, FString& Id, float& Lifetime, float& CullDistance, TArray<FProjectAmbientPassageBand>& Bands)
 	{
 		FString Text, Schema;
+		const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("ProjectVFX"));
 		TSharedPtr<FJsonObject> Json;
 		float Version;
 		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 		if (!FFileHelper::LoadFileToString(Text, *Filename)
 			|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) || !Json
-			|| Json->Values.Num() != 5
+			|| Json->Values.Num() != 6
 			|| !Json->TryGetStringField(TEXT("$schema"), Schema)
-			|| Schema != TEXT("../../Schemas/ambient-passage.schema.json")
+			|| !Plugin || !FPaths::IsRelative(Schema)
+			|| !FPaths::IsSamePath(FPaths::GetPath(Filename) / Schema, Plugin->GetBaseDir() / TEXT("Data/Schemas/ambient-passage.schema.json"))
+			|| !IFileManager::Get().FileExists(*(FPaths::GetPath(Filename) / Schema))
+			|| !Json->TryGetStringField(TEXT("id"), Id)
 			|| !ReadNumber(*Json, TEXT("schema_version"), 1, 1, Version)
 			|| !ReadNumber(*Json, TEXT("lifetime_seconds"), 10, 16, Lifetime)
 			|| !ReadNumber(*Json, TEXT("cull_distance_m"), 340, 450, CullDistance)
@@ -104,11 +110,14 @@ int32 UProjectVFXGeneratePassageCommandlet::Main(const FString& Params)
 	FString RecipePath, Filename;
 	if (!FParse::Value(*Params, TEXT("Recipe="), RecipePath) || !FParse::Value(*Params, TEXT("Output="), Filename))
 		return 1;
-	const FString Suffix = TEXT(".passage.json");
-	const FString Leaf = FPaths::GetCleanFilename(RecipePath);
-	if (!Leaf.EndsWith(Suffix, ESearchCase::CaseSensitive))
+	FString Id;
+	float Lifetime, CullDistance;
+	TArray<FProjectAmbientPassageBand> Bands;
+	if (!ReadRecipe(RecipePath, Id, Lifetime, CullDistance, Bands))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Invalid ambient passage recipe: %s"), *RecipePath);
 		return 1;
-	const FString Id = Leaf.LeftChop(Suffix.Len());
+	}
 	FRegexMatcher Identifier(FRegexPattern(TEXT("^[A-Za-z][A-Za-z0-9_]{0,47}$")), Id);
 	if (!Identifier.FindNext() || Identifier.GetMatchEnding() != Id.Len())
 		return 1;
@@ -124,13 +133,6 @@ int32 UProjectVFXGeneratePassageCommandlet::Main(const FString& Params)
 		return 1;
 	}
 
-	float Lifetime, CullDistance;
-	TArray<FProjectAmbientPassageBand> Bands;
-	if (!ReadRecipe(RecipePath, Lifetime, CullDistance, Bands))
-	{
-		UE_LOG(LogTemp, Error, TEXT("Invalid ambient passage recipe: %s"), *RecipePath);
-		return 1;
-	}
 	if (FindPackage(nullptr, *PackageName))
 	{
 		UE_LOG(LogTemp, Error, TEXT("Ambient passage generation requires a fresh package"));

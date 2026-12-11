@@ -20,6 +20,7 @@ public class ProjectWorld : ModuleRules
 			"InputCore",
 			"Json",
 			"NavigationSystem",
+			"ProjectMessaging",
 			"RenderCore",
 			"RHI",
 			"ProjectTime",

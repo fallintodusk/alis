@@ -18,7 +18,12 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ue" / "vfx"))
 from ambient_passage_identity import compiler_sha256 as ambient_passage_compiler_sha256
-from developer_asset_contract import GENERATED_DEFINITION_MANIFEST_VERSION, authority_selection_sha256
+from developer_asset_contract import (
+    GENERATED_DEFINITION_MANIFEST_VERSION,
+    authority_selection_sha256,
+    declared_schema,
+    validate_definition_source,
+)
 
 
 PART_LIMIT_MIB = 1900
@@ -274,6 +279,10 @@ def collect_generated_definition_authority(
                 raise PayloadError(f"Generated package/path mismatch: {package_name}")
             if asset.get("schema_path") != collection.get("schema_path"):
                 raise PayloadError(f"Generated source schema classification drift: {source_relative}")
+            try:
+                validate_definition_source(repo_root, source_path, collection)
+            except (OSError, ValueError) as error:
+                raise PayloadError(f"{owner} {package_name}: {error}") from error
             if normalized_json_sha256(source_path) != asset.get("source_sha256"):
                 raise PayloadError(f"Generated source hash mismatch: {source_relative}")
             if normalized_json_md5(source_path) != asset.get("source_json_hash_md5"):
@@ -310,7 +319,12 @@ def collect_recipe_authority(
     recipe_suffix = str(authority.get("recipe_suffix", ""))
     artifact_root = safe_relative(str(authority.get("artifact_root", ""))).rstrip("/")
     package_root = str(authority.get("package_root", "")).rstrip("/")
-    if not re.fullmatch(r"\.[a-z_]+\.json", recipe_suffix):
+    schema_path = None
+    if owner in {"ProjectVFX", "ProjectMesh"}:
+        _, schema_path = resolve_repo_file(repo_root, str(authority.get("recipe_schema", "")))
+        id_pattern = read_json(schema_path)["properties"]["id"]["pattern"]
+        recipe_suffix = ".json"
+    elif not re.fullmatch(r"\.[a-z_]+\.json", recipe_suffix):
         raise PayloadError(f"Public recipe authority has an invalid recipe suffix: {owner}")
     records = manifest.get("records", [])
     if not records:
@@ -326,6 +340,20 @@ def collect_recipe_authority(
         _, recipe_path = resolve_repo_file(repo_root, recipe_relative)
         if normalized_json_sha256(recipe_path) != str(record.get("recipe_source_sha256", "")):
             raise PayloadError(f"Recipe differs from its accepted source digest: {recipe_relative}")
+        if schema_path:
+            source = read_json(recipe_path)
+            try:
+                declared = declared_schema(recipe_path, source)
+            except (ValueError, OSError) as exc:
+                raise PayloadError(f"Invalid recipe schema: {recipe_relative}") from exc
+            if declared != schema_path or (owner == "ProjectVFX" and recipe_path.parent != (repo_root / recipe_root).resolve()):
+                raise PayloadError(f"Invalid recipe schema or root: {recipe_relative}")
+            identity = source.get("id")
+            if not isinstance(identity, str) or not re.fullmatch(id_pattern, identity):
+                raise PayloadError(f"Invalid recipe ID: {recipe_relative}")
+            name = f"DA_{identity}" if owner == "ProjectVFX" else identity
+            if record.get("output_object_path") != f"{package_root}/{name}.{name}":
+                raise PayloadError(f"Recipe ID and output disagree: {recipe_relative}")
         recorded_recipes.add(recipe_relative)
 
         package_name = str(record.get("output_object_path", "")).partition(".")[0]

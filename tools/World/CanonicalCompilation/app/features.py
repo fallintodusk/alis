@@ -155,6 +155,7 @@ def compile_features(
             (scratch_root or Path()) / "buildings",
             industrial_rejections,
             requested_source_ids,
+            overrides=overrides,
         )
         selected_features = [
             feature for feature in projection_features if feature["provider_class"] != "building"
@@ -276,7 +277,19 @@ def compile_features(
         )
         override = overrides.get(candidate["feature_id"])
         if override:
-            candidate["attributes"].update(override["set"])
+            derived_fields = (prepared_candidate["attributes"] if prepared_candidate is not None
+                              else water.attributes.get(source_identity, {}))
+            for field, value in override["set"].items():
+                if field in derived_fields and value == derived_fields[field]:
+                    continue
+                if field in derived_fields or (candidate["feature_class"] == "building" and field == "effective_volumes"):
+                    raise CompilerError(
+                        "derived_attribute_override",
+                        "An authored attribute cannot replace the canonical feature preparation result",
+                        feature_id=candidate["feature_id"],
+                        field=field,
+                    )
+                candidate["attributes"][field] = value
             candidate["authored_overlay_ids"] = [overlay["overlay_id"]]
             applied_overrides.add(candidate["feature_id"])
         by_owner[owner_id].append(candidate)

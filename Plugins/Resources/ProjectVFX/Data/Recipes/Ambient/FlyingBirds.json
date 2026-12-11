@@ -1,5 +1,6 @@
 {
   "$schema": "../../Schemas/ambient-passage.schema.json",
+  "id": "VisualBirds",
   "schema_version": 1,
   "lifetime_seconds": 12,
   "cull_distance_m": 360,

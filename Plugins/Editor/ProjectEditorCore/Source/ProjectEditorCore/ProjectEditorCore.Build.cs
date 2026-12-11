@@ -9,6 +9,8 @@ public class ProjectEditorCore : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		PrivateDependencyModuleNames.Add("Json");
+
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",

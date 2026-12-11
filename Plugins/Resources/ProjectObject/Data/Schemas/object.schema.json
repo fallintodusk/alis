@@ -10,7 +10,7 @@
     "SourceSubDir": "../Content",
     "GeneratedContentPath": "/ProjectObject",
     "IdPropertyName": "ObjectId",
-    "GeneratorVersion": 1
+    "GeneratorVersion": 2
   },
 
   "type": "object",
@@ -19,7 +19,7 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "JSON Schema reference (ignored by generator)"
+      "description": "Relative path to the schema that selects the definition writer"
     },
     "id": {
       "type": "string",
@@ -293,7 +293,7 @@
             "type": "object",
             "description": "Property overrides (string values parsed via FProperty::ImportText). Sliding: use Position mode (OpenPosition) OR Direction mode (SlideDirection+OpenDistance), not both. MotionMode defaults to \"Kinematic\" if omitted. Only the selected mode config is applied; other mode keys are ignored. Chaos constraints are opt-in via MotionMode = \"Chaos\". Chaos config values (HingePivotLocal, SliderPivotLocal, motor params) do not enable Chaos by themselves. Nested config fields are supported by name (e.g., Stiffness maps to KinematicConfig.Stiffness). See Plugins/Systems/ProjectMotionSystem/docs/motion_modes.md for details.",
             "additionalProperties": { "type": "string" },
-            "x-alis-notes": "Asset references (TSoftObjectPtr) require full UE object path: /Mount/Path/Asset.Asset (e.g., /ProjectObject/Dir/DLG_X.DLG_X). Simple types (float, bool, FVector, FGameplayTag) use ImportText format. RENAME WARNING: DialogueTreeAsset and AudioPresetAsset reference generated UAsset paths from DLG_*.json and AUDIO_*.json. Renaming those files requires updating all object definitions that reference them.",
+            "x-alis-notes": "Asset references (TSoftObjectPtr) require full UE object path: /Mount/Path/Asset.Asset (e.g., /ProjectObject/Dir/DLG_X.DLG_X). Simple types (float, bool, FVector, FGameplayTag) use ImportText format. RENAME WARNING: DialogueTreeAsset and AudioPresetAsset reference generated dialogue and audio preset asset paths. Changing a published path requires updating its consumers.",
             "examples": [
               {
                 "MotionMode": "Chaos",
@@ -434,6 +434,12 @@
                     "description": "Max cells used (0 = unlimited)",
                     "minimum": 0,
                     "default": 0
+                  },
+                  "cellDepthUnits": {
+                    "type": "integer",
+                    "description": "Maximum stack depth per cell for 1x1 items",
+                    "minimum": 1,
+                    "default": 1
                   },
                   "allowedTags": {
                     "type": ["string", "array"],

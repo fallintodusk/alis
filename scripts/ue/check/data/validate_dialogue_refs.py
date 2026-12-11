@@ -2,10 +2,10 @@
 """Validate dialogue cross-references: actions, conditions, and capability asset paths.
 
 Checks:
-  4. dialogue.set_tree action -> DLG_*.json file must exist
+  4. dialogue.set_tree action -> dialogue tree ID must exist
   5. inventory.consume/give action -> object definition id must exist
   6. Dialogue condition (type=inventory) id -> object definition id must exist
-  7. DialogueTreeAsset capability property -> DLG_*.json file must exist
+  7. DialogueTreeAsset capability property -> dialogue tree ID must exist
 """
 
 from __future__ import annotations
@@ -19,7 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib.discovery import (
     discover_dialogue_trees,
     discover_object_definitions,
-    repo_root,
+    definitions,
+    published_object_paths,
 )
 from _lib.reporting import ErrorCollector
 
@@ -37,21 +38,6 @@ _INVENTORY_ACTION_RE = re.compile(
 )
 
 
-def _extract_tree_name_from_asset_path(asset_path: str) -> str | None:
-    """Extract DLG tree filename from UE asset path.
-
-    '/ProjectObject/Human/GrandPa/DLG_X.DLG_X' -> 'DLG_X'
-    """
-    # Strip mount point prefix '/ProjectObject/'
-    path = asset_path.strip()
-    # Take last segment before dot-duplicated suffix
-    segments = path.rsplit("/", 1)
-    last = segments[-1] if len(segments) > 1 else segments[0]
-    # Remove .DLG_X suffix if present
-    name = last.split(".", 1)[0] if "." in last else last
-    return name if name else None
-
-
 # ---------------------------------------------------------------------------
 # 4. dialogue.set_tree action
 # ---------------------------------------------------------------------------
@@ -60,7 +46,7 @@ def _validate_set_tree_actions(
     file_label: str,
     node_id: str,
     actions: list,
-    dialogue_trees: dict,
+    published: set[str],
     errors: ErrorCollector,
 ) -> None:
     for idx, action in enumerate(actions):
@@ -69,14 +55,12 @@ def _validate_set_tree_actions(
         m = _SET_TREE_RE.match(action)
         if not m:
             continue
-        tree_name = _extract_tree_name_from_asset_path(m.group(1))
-        if not tree_name:
-            continue
-        if tree_name not in dialogue_trees:
+        target = m.group(1)
+        if target.casefold() not in published:
             errors.add(
                 file_label,
                 f"nodes.{node_id}.actions[{idx}]",
-                f"dialogue.set_tree references non-existent tree '{tree_name}'",
+                f"dialogue.set_tree references non-existent tree '{target}'",
             )
 
 
@@ -145,7 +129,8 @@ def _validate_dialogue_tree_internals(
     dialogue_trees: dict,
     errors: ErrorCollector,
 ) -> None:
-    for tree_id, (path, nodes) in dialogue_trees.items():
+    published = published_object_paths("Dialogue")
+    for path, nodes in dialogue_trees.values():
         label = path.name
         for node_id, node_data in nodes.items():
             if not isinstance(node_data, dict):
@@ -153,7 +138,7 @@ def _validate_dialogue_tree_internals(
 
             actions = node_data.get("actions")
             if isinstance(actions, list):
-                _validate_set_tree_actions(label, node_id, actions, dialogue_trees, errors)
+                _validate_set_tree_actions(label, node_id, actions, published, errors)
                 _validate_inventory_actions(label, node_id, actions, object_defs, errors)
 
             options = node_data.get("options")
@@ -165,26 +150,11 @@ def _validate_dialogue_tree_internals(
 # 7. DialogueTreeAsset capability property
 # ---------------------------------------------------------------------------
 
-def _validate_dialogue_tree_asset_refs(
-    dialogue_trees: dict,
-    errors: ErrorCollector,
-) -> None:
-    import json
-    content_root = repo_root() / "Plugins" / "Resources" / "ProjectObject" / "Content"
-    if not content_root.exists():
-        return
-
-    for path in content_root.rglob("*.json"):
-        if path.stem.startswith(("DLG_", "AUDIO_", "Loot_")):
-            continue
-        try:
-            with path.open("r", encoding="utf-8") as fh:
-                data = json.load(fh)
-        except Exception:
-            continue
-        if not isinstance(data, dict):
-            continue
-
+def _validate_dialogue_tree_asset_refs(errors: ErrorCollector) -> None:
+    published = published_object_paths("Dialogue")
+    for row in definitions("Object"):
+        path = Path(row["path"])
+        data = row["data"]
         capabilities = data.get("capabilities")
         if not isinstance(capabilities, list):
             continue
@@ -200,12 +170,11 @@ def _validate_dialogue_tree_asset_refs(
             if not isinstance(asset_path, str) or not asset_path.strip():
                 continue
 
-            tree_name = _extract_tree_name_from_asset_path(asset_path)
-            if tree_name and tree_name not in dialogue_trees:
+            if asset_path.casefold() not in published:
                 errors.add(
                     path.name,
                     f"capabilities[{cap_idx}].properties.DialogueTreeAsset",
-                    f"references non-existent dialogue tree '{tree_name}'",
+                    f"references non-existent dialogue tree '{asset_path}'",
                 )
 
 
@@ -218,7 +187,7 @@ def validate_dialogue_refs(errors: ErrorCollector) -> None:
     dialogue_trees = discover_dialogue_trees()
 
     _validate_dialogue_tree_internals(object_defs, dialogue_trees, errors)
-    _validate_dialogue_tree_asset_refs(dialogue_trees, errors)
+    _validate_dialogue_tree_asset_refs(errors)
 
 
 def main() -> int:

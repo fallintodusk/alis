@@ -2,9 +2,8 @@
 // License terms: see repository root LICENSE.
 
 #include "DefinitionGeneratorSubsystem.h"
-#include "DefinitionJsonParser.h"
 #include "DefinitionAssetManager.h"
-#include "DefinitionSchemaDiscovery.h"
+#include "DefinitionSourceScope.h"
 #include "DefinitionValidator.h"
 #include "DefinitionEvents.h"
 #include "ProjectPaths.h"
@@ -15,7 +14,6 @@
 #include "GameplayEffect.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
-#include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "GameplayTagsManager.h"
 #include "GameplayTagContainer.h"
@@ -28,7 +26,6 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UObject/Package.h"
-#include "UObject/SavePackage.h"
 #include "ObjectTools.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDefinitionGenerator, Log, All);
@@ -41,15 +38,18 @@ UDefinitionGeneratorSubsystem* UDefinitionGeneratorSubsystem::Get()
 void UDefinitionGeneratorSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	ProjectDefinitionCommands::RegenerateFromSource().BindUObject(this, &UDefinitionGeneratorSubsystem::RegenerateSelected);
 	UE_LOG(LogDefinitionGenerator, Log, TEXT("DefinitionGeneratorSubsystem initialized"));
 }
 
 void UDefinitionGeneratorSubsystem::Deinitialize()
 {
+	ProjectDefinitionCommands::RegenerateFromSource().Unbind();
 	RegisteredTypes.Empty();
 	Super::Deinitialize();
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
 void UDefinitionGeneratorSubsystem::RegisterDefinitionType(const FString& TypeName, const FDefinitionTypeInfo& Info)
 {
 	if (!Info.IsValid())
@@ -58,18 +58,22 @@ void UDefinitionGeneratorSubsystem::RegisterDefinitionType(const FString& TypeNa
 		return;
 	}
 
-	RegisteredTypes.Add(TypeName, Info);
+	ManualTypes.Add(TypeName);
+	RegisteredTypes.Add(TypeName, Info).SemanticType = TypeName;
 	UE_LOG(LogDefinitionGenerator, Log, TEXT("Registered definition type '%s' (class: %s, plugin: %s)"),
 		*TypeName, *Info.DefinitionClass->GetName(), *Info.PluginName);
 }
 
 void UDefinitionGeneratorSubsystem::UnregisterDefinitionType(const FString& TypeName)
 {
+	ManualTypes.Remove(TypeName);
 	if (RegisteredTypes.Remove(TypeName) > 0)
 	{
 		UE_LOG(LogDefinitionGenerator, Log, TEXT("Unregistered definition type '%s'"), *TypeName);
 	}
 }
+
+#endif
 
 bool UDefinitionGeneratorSubsystem::GetDefinitionTypeInfo(const FString& TypeName, FDefinitionTypeInfo& OutInfo) const
 {
@@ -84,50 +88,9 @@ bool UDefinitionGeneratorSubsystem::GetDefinitionTypeInfo(const FString& TypeNam
 TArray<FString> UDefinitionGeneratorSubsystem::GetRegisteredTypeNames() const
 {
 	TArray<FString> Names;
-	RegisteredTypes.GetKeys(Names);
+	for (const auto& Pair : RegisteredTypes) Names.AddUnique(Pair.Value.SemanticType);
+	Names.Sort();
 	return Names;
-}
-
-TArray<FString> UDefinitionGeneratorSubsystem::GetExclusionGlobsForType(const FString& TypeName) const
-{
-	TArray<FString> ExclusionGlobs;
-
-	const FDefinitionTypeInfo* ThisType = RegisteredTypes.Find(TypeName);
-	if (!ThisType)
-	{
-		return ExclusionGlobs;
-	}
-
-	const FString ThisSourceDir = GetSourceDirectory(*ThisType);
-
-	for (const auto& Pair : RegisteredTypes)
-	{
-		if (Pair.Key == TypeName || Pair.Value.SourceFileGlob.IsEmpty())
-		{
-			continue;
-		}
-
-		// Only exclude if the other type shares the same source directory
-		const FString OtherSourceDir = GetSourceDirectory(Pair.Value);
-		if (FPaths::IsSamePath(ThisSourceDir, OtherSourceDir))
-		{
-			ExclusionGlobs.Add(Pair.Value.SourceFileGlob);
-		}
-	}
-
-	return ExclusionGlobs;
-}
-
-bool UDefinitionGeneratorSubsystem::MatchesAnyGlob(const FString& FileName, const TArray<FString>& Globs)
-{
-	for (const FString& Glob : Globs)
-	{
-		if (FileName.MatchesWildcard(Glob))
-		{
-			return true;
-		}
-	}
-	return false;
 }
 
 FString UDefinitionGeneratorSubsystem::GetSourceDirectory(const FDefinitionTypeInfo& TypeInfo) const
@@ -144,8 +107,27 @@ FString UDefinitionGeneratorSubsystem::GetSourceDirectory(const FDefinitionTypeI
 
 TArray<FDefinitionGenerationResult> UDefinitionGeneratorSubsystem::GenerateAllForType(const FString& TypeName, bool bForceRegenerate)
 {
+	FDefinitionSourceScope Scan(*this);
 	TArray<FDefinitionGenerationResult> Results;
+	if (!SourceScanError.IsEmpty())
+	{
+		FDefinitionGenerationResult Failure;
+		Failure.TypeName = TypeName;
+		Failure.ErrorMessage = SourceScanError;
+		Results.Add(Failure);
+		return Results;
+	}
 
+	for (const FString& Route : GetPublishingRoutes(TypeName))
+	{
+		Results.Append(GenerateForRoute(Route, bForceRegenerate));
+	}
+	return Results;
+}
+
+TArray<FDefinitionGenerationResult> UDefinitionGeneratorSubsystem::GenerateForRoute(const FString& TypeName, bool bForceRegenerate)
+{
+	TArray<FDefinitionGenerationResult> Results;
 	const FDefinitionTypeInfo* TypeInfo = RegisteredTypes.Find(TypeName);
 	if (!TypeInfo)
 	{
@@ -153,107 +135,23 @@ TArray<FDefinitionGenerationResult> UDefinitionGeneratorSubsystem::GenerateAllFo
 		return Results;
 	}
 
-	const FString SourceDir = GetSourceDirectory(*TypeInfo);
-	UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Source directory: %s"), *TypeName, *SourceDir);
+	const TArray<FString> JsonFiles = SourcesForType(TypeName);
 
-	// Find JSON files recursively (use SourceFileGlob if set, otherwise all *.json)
-	const FString FileGlob = TypeInfo->SourceFileGlob.IsEmpty() ? TEXT("*.json") : TypeInfo->SourceFileGlob;
-	TArray<FString> AllJsonFiles;
-	IFileManager::Get().FindFilesRecursive(AllJsonFiles, *SourceDir, *FileGlob, true, false);
-
-	// Collect globs claimed by other types sharing the same source directory
-	const TArray<FString> ExclusionGlobs = GetExclusionGlobsForType(TypeName);
-
-	// Filter out schema files and files belonging to other types
-	TArray<FString> JsonFiles;
-	for (const FString& FilePath : AllJsonFiles)
-	{
-		const FString FileName = FPaths::GetCleanFilename(FilePath);
-		if (FileName.EndsWith(TEXT(".schema.json")) || FileName.EndsWith(TEXT(".md")))
-		{
-			continue;
-		}
-		if (MatchesAnyGlob(FileName, ExclusionGlobs))
-		{
-			continue;
-		}
-		JsonFiles.Add(FilePath);
-	}
-
-	UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Found %d source JSON files"), *TypeName, JsonFiles.Num());
-
-	// Reject duplicate ids before writing anything.
-	//
-	// The generated asset is named from the id, and the id becomes the FPrimaryAssetId, so two
-	// source records sharing one id either overwrite each other or produce two assets with the
-	// same primary id. Both outcomes are load-order dependent and silent. Detecting it here
-	// keeps one universal rule for every definition type rather than a per-type uniqueness
-	// system, at the cost of resolving ids in a cheap pre-pass.
-	//
-	// Keyed by FName, the identity the engine actually ends up using. FName is case-insensitive,
-	// so "Foo" and "foo" are one asset name and one primary asset id; comparing raw strings
-	// would let a case-only collision through to exactly the silent overwrite this prevents.
-	TMap<FName, FString> IdToSourcePath;
-	TSet<FString> DuplicateSourcePaths;
-	for (const FString& FullPath : JsonFiles)
-	{
-		FString JsonString;
-		if (!FFileHelper::LoadFileToString(JsonString, *FullPath))
-		{
-			continue;
-		}
-		TSharedPtr<FJsonObject> JsonObject;
-		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonString);
-		if (!FJsonSerializer::Deserialize(Reader, JsonObject) || !JsonObject.IsValid())
-		{
-			continue;
-		}
-		FString AssetId;
-		FString IdError;
-		if (!ResolveAssetIdFromJson(*TypeInfo, JsonObject, AssetId, IdError))
-		{
-			continue;
-		}
-		const FName AssetIdentity(*AssetId);
-		if (const FString* ExistingPath = IdToSourcePath.Find(AssetIdentity))
-		{
-			// Both records are rejected: picking a winner here would be the same arbitrary
-			// load-order choice this check exists to prevent.
-			DuplicateSourcePaths.Add(*ExistingPath);
-			DuplicateSourcePaths.Add(FullPath);
-			UE_LOG(LogDefinitionGenerator, Error,
-				TEXT("[%s] Duplicate id '%s' in '%s' and '%s'; both rejected."),
-				*TypeName, *AssetId, **ExistingPath, *FullPath);
-		}
-		else
-		{
-			IdToSourcePath.Add(AssetIdentity, FullPath);
-		}
-	}
-
-	// Build asset lookup map once (O(N) instead of O(N²))
-	CachedAssetMap = FDefinitionAssetManager::BuildAssetLookupMap(*TypeInfo);
-	bUsingCachedAssetMap = true;
+	// Cache lookups for this publishing route.
+	const auto Assets = FDefinitionAssetManager::BuildAssetLookupMap(*TypeInfo);
 
 	for (const FString& FullPath : JsonFiles)
 	{
-		if (DuplicateSourcePaths.Contains(FullPath))
-		{
-			FDefinitionGenerationResult Duplicate;
-			Duplicate.TypeName = TypeName;
-			Duplicate.SourcePath = FullPath;
-			Duplicate.ErrorMessage = FString::Printf(
-				TEXT("Duplicate definition id shared with another source record: %s"), *FullPath);
-			Results.Add(Duplicate);
-			continue;
-		}
-		FDefinitionGenerationResult Result = GenerateFromJson(TypeName, FullPath, bForceRegenerate);
+		FDefinitionGenerationResult Result = GenerateSource(TypeName, FullPath, bForceRegenerate, &Assets);
 		Results.Add(Result);
 	}
 
-	// Clear cache after batch operation
-	CachedAssetMap.Empty();
-	bUsingCachedAssetMap = false;
+	// Check trailing skips once per batch. A write already verifies the contracts at publication.
+	if (!Results.IsEmpty() && Results.Last().bSkipped)
+	{
+		auto& Last = Results.Last();
+		if (!InputsCurrent(FString(), Last.ErrorMessage)) Last.bSuccess = Last.bSkipped = false;
+	}
 
 	// Log summary
 	int32 SuccessCount = 0, SkippedCount = 0, FailedCount = 0;
@@ -267,34 +165,45 @@ TArray<FDefinitionGenerationResult> UDefinitionGeneratorSubsystem::GenerateAllFo
 	UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Generation complete: %d succeeded, %d skipped, %d failed"),
 		*TypeName, SuccessCount, SkippedCount, FailedCount);
 
-	// Clean up empty directories left by relocations
-	CleanupEmptyDirectories(TypeInfo->GeneratedContentPath);
-
 	return Results;
 }
 
 TArray<FDefinitionGenerationResult> UDefinitionGeneratorSubsystem::GenerateAll(bool bForceRegenerate)
 {
+	FDefinitionSourceScope Scan(*this);
 	TArray<FDefinitionGenerationResult> AllResults;
-	for (const auto& Pair : RegisteredTypes)
+	if (!SourceScanError.IsEmpty()) return GenerateAllForType(FString(), bForceRegenerate);
+	for (const FString& Type : GetRegisteredTypeNames())
 	{
-		AllResults.Append(GenerateAllForType(Pair.Key, bForceRegenerate));
+		AllResults.Append(GenerateAllForType(Type, bForceRegenerate));
 	}
 	return AllResults;
 }
 
 FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(const FString& TypeName, const FString& JsonFilePath, bool bForceRegenerate)
 {
+	FDefinitionSourceScope Scan(*this);
+	return GenerateSource(TypeName, JsonFilePath, bForceRegenerate, nullptr);
+}
+
+FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateSource(const FString& TypeName,
+	const FString& JsonFilePath, bool bForceRegenerate, const TMap<FString, FAssetData>* RouteAssets)
+{
 	FDefinitionGenerationResult Result;
 	Result.TypeName = TypeName;
 	Result.SourcePath = JsonFilePath;
-
-	const FDefinitionTypeInfo* TypeInfo = RegisteredTypes.Find(TypeName);
-	if (!TypeInfo)
+	const FString Route = SourceType(JsonFilePath);
+	const FDefinitionTypeInfo* TypeInfo = RegisteredTypes.Find(Route);
+	if (!SourceScanError.IsEmpty() || !TypeInfo || (Route != TypeName && TypeInfo->SemanticType != TypeName))
 	{
-		Result.ErrorMessage = FString::Printf(TEXT("Unknown definition type: %s"), *TypeName);
+		Result.ErrorMessage = SourceScanError.IsEmpty()
+			? FString::Printf(TEXT("Source does not declare the registered %s schema in its authoring root: %s"), *TypeName, *JsonFilePath)
+			: SourceScanError;
+		UE_LOG(LogDefinitionGenerator, Warning, TEXT("%s"), *Result.ErrorMessage);
 		return Result;
 	}
+
+	Result.TypeName = TypeInfo->SemanticType;
 
 	// Read JSON file
 	FString JsonString;
@@ -306,7 +215,12 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 	}
 
 	// Compute hash for incremental generation
-	const FString FileHash = ComputeFileHash(JsonFilePath);
+	const FString FileHash = FSyncHashUtils::ComputeNormalizedHashFromString(JsonString);
+	if (FileHash != SourceHashes.FindRef(FSyncHashUtils::NormalizeFilePath(JsonFilePath)))
+	{
+		Result.ErrorMessage = FString::Printf(TEXT("Source changed during validation: %s"), *JsonFilePath);
+		return Result;
+	}
 
 	// Parse JSON
 	TSharedPtr<FJsonObject> JsonObject;
@@ -329,35 +243,20 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 		}
 	}
 
-	if (!ResolveAssetIdFromJson(*TypeInfo, JsonObject, Result.AssetId, Result.ErrorMessage))
+	const FString Source = FSyncHashUtils::NormalizeFilePath(JsonFilePath);
+	Result.AssetId = SourceId(Source);
+	const FString ExpectedPath = SourcePackages.FindChecked(Source);
+	FString RelativePath = Source;
+	const FString SourceRoot = FSyncHashUtils::NormalizeFilePath(GetSourceDirectory(*TypeInfo)) / TEXT("");
+	if (!RelativePath.RemoveFromStart(SourceRoot) || !ExpectedPath.StartsWith(TypeInfo->GeneratedContentPath / TEXT("")))
 	{
-		Result.ErrorMessage = FString::Printf(TEXT("%s in: %s"), *Result.ErrorMessage, *JsonFilePath);
-		UE_LOG(LogDefinitionGenerator, Error, TEXT("%s"), *Result.ErrorMessage);
+		Result.ErrorMessage = TEXT("Source or destination outside its publishing route: ") + Source;
 		return Result;
 	}
 
-	// Extract relative directory from source path (preserves full hierarchy)
-	const FString SourceDir = FPaths::ConvertRelativePathToFull(GetSourceDirectory(*TypeInfo));
-	FString NormalizedJsonPath = FPaths::ConvertRelativePathToFull(JsonFilePath);
-	FString RelativePath = NormalizedJsonPath.Replace(TEXT("\\"), TEXT("/"));
-	FString NormalizedSourceDir = SourceDir.Replace(TEXT("\\"), TEXT("/"));
-	if (!NormalizedSourceDir.EndsWith(TEXT("/")))
-	{
-		NormalizedSourceDir += TEXT("/");
-	}
-	RelativePath.RemoveFromStart(NormalizedSourceDir);
-
-	// Get relative directory (full path, not just first component)
-	// e.g., "Consumable/Food/apple.json" -> "Consumable/Food"
-	// If bFlattenGeneratedPath, skip hierarchy - all assets go flat into GeneratedContentPath
-	const FString RelativeDir = TypeInfo->bFlattenGeneratedPath ? FString() : FPaths::GetPath(RelativePath);
-	const FString ExpectedPath = RelativeDir.IsEmpty()
-		? TypeInfo->GeneratedContentPath / Result.AssetId
-		: TypeInfo->GeneratedContentPath / RelativeDir / Result.AssetId;
-
 	// Check for existing asset
 	UObject* ExistingAsset = FDefinitionAssetManager::FindExistingAsset(
-		*TypeInfo, Result.AssetId, bUsingCachedAssetMap ? &CachedAssetMap : nullptr);
+		*TypeInfo, Result.AssetId, RouteAssets);
 	if (!ExistingAsset && FPackageName::DoesPackageExist(ExpectedPath))
 	{
 		const FString ObjectPath = ExpectedPath + TEXT(".") + Result.AssetId;
@@ -378,6 +277,20 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 		}
 	}
 
+	if (ExistingAsset)
+	{
+		if (ExistingAsset->GetOutermost()->IsDirty())
+		{
+			Result.ErrorMessage = TEXT("Definition has unsaved edits: ") + ExistingAsset->GetPathName();
+			return Result;
+		}
+		const FBoolProperty* Generated = FindFProperty<FBoolProperty>(ExistingAsset->GetClass(), *TypeInfo->GeneratedFlagPropertyName);
+		if (!Generated || !Generated->GetPropertyValue_InContainer(ExistingAsset))
+		{
+			Result.ErrorMessage = TEXT("Destination belongs to an independently authored asset: ") + ExistingAsset->GetPathName();
+			return Result;
+		}
+	}
 	const bool bNeedsRelocation = ExistingAsset && ExistingAsset->GetOutermost()->GetName() != ExpectedPath;
 
 	// Check if regeneration needed via reflection
@@ -407,7 +320,8 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 
 		if (ExistingHash == FileHash && ExistingVersion == TypeInfo->GeneratorVersion && ExistingSourcePath == RelativePath)
 		{
-			Result.bSuccess = FDefinitionValidator::ValidateNativeData(*ExistingAsset, Result.ErrorMessage);
+			Result.bSuccess = (RouteAssets || InputsCurrent(FString(), Result.ErrorMessage))
+				&& FDefinitionValidator::ValidateAndNotify(*TypeInfo, ExistingAsset, Result.AssetId, TypeName, Result.ErrorMessage);
 			Result.bSkipped = Result.bSuccess;
 			return Result;
 		}
@@ -430,38 +344,20 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 		}
 	}
 
-	if (!FDefinitionValidator::ValidateReflectedImport(*TypeInfo, JsonObject,
-		bNeedsRelocation ? nullptr : ExistingAsset, Result.ErrorMessage))
+	UObject* Asset = FDefinitionValidator::ImportCandidate(*TypeInfo, JsonObject, ExistingAsset, FName(*Result.AssetId), Result.ErrorMessage);
+	if (!Asset)
 	{
 		UE_LOG(LogDefinitionGenerator, Error, TEXT("[%s] %s: %s"), *TypeName, *Result.AssetId, *Result.ErrorMessage);
 		return Result;
 	}
-	if (bNeedsRelocation)
+	if (!FDefinitionValidator::ValidateAndNotify(*TypeInfo, Asset, Result.AssetId, TypeName, Result.ErrorMessage))
 	{
-		UE_LOG(LogDefinitionGenerator, Log, TEXT("Relocating %s from %s to %s"),
-			*Result.AssetId, *ExistingAsset->GetOutermost()->GetName(), *ExpectedPath);
-		TArray<UObject*> ObjectsToDelete = { ExistingAsset };
-		ObjectTools::DeleteObjects(ObjectsToDelete, false);
-		ExistingAsset = nullptr;
-	}
-
-	// Create or update asset
-	UObject* Asset = ExistingAsset ? ExistingAsset : FDefinitionAssetManager::CreateNewAsset(*TypeInfo, Result.AssetId, RelativeDir);
-	if (!Asset)
-	{
-		Result.ErrorMessage = FString::Printf(TEXT("Failed to create asset for: %s"), *Result.AssetId);
 		UE_LOG(LogDefinitionGenerator, Error, TEXT("%s"), *Result.ErrorMessage);
 		return Result;
 	}
 
-	// Parse JSON into asset (delegated to FDefinitionJsonParser)
-	FString ParseError;
-	if (!FDefinitionJsonParser::ParseJsonToAsset(*TypeInfo, JsonObject, Asset, ParseError))
-	{
-		Result.ErrorMessage = ParseError;
-		UE_LOG(LogDefinitionGenerator, Error, TEXT("Parse error for %s: %s"), *Result.AssetId, *ParseError);
-		return Result;
-	}
+	UProjectAbilitySet* NewAbilitySet = nullptr;
+	FString AbilityPackage;
 
 	// Compute definition version hashes (for actor update detection)
 	if (UObjectDefinition* ObjDef = Cast<UObjectDefinition>(Asset))
@@ -478,7 +374,7 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 		ObjDef->DefinitionStructureHash = ComputeStructureHash(ObjDef);
 
 		// Generate AbilitySet from inline GrantedAbilities/GrantedEffects (if present)
-		GenerateAbilitySetIfNeeded(ObjDef);
+		if (!PrepareAbilitySet(ObjDef, NewAbilitySet, AbilityPackage, Result.ErrorMessage)) return Result;
 
 		UE_LOG(LogDefinitionGenerator, Verbose, TEXT("[%s] Computed hashes - Structure: %s, Content: %s"),
 			*Result.AssetId, *ObjDef->DefinitionStructureHash, *ObjDef->DefinitionContentHash);
@@ -503,20 +399,11 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 		HashProp->SetPropertyValue_InContainer(Asset, FileHash);
 	}
 
-	// Validation owns source-data acceptance; invalid assets never reach SaveAsset.
-	if (!FDefinitionValidator::ValidateAndNotify(
-		*TypeInfo, Asset, Result.AssetId, TypeName))
+	// The package writer owns publication and preserves the accepted object on refusal.
+	Asset = FDefinitionAssetManager::Publish(Asset, ExistingAsset, ExpectedPath, NewAbilitySet, AbilityPackage,
+		[&] { return InputsCurrent(JsonFilePath, Result.ErrorMessage); }, Result.ErrorMessage);
+	if (!Asset)
 	{
-		Result.ErrorMessage = FString::Printf(
-			TEXT("Validation failed for: %s"), *Result.AssetId);
-		UE_LOG(LogDefinitionGenerator, Error, TEXT("%s"), *Result.ErrorMessage);
-		return Result;
-	}
-
-	// Save asset
-	if (!FDefinitionAssetManager::SaveAsset(Asset))
-	{
-		Result.ErrorMessage = FString::Printf(TEXT("Failed to save asset for: %s"), *Result.AssetId);
 		UE_LOG(LogDefinitionGenerator, Error, TEXT("%s"), *Result.ErrorMessage);
 		return Result;
 	}
@@ -526,56 +413,27 @@ FDefinitionGenerationResult UDefinitionGeneratorSubsystem::GenerateFromJson(cons
 
 	// Broadcast to subscribers via ProjectEditorCore (decoupled)
 	// DefinitionActorSyncSubsystem (ProjectPlacementEditor) listens for actor updates
-	FDefinitionEvents::OnDefinitionRegenerated().Broadcast(TypeName, Asset);
+	FDefinitionEvents::OnDefinitionRegenerated().Broadcast(Result.TypeName, Asset);
 
 	return Result;
 }
 
-bool UDefinitionGeneratorSubsystem::ResolveAssetIdFromJson(
-	const FDefinitionTypeInfo& TypeInfo,
-	const TSharedPtr<FJsonObject>& JsonObject,
-	FString& OutAssetId,
-	FString& OutError)
+int32 UDefinitionGeneratorSubsystem::CleanupOrphanedAssets(const FString& TypeName)
 {
-	OutAssetId.Reset();
-	OutError.Reset();
-
-	if (!JsonObject.IsValid())
+	FDefinitionSourceScope Scan(*this);
+	// A batch may have run editor callbacks since its first census.
+	if (SourceScanDepth > 1 && SourceScanError.IsEmpty()) ReadSourceScan();
+	if (!SourceScanError.IsEmpty()) return 0;
+	int32 Deleted = 0;
+	for (const FString& Route : GetPublishingRoutes(TypeName))
 	{
-		OutError = TEXT("Invalid JSON object");
-		return false;
+		Deleted += CleanupRoute(Route);
+		if (!SourceScanError.IsEmpty()) break;
 	}
-
-	TArray<FString> CandidateIdFields;
-	if (!TypeInfo.IdPropertyName.IsEmpty())
-	{
-		CandidateIdFields.Add(TypeInfo.IdPropertyName);
-
-		FString LowerCamelIdField = TypeInfo.IdPropertyName;
-		if (!LowerCamelIdField.IsEmpty())
-		{
-			LowerCamelIdField[0] = FChar::ToLower(LowerCamelIdField[0]);
-			CandidateIdFields.AddUnique(LowerCamelIdField);
-		}
-	}
-	CandidateIdFields.AddUnique(TEXT("id"));
-
-	for (const FString& CandidateField : CandidateIdFields)
-	{
-		if (JsonObject->HasTypedField<EJson::String>(CandidateField))
-		{
-			OutAssetId = JsonObject->GetStringField(CandidateField);
-			return !OutAssetId.IsEmpty();
-		}
-	}
-
-	OutError = FString::Printf(
-		TEXT("Missing id field (%s)"),
-		*FString::Join(CandidateIdFields, TEXT(", ")));
-	return false;
+	return Deleted;
 }
 
-int32 UDefinitionGeneratorSubsystem::CleanupOrphanedAssets(const FString& TypeName)
+int32 UDefinitionGeneratorSubsystem::CleanupRoute(const FString& TypeName)
 {
 	const FDefinitionTypeInfo* TypeInfo = RegisteredTypes.Find(TypeName);
 	if (!TypeInfo)
@@ -585,89 +443,60 @@ int32 UDefinitionGeneratorSubsystem::CleanupOrphanedAssets(const FString& TypeNa
 
 	const FString SourceDir = GetSourceDirectory(*TypeInfo);
 
-	// Build set of existing JSON relative paths (e.g., "Consumable/Food/apple.json")
-	const FString OrphanFileGlob = TypeInfo->SourceFileGlob.IsEmpty() ? TEXT("*.json") : TypeInfo->SourceFileGlob;
-	const TArray<FString> OrphanExclusionGlobs = GetExclusionGlobsForType(TypeName);
-	TSet<FString> ExistingJsonPaths;
+	const FString Root = FPaths::ConvertRelativePathToFull(SourceDir) / TEXT("");
+	TSet<FName> CurrentIds;
+	for (const FString& Path : SourcesForType(TypeName))
 	{
-		TArray<FString> AllJsonFiles;
-		IFileManager::Get().FindFilesRecursive(AllJsonFiles, *SourceDir, *OrphanFileGlob, true, false);
-
-		const FString NormalizedSourceDir = SourceDir.Replace(TEXT("\\"), TEXT("/")) + TEXT("/");
-
-		for (const FString& FullPath : AllJsonFiles)
-		{
-			const FString FileName = FPaths::GetCleanFilename(FullPath);
-			if (FileName.EndsWith(TEXT(".schema.json")) || MatchesAnyGlob(FileName, OrphanExclusionGlobs))
-			{
-				continue;
-			}
-			// Compute relative path from source directory
-			FString RelPath = FullPath.Replace(TEXT("\\"), TEXT("/"));
-			RelPath.RemoveFromStart(NormalizedSourceDir);
-			ExistingJsonPaths.Add(RelPath);
-		}
+		CurrentIds.Add(FName(*SourceIds.FindChecked(Path)));
 	}
 
-	// Scan generated assets
-	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
-	IAssetRegistry& AssetRegistry = AssetRegistryModule.Get();
-
-	FARFilter Filter;
-	Filter.ClassPaths.Add(TypeInfo->DefinitionClass->GetClassPathName());
-	Filter.PackagePaths.Add(FName(*TypeInfo->GeneratedContentPath));
-	Filter.bRecursivePaths = true;
-
-	TArray<FAssetData> AssetDataList;
-	AssetRegistry.GetAssets(Filter, AssetDataList);
-
-	TArray<FAssetData> OrphanedAssets;
-
-	for (const FAssetData& AssetData : AssetDataList)
+	const auto Assets = FDefinitionAssetManager::BuildAssetLookupMap(*TypeInfo);
+	TArray<UObject*> Orphans;
+	for (const auto& Pair : Assets)
 	{
-		// Check bGenerated tag
-		FAssetTagValueRef GeneratedTag = AssetData.TagsAndValues.FindTag(*TypeInfo->GeneratedFlagPropertyName);
-		if (!GeneratedTag.IsSet() || GeneratedTag.GetValue() != TEXT("True"))
+		const FAssetData& Data = Pair.Value;
+		const FString Recorded = Data.GetTagValueRef<FString>(FName(*TypeInfo->SourcePathPropertyName));
+		if (Recorded.IsEmpty() || !Data.GetTagValueRef<bool>(FName(*TypeInfo->GeneratedFlagPropertyName))
+			|| CurrentIds.Contains(Data.AssetName) || IFileManager::Get().FileExists(*(Root / Recorded))) continue;
+		UObject* Asset = Data.GetAsset();
+		if (!Asset || Asset->GetOutermost()->IsDirty())
 		{
-			continue;
+			SourceScanError = TEXT("Cannot retire an unreadable or edited asset: ") + Data.GetObjectPathString();
+			UE_LOG(LogDefinitionGenerator, Warning, TEXT("%s"), *SourceScanError);
+			return 0;
 		}
-
-		// Get source path tag
-		FAssetTagValueRef SourcePathTag = AssetData.TagsAndValues.FindTag(*TypeInfo->SourcePathPropertyName);
-		if (!SourcePathTag.IsSet())
-		{
-			continue;
-		}
-
-		const FString SourceJsonPath = SourcePathTag.GetValue();
-		if (!ExistingJsonPaths.Contains(SourceJsonPath))
-		{
-			OrphanedAssets.Add(AssetData);
-		}
+		Orphans.Add(Asset);
 	}
+	if (Orphans.IsEmpty()) return 0;
 
-	// Delete orphaned assets
-	int32 DeletedCount = 0;
-	if (OrphanedAssets.Num() > 0)
+	for (const FString& Path : SourcesForType(TypeName))
 	{
-		TArray<UObject*> ObjectsToDelete;
-		for (const FAssetData& AssetData : OrphanedAssets)
+		const FString& Id = SourceIds.FindChecked(Path);
+		const FAssetData* Accepted = Assets.Find(Id);
+		if (!Accepted || Accepted->PackageName != FName(*SourcePackages.FindChecked(Path))
+			|| !Accepted->GetTagValueRef<bool>(FName(*TypeInfo->GeneratedFlagPropertyName))
+			|| Accepted->GetTagValueRef<FString>(FName(*TypeInfo->HashPropertyName)) != SourceHashes.FindChecked(Path)
+			|| Accepted->GetTagValueRef<int32>(FName(*TypeInfo->VersionPropertyName)) != TypeInfo->GeneratorVersion
+			|| !FPaths::IsSamePath(Root / Accepted->GetTagValueRef<FString>(FName(*TypeInfo->SourcePathPropertyName)), Path))
 		{
-			if (UObject* Asset = AssetData.GetAsset())
-			{
-				ObjectsToDelete.Add(Asset);
-			}
+			SourceScanError = TEXT("Cleanup requires accepted current sources: ") + Path;
+			UE_LOG(LogDefinitionGenerator, Warning, TEXT("%s"), *SourceScanError);
+			return 0;
 		}
-
-		if (ObjectsToDelete.Num() > 0)
-		{
-			DeletedCount = ObjectTools::DeleteObjects(ObjectsToDelete, false);
-			UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Deleted %d orphaned assets"), *TypeName, DeletedCount);
-		}
+		UObject* Asset = Accepted->GetAsset();
+		if (Asset && Asset->GetOutermost()->IsDirty()) SourceScanError = TEXT("Unsaved definition: ") + Asset->GetPathName();
+		if (!SourceScanError.IsEmpty() || !FDefinitionValidator::ValidateAndNotify(*TypeInfo, Asset, Id, TypeName, SourceScanError))
+			return 0;
 	}
-
-	// Clean up empty directories left behind after asset deletion
-	CleanupEmptyDirectories(TypeInfo->GeneratedContentPath);
+	if (!FDefinitionAssetManager::CanRetire(Orphans, SourceScanError) || !InputsCurrent(FString(), SourceScanError))
+	{
+		UE_LOG(LogDefinitionGenerator, Warning, TEXT("%s"), *SourceScanError);
+		return 0;
+	}
+	const int32 DeletedCount = ObjectTools::DeleteObjects(Orphans, false);
+	if (DeletedCount != Orphans.Num()) SourceScanError = TEXT("Incomplete orphan cleanup for ") + TypeName;
+	UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Deleted %d orphaned assets"), *TypeName, DeletedCount);
+	if (DeletedCount > 0) CleanupEmptyDirectories(TypeInfo->GeneratedContentPath);
 
 	return DeletedCount;
 }
@@ -705,14 +534,11 @@ void UDefinitionGeneratorSubsystem::CleanupEmptyDirectories(const FString& Conte
 
 UObject* UDefinitionGeneratorSubsystem::FindExistingAssetForType(const FString& TypeName, const FString& AssetId)
 {
-	const FDefinitionTypeInfo* TypeInfo = RegisteredTypes.Find(TypeName);
-	if (!TypeInfo)
+	for (const FString& Route : GetPublishingRoutes(TypeName))
 	{
-		UE_LOG(LogDefinitionGenerator, Warning, TEXT("FindExistingAssetForType: Unknown type '%s'"), *TypeName);
-		return nullptr;
+		if (UObject* Asset = FDefinitionAssetManager::FindExistingAsset(RegisteredTypes.FindChecked(Route), AssetId)) return Asset;
 	}
-
-	return FDefinitionAssetManager::FindExistingAsset(*TypeInfo, AssetId);
+	return nullptr;
 }
 
 FString UDefinitionGeneratorSubsystem::ComputeFileHash(const FString& FilePath)
@@ -722,22 +548,7 @@ FString UDefinitionGeneratorSubsystem::ComputeFileHash(const FString& FilePath)
 
 void UDefinitionGeneratorSubsystem::DiscoverAndRegisterManifests()
 {
-	// Delegate to FDefinitionSchemaDiscovery for schema parsing
-	TArray<FDefinitionSchemaDiscovery::FSchemaParseResult> DiscoveredSchemas = FDefinitionSchemaDiscovery::DiscoverSchemas();
-
-	for (const FDefinitionSchemaDiscovery::FSchemaParseResult& ParseResult : DiscoveredSchemas)
-	{
-		// Log resolved source directory for debugging
-		FString ResolvedSourceDir = GetSourceDirectory(ParseResult.TypeInfo);
-		UE_LOG(LogDefinitionGenerator, Log, TEXT("  [%s] Resolved SourceDir: %s"), *ParseResult.TypeName, *ResolvedSourceDir);
-		UE_LOG(LogDefinitionGenerator, Log, TEXT("  [%s] SourceDir exists: %s"), *ParseResult.TypeName, IFileManager::Get().DirectoryExists(*ResolvedSourceDir) ? TEXT("YES") : TEXT("NO"));
-
-		// Register the discovered type
-		RegisterDefinitionType(ParseResult.TypeName, ParseResult.TypeInfo);
-		UE_LOG(LogDefinitionGenerator, Log, TEXT("  [%s] Registered with %d field mappings"), *ParseResult.TypeName, ParseResult.TypeInfo.FieldMappings.Num());
-	}
-
-	UE_LOG(LogDefinitionGenerator, Log, TEXT("=== Schema Registration Complete: %d types registered ==="), DiscoveredSchemas.Num());
+	FDefinitionSourceScope Scan(*this);
 }
 
 FString UDefinitionGeneratorSubsystem::GetSourceDirectoryForType(const FString& TypeName) const
@@ -821,110 +632,51 @@ FString UDefinitionGeneratorSubsystem::ComputeStructureHash(const UObjectDefinit
 	return FMD5::HashAnsiString(*StructSig);
 }
 
-void UDefinitionGeneratorSubsystem::GenerateAbilitySetIfNeeded(UObjectDefinition* ObjDef)
+bool UDefinitionGeneratorSubsystem::PrepareAbilitySet(UObjectDefinition* ObjDef, UProjectAbilitySet*& NewSet, FString& PackagePath, FString& Error)
 {
-	// Get item section (if exists)
-	FItemSection* ItemSection = ObjDef->GetMutableItemSection();
-	if (!ItemSection)
+	FItemSection* Item = ObjDef->GetMutableItemSection();
+	if (!Item || (Item->GrantedAbilities.IsEmpty() && Item->GrantedEffects.IsEmpty())) return true;
+
+	const FString Signature = ComputeAbilitySetHash(Item->GrantedAbilities, Item->GrantedEffects);
+	const FString Name = TEXT("AS_") + Signature.Left(16);
+	PackagePath = TEXT("/ProjectGAS/AbilitySets") / Name;
+	const FSoftObjectPath Path(PackagePath + TEXT(".") + Name);
+	if (FPackageName::DoesPackageExist(PackagePath))
 	{
-		return;
-	}
-
-	// Check if there are abilities or effects to generate AbilitySet for
-	if (ItemSection->GrantedAbilities.Num() == 0 && ItemSection->GrantedEffects.Num() == 0)
-	{
-		return;
-	}
-
-	// Compute deterministic hash for deduplication
-	const FString AbilitySetHash = ComputeAbilitySetHash(ItemSection->GrantedAbilities, ItemSection->GrantedEffects);
-	const FString AbilitySetName = FString::Printf(TEXT("AS_%s"), *AbilitySetHash.Left(16));
-	const FString AbilitySetPath = FString::Printf(TEXT("/ProjectGAS/AbilitySets/%s"), *AbilitySetName);
-
-	// Check if AbilitySet already exists
-	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
-	FAssetData ExistingAsset = AssetRegistryModule.Get().GetAssetByObjectPath(FSoftObjectPath(AbilitySetPath + TEXT(".") + AbilitySetName));
-
-	UProjectAbilitySet* AbilitySet = nullptr;
-
-	if (ExistingAsset.IsValid())
-	{
-		// Reuse existing AbilitySet (same hash = same abilities)
-		AbilitySet = Cast<UProjectAbilitySet>(ExistingAsset.GetAsset());
-		UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Reusing existing AbilitySet: %s"),
-			*ObjDef->ObjectId.ToString(), *AbilitySetPath);
+		auto* Accepted = Cast<UProjectAbilitySet>(Path.TryLoad());
+		if (!Accepted || Accepted->GetOutermost()->IsDirty())
+		{
+			Error = TEXT("Unreadable or edited AbilitySet: ") + PackagePath;
+			return false;
+		}
+		TArray<FSoftClassPath> Abilities;
+		TArray<FSoftObjectPath> Effects;
+		for (const auto& Class : Accepted->GrantedAbilities) Abilities.Emplace(Class.Get());
+		for (const auto& Class : Accepted->GrantedEffects) Effects.Emplace(Class.Get());
+		if (ComputeAbilitySetHash(Abilities, Effects) != Signature)
+		{
+			Error = TEXT("Stored grants disagree with the definition: ") + PackagePath;
+			return false;
+		}
 	}
 	else
 	{
-		// Create new AbilitySet
-		const FString PackagePath = TEXT("/ProjectGAS/AbilitySets");
-		const FString PackageName = PackagePath / AbilitySetName;
-
-		UPackage* Package = CreatePackage(*PackageName);
-		if (!Package)
+		NewSet = NewObject<UProjectAbilitySet>(GetTransientPackage(), NAME_None, RF_Transient);
+		for (const FSoftClassPath& Ability : Item->GrantedAbilities)
 		{
-			UE_LOG(LogDefinitionGenerator, Error, TEXT("[%s] Failed to create package for AbilitySet: %s"),
-				*ObjDef->ObjectId.ToString(), *PackageName);
-			return;
+			UClass* Class = Ability.TryLoadClass<UGameplayAbility>();
+			if (!Class) { Error = TEXT("Unresolved granted ability: ") + Ability.ToString(); return false; }
+			NewSet->GrantedAbilities.Add(Class);
 		}
-
-		AbilitySet = NewObject<UProjectAbilitySet>(Package, *AbilitySetName, RF_Public | RF_Standalone);
-		if (!AbilitySet)
+		for (const FSoftObjectPath& Effect : Item->GrantedEffects)
 		{
-			UE_LOG(LogDefinitionGenerator, Error, TEXT("[%s] Failed to create AbilitySet: %s"),
-				*ObjDef->ObjectId.ToString(), *AbilitySetName);
-			return;
-		}
-
-		// Populate AbilitySet from item section data
-		for (const FSoftClassPath& AbilityPath : ItemSection->GrantedAbilities)
-		{
-			if (UClass* AbilityClass = AbilityPath.TryLoadClass<UGameplayAbility>())
-			{
-				AbilitySet->GrantedAbilities.Add(AbilityClass);
-			}
-			else
-			{
-				UE_LOG(LogDefinitionGenerator, Warning, TEXT("[%s] Failed to load ability class: %s"),
-					*ObjDef->ObjectId.ToString(), *AbilityPath.ToString());
-			}
-		}
-
-		for (const FSoftObjectPath& EffectPath : ItemSection->GrantedEffects)
-		{
-			if (UClass* EffectClass = LoadClass<UGameplayEffect>(nullptr, *EffectPath.ToString()))
-			{
-				AbilitySet->GrantedEffects.Add(EffectClass);
-			}
-			else
-			{
-				UE_LOG(LogDefinitionGenerator, Warning, TEXT("[%s] Failed to load effect class: %s"),
-					*ObjDef->ObjectId.ToString(), *EffectPath.ToString());
-			}
-		}
-
-		// Save AbilitySet
-		Package->MarkPackageDirty();
-		const FString PackageFileName = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetAssetPackageExtension());
-
-		FSavePackageArgs SaveArgs;
-		SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
-
-		if (UPackage::Save(Package, AbilitySet, *PackageFileName, SaveArgs).Result == ESavePackageResult::Success)
-		{
-			UE_LOG(LogDefinitionGenerator, Log, TEXT("[%s] Generated AbilitySet: %s"),
-				*ObjDef->ObjectId.ToString(), *AbilitySetPath);
-		}
-		else
-		{
-			UE_LOG(LogDefinitionGenerator, Error, TEXT("[%s] Failed to save AbilitySet: %s"),
-				*ObjDef->ObjectId.ToString(), *AbilitySetPath);
-			return;
+			UClass* Class = LoadClass<UGameplayEffect>(nullptr, *Effect.ToString());
+			if (!Class) { Error = TEXT("Unresolved granted effect: ") + Effect.ToString(); return false; }
+			NewSet->GrantedEffects.Add(Class);
 		}
 	}
-
-	// Set EquipAbilitySet path on item section
-	ItemSection->EquipAbilitySet = FSoftObjectPath(AbilitySetPath + TEXT(".") + AbilitySetName);
+	Item->EquipAbilitySet = Path;
+	return true;
 }
 
 FString UDefinitionGeneratorSubsystem::ComputeAbilitySetHash(const TArray<FSoftClassPath>& Abilities, const TArray<FSoftObjectPath>& Effects) const

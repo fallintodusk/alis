@@ -29,6 +29,7 @@ public class ProjectWorldEditor : ModuleRules
 			"MeshDescription",
 			"NavigationSystem",
 			"ProceduralMeshComponent",
+			"ProjectCoreEditor",
 			"ProjectCore",
 			"ProjectLight",
 			"ProjectTime",

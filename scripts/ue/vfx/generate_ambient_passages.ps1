@@ -49,8 +49,23 @@ function Build-Candidate([string]$RecipePath, [string]$AssetName, [string]$Run) 
     return $candidate
 }
 
+function Get-AssetName([IO.FileInfo]$File) {
+    $record = Get-Content -Raw -LiteralPath $File.FullName | ConvertFrom-Json
+    $ref = $record.'$schema'
+    if ($ref -isnot [string] -or !$ref -or [IO.Path]::IsPathRooted($ref) -or $ref.Contains(':')) {
+        throw "Expected a relative passage schema in $File"
+    }
+    $declared = Get-Item -LiteralPath (Join-Path $File.DirectoryName $ref)
+    $expected = Get-Item -LiteralPath (Join-Path $owner 'Data/Schemas/ambient-passage.schema.json')
+    if ($declared.FullName -ne $expected.FullName -or $record.id -isnot [string] -or
+        $record.id -cnotmatch '^[A-Za-z][A-Za-z0-9_]{0,47}\z') {
+        throw "Invalid ambient passage schema or ID in $File"
+    }
+    return 'DA_' + $record.id
+}
+
 function Get-ProductionRecipes {
-    $files = @(Get-ChildItem -LiteralPath $recipeRoot -Recurse -File -Filter '*.passage.json' | Sort-Object Name)
+    $files = @(Get-ChildItem -LiteralPath $recipeRoot -Recurse -File -Filter '*.json' | Sort-Object Name)
     if (@($files | Where-Object DirectoryName -NE $recipeRoot).Count) {
         throw 'Ambient passage recipes must be direct children of the recipe directory.'
     }
@@ -67,28 +82,32 @@ try {
     }
     else {
         $recipeFiles = @(Get-ProductionRecipes)
+        if (!$recipeFiles.Count) {
+            throw 'An accepted ambient passage collection requires at least one recipe.'
+        }
+    }
+    $names = @{}
+    $ids = @{}
+    foreach ($recipe in $recipeFiles) {
+        $name = Get-AssetName $recipe
+        $ids.Add($name, $recipe.Name)
+        $names.Add($recipe.Name, $name)
+    }
+    if (!$TestRecipe) {
         if (Test-Path -LiteralPath $packageRoot) {
-            $expectedNames = @($recipeFiles | ForEach-Object { 'DA_' + $_.Name.Replace('.passage.json', '.uasset') })
+            $expectedNames = @($names.Values | ForEach-Object { $_ + '.uasset' })
             $retired = @(Get-ChildItem -LiteralPath $packageRoot -Recurse -File -Filter '*.uasset' |
                 Where-Object { $_.DirectoryName -ne $packageRoot -or $_.Name -cnotin $expectedNames })
             if ($retired.Count) {
                 throw "Ambient passage packages have no current recipe: $($retired.Name -join ', '). Restore the recipes or resolve references and remove the unused assets in Unreal."
             }
         }
-        if (!$recipeFiles.Count) {
-            throw 'An accepted ambient passage collection requires at least one recipe.'
-        }
-    }
-    foreach ($recipe in $recipeFiles) {
-        if ($recipe.Name -cnotmatch '^[A-Za-z][A-Za-z0-9_]{0,47}\.passage\.json$') {
-            throw "Invalid ambient passage recipe name: $($recipe.Name)"
-        }
     }
     $run = Join-Path $scratch "generation/$([guid]::NewGuid().ToString('N'))"
     if ($TestRecipe) {
         Assert-ProjectGeneratedContentNoProjectUnrealProcess -ProjectFile $project -Purpose 'Ambient passage fixture'
         $null = New-Item -ItemType Directory -Path $run -Force
-        $name = 'DA_' + $recipeFiles[0].Name.Replace('.passage.json', '')
+        $name = $names[$recipeFiles[0].Name]
         Write-Host "Candidate: $(Build-Candidate $recipeFiles[0].FullName $name $run)"
         return
     }
@@ -104,7 +123,7 @@ try {
         $accepted = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
         if ($accepted.schema_version -eq 2 -and $accepted.'$schema' -ceq $manifestSchema -and
             $accepted.compiler_sha256 -ceq $compiler -and $accepted.engine_build_sha256 -ceq $engineBuild) {
-            foreach ($record in $accepted.records) { $prior.Add($record.recipe_path, $record) }
+            foreach ($record in $accepted.records) { $prior.Add($record.output_object_path, $record) }
         }
     }
     if ($Mode -eq 'Validate' -and !$prior.Count) {
@@ -112,13 +131,14 @@ try {
     }
     $candidates = @()
     $records = @(foreach ($recipe in $recipeFiles) {
-        $name = 'DA_' + $recipe.Name.Replace('.passage.json', '')
+        $name = $names[$recipe.Name]
         $package = Join-Path $packageRoot "$name.uasset"
         $objectPath = "/ProjectVFX/Generated/Ambient/$name.$name"
         $digest = Get-TextDigest ([IO.File]::ReadAllText($recipe.FullName))
-        $old = $prior[$recipe.Name]
+        $old = $prior[$objectPath]
         if ($old -and $old.recipe_source_sha256 -ceq $digest -and $old.output_object_path -ceq $objectPath -and
             (Test-Path -LiteralPath $package) -and $old.package_sha256 -ceq (Get-PackageDigest $package)) {
+            $old.recipe_path = $recipe.Name
             $old
             continue
         }

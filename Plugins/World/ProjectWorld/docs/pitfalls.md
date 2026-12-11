@@ -5,6 +5,32 @@ the area; add an entry after fixing a non-trivial bug.
 
 Format: Symptom / Root cause / Fix / File / Regression test.
 
+## A Water bounding box can exclude buildings on dry land
+
+**Symptom.** An ordinary building on an island or beside a winding bank fails
+Water admission even though its foundation clears mapped Water.
+
+**Root cause.** A feature's bounding box fills its holes and the gaps between
+its parts. It can cover a large part of a city.
+
+**Fix.** [World building admission](../Source/ProjectWorldBuildingEditor/Private/ProjectWorldBuildingAssembly.cpp)
+uses canonical cell membership and tests the fitted foundation against Water
+geometry. `Project.World.BuildingAssembly.WaterContact` covers holes, separate
+parts, contact at a ribbon end and clearance within the building inset.
+
+## A supported building outline can hide an unsupported volume
+
+**Symptom.** A cell admits a building even though part of its effective volume
+extends beyond the available Terrain, or reports the wrong ground elevation range.
+
+**Root cause.** The canonical reader accepts the logical outline and effective
+volume geometries independently. Measuring only the outline assumes they coincide.
+
+**Fix.** Apply the [runtime site feed coverage rule](territory_contract.md#runtime-building-site-feed)
+in `ProjectWorldBuildingSiteProjection.cpp`. The native regression
+`Project.World.BuildingAssembly.EffectiveVolumeSupport` exercises both directions
+of the mismatch.
+
 ## A height fog cutoff can split a volumetric cloud into gray patches
 
 **Symptom.** Portions of a cloud develop hard gray contours as the player

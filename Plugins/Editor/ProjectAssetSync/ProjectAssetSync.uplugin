@@ -22,10 +22,6 @@
 	],
 	"Plugins": [
 		{
-			"Name": "ProjectCore",
-			"Enabled": true
-		},
-		{
 			"Name": "ProjectEditorCore",
 			"Enabled": true
 		}

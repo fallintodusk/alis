@@ -22,6 +22,7 @@ public class ProjectWorldMeshTerrainEditor : ModuleRules
 			"PhysicsCore",
 			"MeshPartition",
 			"MeshPartitionEditor",
+			"ProjectCoreEditor",
 			"ProjectCore",
 			"ProjectWorld",
 			"ProjectWorldEditor",

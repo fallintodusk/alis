@@ -2,6 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "GenerateDefinitionsCommandlet.h"
+#include "DefinitionSourceScope.h"
 #include "HAL/FileManager.h"
 #include "DefinitionGeneratorSubsystem.h"
 
@@ -46,7 +47,8 @@ int32 UGenerateDefinitionsCommandlet::Main(const FString& Params)
 	}
 
 	// Auto-discover manifests
-	Generator->DiscoverAndRegisterManifests();
+	FDefinitionSourceScope Scan(*Generator);
+	if (!Generator->GetSourceScanError().IsEmpty()) return 1;
 
 	// Get registered types
 	TArray<FString> RegisteredTypes = Generator->GetRegisteredTypeNames();
@@ -134,7 +136,7 @@ int32 UGenerateDefinitionsCommandlet::GenerateType(const FString& TypeName, bool
 	}
 
 	const bool bSourceDirAvailable = !SourceDir.IsEmpty() && IFileManager::Get().DirectoryExists(*SourceDir);
-	if (!bSourceDirAvailable)
+	if (!bSourceDirAvailable && FailedCount == 0)
 	{
 		FailedCount++;
 		UE_LOG(LogGenerateDefinitions, Error,
@@ -155,7 +157,12 @@ int32 UGenerateDefinitionsCommandlet::GenerateType(const FString& TypeName, bool
 		else
 		{
 			const int32 OrphansDeleted = Generator->CleanupOrphanedAssets(TypeName);
-			UE_LOG(LogGenerateDefinitions, Log, TEXT("Deleted %d orphaned assets"), OrphansDeleted);
+			if (!Generator->GetSourceScanError().IsEmpty())
+			{
+				++FailedCount;
+				UE_LOG(LogGenerateDefinitions, Error, TEXT("%s"), *Generator->GetSourceScanError());
+			}
+			else UE_LOG(LogGenerateDefinitions, Log, TEXT("Deleted %d orphaned assets"), OrphansDeleted);
 		}
 	}
 

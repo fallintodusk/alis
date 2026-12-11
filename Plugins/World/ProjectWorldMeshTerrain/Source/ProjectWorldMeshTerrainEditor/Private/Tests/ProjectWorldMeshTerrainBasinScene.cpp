@@ -25,6 +25,7 @@
 #include "Settings/LevelEditorPlaySettings.h"
 #include "StaticMeshResources.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Tests/ProjectEditorPlaySession.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Misc/ScopeExit.h"
 #include "WorldPartition/WorldPartition.h"
@@ -270,12 +271,6 @@ namespace ProjectWorldBasinSceneTest
         if (State.Input.Expected->HasField(TEXT("water")) && !MeasureJointWater(State.Test,World,State.Input,Prefix,*State.Receipt)) return false;
         return !State.Test.HasAnyErrors();
     }
-    class FStart final : public FStartPIEForAutomationCommand
-    {
-        TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-    public:
-        explicit FStart(const FRequestPlaySessionParams& Request):FStartPIEForAutomationCommand(Request),Settings(Request.EditorPlaySettings.Get()) {}
-    };
     class FWalk final : public IAutomationLatentCommand
     {
         TSharedRef<FState> State; TWeakObjectPtr<ACharacter> Character;
@@ -528,7 +523,7 @@ namespace ProjectWorldBasinSceneTest
         Settings->SetPlayNetMode(PIE_Standalone);Settings->SetPlayNumberOfClients(1);Settings->SetRunUnderOneProcess(true);Settings->bLaunchSeparateServer=false;
         Settings->NewWindowWidth=1280;Settings->NewWindowHeight=720;
         FRequestPlaySessionParams Request;Request.EditorPlaySettings=Settings;Request.bAllowOnlineSubsystem=false;
-        FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStart>(Request));
+        FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));
         FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FWalk>(State));
         if (!State->Input.NavigationOnly && State->Input.Expected->HasField(TEXT("water"))) FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FRender>(State));
         if (!State->Input.NavigationOnly) FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStreaming>(State));

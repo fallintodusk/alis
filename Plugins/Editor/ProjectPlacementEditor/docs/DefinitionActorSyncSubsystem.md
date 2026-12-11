@@ -73,12 +73,16 @@ guard so a non-playing editor world can execute the reflected call.
 
 ### 2. Replace (fallback) - `ReplaceActorFromDefinition()`
 
-Destroy old actor, spawn new via factory when structure changes.
+The factory spawns the replacement in the original level. The subsystem verifies
+its transform and folder before retiring the original through the editor world.
+A refused spawn leaves the placed actor intact. If the placement check or
+retirement fails, the subsystem discards the provisional replacement.
 
 **Preserves:**
 - Transform (world position/rotation/scale)
 - Actor label
 - Folder assignment
+- Editor selection on a successfully replaced actor
 
 **Used for:**
 - Structural changes: meshes added or removed
@@ -106,7 +110,7 @@ If structure matches, Reapply is safe. Otherwise, Replace.
 |--------|---------|
 | `CanReapplyDefinition()` | Check if structure matches (mesh IDs + capability types) |
 | `ReapplyDefinition()` | In-place update: mesh assets, transforms, capability properties |
-| `ReplaceActorFromDefinition()` | Full replace: destroy old, spawn new via factory |
+| `ReplaceActorFromDefinition()` | Replace a structurally incompatible actor through its editor factory |
 
 ## Related Files
 

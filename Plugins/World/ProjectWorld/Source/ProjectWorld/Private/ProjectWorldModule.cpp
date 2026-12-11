@@ -1,4 +1,7 @@
 #include "Modules/ModuleManager.h"
+#include "Engine/World.h"
+#include "ProjectServiceLocator.h"
+#include "ProjectWorldCellSubsystem.h"
 #include "Presentation/ProjectWorldPresentationGate.h"
 #include "Presentation/ProjectWorldFixedViewGate.h"
 #include "Presentation/ProjectWorldProductPerformanceGate.h"
@@ -6,10 +9,25 @@
 #include "Presentation/ProjectWorldShippingWaterProofGate.h"
 #include "Presentation/ProjectWorldGroundedNightProof.h"
 
+namespace
+{
+    class FProjectWorldCellFeed final : public IProjectWorldCellFeed
+    {
+        bool ReadIfChanged(const UWorld& World, int64 PreviousRevision,
+            FProjectWorldCellSnapshot& OutSnapshot) const override
+        {
+            const UProjectWorldCellSubsystem* Cells = World.GetSubsystem<UProjectWorldCellSubsystem>();
+            return Cells && Cells->ReadIfChanged(PreviousRevision, OutSnapshot);
+        }
+    };
+}
+
 class FProjectWorldModule : public IModuleInterface
 {
 	virtual void StartupModule() override
 	{
+		CellFeed = MakeShared<FProjectWorldCellFeed>();
+		FProjectServiceLocator::Register<IProjectWorldCellFeed>(CellFeed);
 		PresentationGate = MakeUnique<FProjectWorldPresentationGate>();
 		PresentationGate->StartIfRequested();
 		FixedViewGate = MakeUnique<FProjectWorldFixedViewGate>();
@@ -27,6 +45,11 @@ class FProjectWorldModule : public IModuleInterface
 
 	virtual void ShutdownModule() override
 	{
+		if (FProjectServiceLocator::Resolve<IProjectWorldCellFeed>() == CellFeed)
+		{
+			FProjectServiceLocator::Unregister<IProjectWorldCellFeed>();
+		}
+		CellFeed.Reset();
 #if UE_BUILD_DEVELOPMENT
 		FTSTicker::GetCoreTicker().RemoveTicker(GroundedNightProof);
 #endif
@@ -38,6 +61,7 @@ class FProjectWorldModule : public IModuleInterface
 	}
 
 private:
+	TSharedPtr<IProjectWorldCellFeed> CellFeed;
 #if UE_BUILD_DEVELOPMENT
 	FTSTicker::FDelegateHandle GroundedNightProof;
 #endif

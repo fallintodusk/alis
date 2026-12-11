@@ -5,71 +5,13 @@
 #include "DefinitionJsonParser.h"
 
 #include "Dom/JsonObject.h"
-#include "HAL/FileManager.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDefinitionSchemaDiscovery, Log, All);
 
-TArray<FDefinitionSchemaDiscovery::FSchemaParseResult> FDefinitionSchemaDiscovery::DiscoverSchemas()
-{
-	TArray<FSchemaParseResult> Results;
-
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("=== Schema Discovery Started ==="));
-
-	const FString ProjectDir = FPaths::ProjectDir();
-	const FString PluginsDir = ProjectDir / TEXT("Plugins");
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("Scanning for schemas in: %s"), *PluginsDir);
-
-	// Find all *.schema.json files in any plugin's Data/Schemas folder
-	TArray<FString> SchemaFiles;
-	IFileManager::Get().FindFilesRecursive(SchemaFiles, *PluginsDir, TEXT("*.schema.json"), true, false);
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("Found %d *.schema.json files total"), SchemaFiles.Num());
-
-	for (const FString& SchemaPath : SchemaFiles)
-	{
-		// Only process files in Schemas subdirectory
-		if (SchemaPath.Contains(TEXT("/Data/Schemas/")) || SchemaPath.Contains(TEXT("\\Data\\Schemas\\")))
-		{
-			UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("Processing schema: %s"), *SchemaPath);
-			FSchemaParseResult ParseResult = ParseSchemaFile(SchemaPath);
-			if (ParseResult.bSuccess)
-			{
-				Results.Add(ParseResult);
-			}
-		}
-		else
-		{
-			UE_LOG(LogDefinitionSchemaDiscovery, Verbose, TEXT("Skipping (not in Data/Schemas): %s"), *SchemaPath);
-		}
-	}
-
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("=== Schema Discovery Complete: %d types discovered ==="), Results.Num());
-	return Results;
-}
-
-FDefinitionSchemaDiscovery::FSchemaParseResult FDefinitionSchemaDiscovery::ParseSchemaFile(const FString& SchemaPath)
+FDefinitionSchemaDiscovery::FSchemaParseResult FDefinitionSchemaDiscovery::ParseSchema(const FString& SchemaPath, const TSharedPtr<FJsonObject>& JsonObject)
 {
 	FSchemaParseResult Result;
-
-	FString JsonString;
-	if (!FFileHelper::LoadFileToString(JsonString, *SchemaPath))
-	{
-		Result.ErrorMessage = FString::Printf(TEXT("Failed to read schema: %s"), *SchemaPath);
-		UE_LOG(LogDefinitionSchemaDiscovery, Warning, TEXT("%s"), *Result.ErrorMessage);
-		return Result;
-	}
-
-	TSharedPtr<FJsonObject> JsonObject;
-	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonString);
-	if (!FJsonSerializer::Deserialize(Reader, JsonObject) || !JsonObject.IsValid())
-	{
-		Result.ErrorMessage = FString::Printf(TEXT("Failed to parse schema JSON: %s"), *SchemaPath);
-		UE_LOG(LogDefinitionSchemaDiscovery, Warning, TEXT("%s"), *Result.ErrorMessage);
-		return Result;
-	}
 
 	// Check for x-alis-generator extension block
 	const TSharedPtr<FJsonObject>* GeneratorBlock;
@@ -159,7 +101,7 @@ FDefinitionSchemaDiscovery::FSchemaParseResult FDefinitionSchemaDiscovery::Parse
 
 	// Optional fields with defaults
 	TypeInfo.SourceSubDir = (*GeneratorBlock)->HasField(TEXT("SourceSubDir")) ? (*GeneratorBlock)->GetStringField(TEXT("SourceSubDir")) : TEXT("");
-	TypeInfo.SourceFileGlob = (*GeneratorBlock)->HasField(TEXT("SourceFileGlob")) ? (*GeneratorBlock)->GetStringField(TEXT("SourceFileGlob")) : TEXT("");
+	TypeInfo.SchemaPath = FPaths::ConvertRelativePathToFull(SchemaPath);
 	TypeInfo.IdPropertyName = (*GeneratorBlock)->HasField(TEXT("IdPropertyName")) ? (*GeneratorBlock)->GetStringField(TEXT("IdPropertyName")) : TEXT("Id");
 	TypeInfo.GeneratorVersion = (*GeneratorBlock)->HasField(TEXT("GeneratorVersion")) ? (*GeneratorBlock)->GetIntegerField(TEXT("GeneratorVersion")) : 1;
 	TypeInfo.bFlattenGeneratedPath = (*GeneratorBlock)->HasField(TEXT("FlattenGeneratedPath")) ? (*GeneratorBlock)->GetBoolField(TEXT("FlattenGeneratedPath")) : false;
@@ -192,13 +134,6 @@ FDefinitionSchemaDiscovery::FSchemaParseResult FDefinitionSchemaDiscovery::Parse
 			}
 		}
 	}
-
-	// Log extracted config
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("  [%s] PluginName: %s"), *TypeName, *PluginName);
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("  [%s] DefinitionClass: %s"), *TypeName, *DefinitionClassPath);
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("  [%s] SourceSubDir: '%s'"), *TypeName, *TypeInfo.SourceSubDir);
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("  [%s] GeneratedContentPath: %s"), *TypeName, *GeneratedContentPath);
-	UE_LOG(LogDefinitionSchemaDiscovery, Log, TEXT("  [%s] FieldMappings: %d"), *TypeName, TypeInfo.FieldMappings.Num());
 
 	Result.TypeName = TypeName;
 	Result.TypeInfo = TypeInfo;

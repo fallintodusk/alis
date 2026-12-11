@@ -26,18 +26,11 @@
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Slate/SceneViewport.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "UObject/StrongObjectPtr.h"
+#include "Tests/ProjectEditorPlaySession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 namespace
 {
-    class FStartHistoryPIE final : public FStartPIEForAutomationCommand
-    {
-        TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-    public:
-        explicit FStartHistoryPIE(const FRequestPlaySessionParams& Request)
-            : FStartPIEForAutomationCommand(Request), Settings(Request.EditorPlaySettings.Get()) {}
-    };
 
     class FHistoryFrames final : public IPerformanceDataConsumer
     {
@@ -335,7 +328,7 @@ bool FProjectWorldDaylightHistoryTest::RunTest(const FString&)
     auto* Settings=NewObject<ULevelEditorPlaySettings>();Settings->SetPlayNetMode(PIE_Standalone);Settings->SetPlayNumberOfClients(1);
     Settings->SetRunUnderOneProcess(true);Settings->bLaunchSeparateServer=false;
     FRequestPlaySessionParams Request;Request.EditorPlaySettings=Settings;Request.GlobalMapOverride=Menu;Request.bAllowOnlineSubsystem=false;
-    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStartHistoryPIE>(Request));
+    FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FDaylightHistoryProof>(*this,Root,Arm));return true;
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldDaylightHistoryTest,

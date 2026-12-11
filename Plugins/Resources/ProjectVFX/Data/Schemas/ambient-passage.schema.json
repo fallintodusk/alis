@@ -3,9 +3,10 @@
   "title": "Ambient passage recipe",
   "type": "object",
   "additionalProperties": false,
-  "required": ["$schema", "schema_version", "lifetime_seconds", "cull_distance_m", "bands"],
+  "required": ["$schema", "id", "schema_version", "lifetime_seconds", "cull_distance_m", "bands"],
   "properties": {
-    "$schema": { "const": "../../Schemas/ambient-passage.schema.json" },
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$" },
     "schema_version": { "const": 1 },
     "lifetime_seconds": { "type": "number", "minimum": 10, "maximum": 16 },
     "cull_distance_m": { "type": "number", "minimum": 340, "maximum": 450 },

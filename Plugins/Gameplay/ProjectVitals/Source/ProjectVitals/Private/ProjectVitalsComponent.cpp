@@ -2,7 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "ProjectVitalsComponent.h"
-#include "Types/VitalsConfig.h"
+#include "VitalsConfig.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogProjectVitals, Log, All);
 #include "AbilitySystemComponent.h"
@@ -222,9 +222,7 @@ void UProjectVitalsComponent::ApplyConfig()
 	StarvationDrainPerSec = C.StarvationDrainPerSec;
 	ExhaustionDrainPerSec = C.ExhaustionDrainPerSec;
 
-	// Fatigue gain derived from hoursToEmpty
-	FatigueGainPerHour = (C.Survival.Fatigue.HoursToEmpty > 0.f)
-		? (C.Survival.Fatigue.Max / C.Survival.Fatigue.HoursToEmpty) : 6.25f;
+	FatigueGainPerHour = C.Survival.Fatigue.GetGainPerHour();
 
 	// Apply initial attribute values (server-only)
 	UAbilitySystemComponent* ASC = CachedASC.Get();
@@ -812,43 +810,23 @@ void UProjectVitalsComponent::ApplyConditionDelta(UAbilitySystemComponent* ASC, 
 	float MaxCondition = HealthSet->GetMaxCondition();
 
 	// === Compute Drain (per-vital, additive stacking) ===
-	float Drain = 0.f;
-	bool bAnyCritical = false;
-
+	TOptional<float> Drain;
 	if (const USurvivalAttributeSet* SurvivalSet = ASC->GetSet<USurvivalAttributeSet>())
 	{
-		// Hydration drain (2 days TOTAL: 1 day to drain + 1 day Condition drain)
-		float HydrationPercent = (SurvivalSet->GetMaxHydration() > 0.f)
-			? (SurvivalSet->GetHydration() / SurvivalSet->GetMaxHydration()) : 0.f;
-		if (HydrationPercent <= 0.0f)
-		{
-			Drain += DehydrationDrainPerSec * DeltaTime;
-			bAnyCritical = true;
-		}
-
-		// Calorie drain (14 days TOTAL: 1 day to drain + 13 days Condition drain)
-		float CaloriesPercent = (SurvivalSet->GetMaxCalories() > 0.f)
-			? (SurvivalSet->GetCalories() / SurvivalSet->GetMaxCalories()) : 0.f;
-		if (CaloriesPercent <= 0.0f)
-		{
-			Drain += StarvationDrainPerSec * DeltaTime;
-			bAnyCritical = true;
-		}
-
-		// Fatigue drain (5 days TOTAL: 1 day to drain + 4 days Condition drain)
-		float FatiguePercent = (SurvivalSet->GetMaxFatigue() > 0.f)
-			? (SurvivalSet->GetFatigue() / SurvivalSet->GetMaxFatigue()) : 0.f;
-		if (FatiguePercent >= 0.95f)
-		{
-			Drain += ExhaustionDrainPerSec * DeltaTime;
-			bAnyCritical = true;
-		}
+		const float HydrationPercent = (SurvivalSet->GetMaxHydration() > 0.f)
+			? SurvivalSet->GetHydration() / SurvivalSet->GetMaxHydration() : 0.f;
+		const float CaloriesPercent = (SurvivalSet->GetMaxCalories() > 0.f)
+			? SurvivalSet->GetCalories() / SurvivalSet->GetMaxCalories() : 0.f;
+		const float FatiguePercent = (SurvivalSet->GetMaxFatigue() > 0.f)
+			? SurvivalSet->GetFatigue() / SurvivalSet->GetMaxFatigue() : 0.f;
+		const FProjectVitalsDrainRates Rates{DehydrationDrainPerSec, StarvationDrainPerSec, ExhaustionDrainPerSec};
+		Drain = Rates.GetDrain(HydrationPercent, CaloriesPercent, FatiguePercent, DeltaTime);
 	}
 
 	// === Compute Regen (only when all vitals above critical) ===
 	float Regen = 0.f;
 
-	if (!bAnyCritical && Condition < MaxCondition)
+	if (!Drain.IsSet() && Condition < MaxCondition)
 	{
 		// Gate 1: No bleeding
 		bool bCanRegen = true;
@@ -869,7 +847,7 @@ void UProjectVitalsComponent::ApplyConditionDelta(UAbilitySystemComponent* ASC, 
 	}
 
 	// === Apply net delta ===
-	float Delta = Regen - Drain;
+	float Delta = Regen - Drain.Get(0.f);
 	if (FMath::Abs(Delta) > KINDA_SMALL_NUMBER)
 	{
 		UProjectGASLibrary::ApplySingleMagnitude(

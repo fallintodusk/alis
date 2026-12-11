@@ -52,8 +52,8 @@ void FLootEntryViewCustomization::CustomizeChildren(
 	IPropertyTypeCustomizationUtils& StructCustomizationUtils)
 {
 	// Get child property handles
-	ObjectIdPropertyHandle = InStructPropertyHandle->GetChildHandle(TEXT("ObjectId"));
-	QuantityPropertyHandle = InStructPropertyHandle->GetChildHandle(TEXT("Quantity"));
+	ObjectIdPropertyHandle = InStructPropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FLootEntryView, ObjectId));
+	QuantityPropertyHandle = InStructPropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FLootEntryView, Quantity));
 
 	if (!ObjectIdPropertyHandle.IsValid() || !QuantityPropertyHandle.IsValid())
 	{

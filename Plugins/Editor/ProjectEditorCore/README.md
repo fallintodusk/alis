@@ -34,9 +34,24 @@ ProjectDefinitionGenerator    ProjectPlacementEditor
 (broadcasts)                  (subscribes)
 ```
 
-## Dependencies
+## Editor commands and discovery
 
-None - this is a leaf module that other editor plugins depend on.
+The browser invokes `ProjectDefinitionCommands::RegenerateFromSource` synchronously when
+a generator has bound it. The generator owns source selection and reports the result.
+Successful publication separately broadcasts `OnDefinitionRegenerated` to subscribers.
+
+`FDefinitionSourceReader` launches the [shared schema reader](../../../scripts/ue/check/data/_lib/definition_sources.py)
+for generation and reference repair. The reader owns publisher routing. The calling plugin
+owns its writes. ProjectEditorCore is editor-only.
+
+Distribute the reader and its sibling modules at their project-relative paths, together
+with the [Python selector](../../../scripts/config/schema_python.py) used by the editor
+and Git hook. The editor tries engine Python and PATH launchers to start the selector.
+The selector probes the running, configured engine and PATH interpreters for
+`jsonschema>=4.18` and `referencing`. Install both in one supported environment.
+If the engine config is unreadable or malformed, the selector still probes the other
+interpreters. If none qualifies, generation and reference repair stop before writing
+and report the lookup failures.
 
 ## Adding New Delegates
 

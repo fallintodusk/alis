@@ -380,8 +380,7 @@ def test_repo_codex_config_rejects_versioned_path():
     """Job D: the TRACKED project Codex config may not pin an engine version.
 
     It is committed, so a version there is wrong on every other machine and on
-    every engine upgrade; UE_EDITOR_CMD arrives from the environment via
-    env_vars instead.
+    every engine upgrade. The native MCP client uses loopback HTTP.
 
     Deliberately NOT tested: policing the user-global ~/.codex/config.toml.
     Other projects legitimately target other engines there, and failing ALIS
@@ -392,13 +391,13 @@ def test_repo_codex_config_rejects_versioned_path():
     cfg = os.path.join(tmp, ".codex", "config.toml")
     try:
         with open(cfg, "w", encoding="utf-8") as fh:
-            fh.write('UE_EDITOR_CMD = "X:/Engines/UE_5.8/x.exe"')
+            fh.write('command = "X:/Engines/UE_5.8/x.exe"')
         check("tracked codex versioned path rejected",
               len(vee.check_repo_codex_config(tmp)) == 1)
 
         with open(cfg, "w", encoding="utf-8") as fh:
-            fh.write('env_vars = ["UE_EDITOR_CMD"]')
-        check("env forwarding passes",
+            fh.write('[mcp_servers.unreal-mcp]\nurl = "http://127.0.0.1:8000/mcp"')
+        check("native loopback endpoint passes",
               vee.check_repo_codex_config(tmp) == [])
 
         os.remove(cfg)

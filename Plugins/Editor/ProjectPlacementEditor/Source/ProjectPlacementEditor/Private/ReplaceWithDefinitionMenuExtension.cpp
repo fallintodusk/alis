@@ -19,48 +19,35 @@
 
 void FReplaceWithDefinitionMenuExtension::Register()
 {
-	UE_LOG(LogProjectPlacementEditor, Log, TEXT("ReplaceWithDefinition: Register() called"));
+	UToolMenu* Menu = UToolMenus::Get()->ExtendMenu("LevelEditor.ActorContextMenu");
+	UE_LOG(LogProjectPlacementEditor, Log, TEXT("ReplaceWithDefinition: ExtendMenu returned %s"), Menu ? TEXT("valid menu") : TEXT("nullptr"));
 
-	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateLambda([]()
+	if (Menu)
 	{
-		UE_LOG(LogProjectPlacementEditor, Log, TEXT("ReplaceWithDefinition: Startup callback executing"));
+		// Add our own section with submenu - insert after ActorGeneral section (where "Replace Selected Actors with" lives)
+		// Note: ActorGeneral is the internal name, "Asset Options" is just the display label
+		FToolMenuSection& Section = Menu->AddSection(
+			"ProjectDefinitions",
+			LOCTEXT("ProjectDefinitionsSection", "Project"),
+			FToolMenuInsert("ActorGeneral", EToolMenuInsertType::After)
+		);
 
-		// Extend the actor context menu (LevelEditor.ActorContextMenu)
-		UToolMenu* Menu = UToolMenus::Get()->ExtendMenu("LevelEditor.ActorContextMenu");
-		UE_LOG(LogProjectPlacementEditor, Log, TEXT("ReplaceWithDefinition: ExtendMenu returned %s"), Menu ? TEXT("valid menu") : TEXT("nullptr"));
+		Section.AddSubMenu(
+			"ReplaceWithDefinition",
+			LOCTEXT("ReplaceWithDefinition", "Replace with Definition"),
+			LOCTEXT("ReplaceWithDefinitionTooltip", "Replace selected actors with ObjectDefinition-based actors"),
+			FNewToolMenuDelegate::CreateStatic(&FReplaceWithDefinitionMenuExtension::ExtendActorContextMenu),
+			FUIAction(
+				FExecuteAction(),
+				FCanExecuteAction::CreateStatic(&FReplaceWithDefinitionMenuExtension::HasSelectedActors)
+			),
+			EUserInterfaceActionType::Button,
+			false,
+			FSlateIcon(FAppStyle::GetAppStyleSetName(), "ClassIcon.DataAsset")
+		);
 
-		if (Menu)
-		{
-			// Add our own section with submenu - insert after ActorGeneral section (where "Replace Selected Actors with" lives)
-			// Note: ActorGeneral is the internal name, "Asset Options" is just the display label
-			FToolMenuSection& Section = Menu->AddSection(
-				"ProjectDefinitions",
-				LOCTEXT("ProjectDefinitionsSection", "Project"),
-				FToolMenuInsert("ActorGeneral", EToolMenuInsertType::After)
-			);
-
-			Section.AddSubMenu(
-				"ReplaceWithDefinition",
-				LOCTEXT("ReplaceWithDefinition", "Replace with Definition"),
-				LOCTEXT("ReplaceWithDefinitionTooltip", "Replace selected actors with ObjectDefinition-based actors"),
-				FNewToolMenuDelegate::CreateStatic(&FReplaceWithDefinitionMenuExtension::ExtendActorContextMenu),
-				FUIAction(
-					FExecuteAction(),
-					FCanExecuteAction::CreateStatic(&FReplaceWithDefinitionMenuExtension::HasSelectedActors)
-				),
-				EUserInterfaceActionType::Button,
-				false,
-				FSlateIcon(FAppStyle::GetAppStyleSetName(), "ClassIcon.DataAsset")
-			);
-
-			UE_LOG(LogProjectPlacementEditor, Log, TEXT("ReplaceWithDefinition: Section and submenu added"));
-		}
-	}));
-}
-
-void FReplaceWithDefinitionMenuExtension::Unregister()
-{
-	// UToolMenus handles cleanup
+		UE_LOG(LogProjectPlacementEditor, Log, TEXT("ReplaceWithDefinition: Section and submenu added"));
+	}
 }
 
 void FReplaceWithDefinitionMenuExtension::ExtendActorContextMenu(UToolMenu* Menu)

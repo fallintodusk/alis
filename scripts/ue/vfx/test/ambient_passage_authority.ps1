@@ -6,9 +6,9 @@ $generator = Join-Path $repo 'scripts/ue/vfx/generate_ambient_passages.ps1'
 . (Join-Path $repo 'scripts/ue/generated_content/generated_content_mutation_lock.ps1')
 $owner = Join-Path $repo 'Plugins/Resources/ProjectVFX'
 $manifest = Join-Path $owner 'Data/Manifests/accepted.passage-manifest.json'
-$recipe = Join-Path $owner 'Data/Recipes/Ambient/VisualBirds.passage.json'
+$recipe = Join-Path $owner 'Data/Recipes/Ambient/FlyingBirds.json'
 $package = Join-Path $owner 'Content/Generated/Ambient/DA_VisualBirds.uasset'
-$fixtureRecipe = Join-Path $owner 'Data/Recipes/Ambient/AuthorityFixture.passage.json'
+$fixtureRecipe = Join-Path $owner 'Data/Recipes/Ambient/PlainName.json'
 $fixturePackage = Join-Path $owner 'Content/Generated/Ambient/DA_AuthorityFixture.uasset'
 $scratch = Join-Path $repo "tmp/vfx/authority-test/$([guid]::NewGuid().ToString('N'))"
 
@@ -37,7 +37,7 @@ try {
     Copy-Item -LiteralPath $manifest -Destination "$scratch/baseline.json"
     Copy-Item -LiteralPath $package -Destination "$scratch/baseline.uasset"
     try {
-        $source = [IO.File]::ReadAllText($recipe)
+        $source = [IO.File]::ReadAllText($recipe).Replace('"VisualBirds"', '"AuthorityFixture"')
         $variant = $source.Replace('"count": 2,', '"count": 4,')
         if ($variant -ceq $source) { throw 'The fixture could not change bird count.' }
         [IO.File]::WriteAllText($fixtureRecipe, $variant)
@@ -63,6 +63,17 @@ try {
             throw 'Replay changed the accepted collection.'
         }
 
+        $renamed = Join-Path (Split-Path $fixtureRecipe) 'RenamedFlight.json'
+        if (Test-Path -LiteralPath $renamed) { throw 'Rename fixture already exists.' }
+        [IO.File]::Move($fixtureRecipe, $renamed)
+        try {
+            Assert-Refused { & $generator -Mode Validate } 'manifest differs'
+            & $generator
+            & $generator -Mode Validate
+            if ((Get-Identity $fixturePackage) -cne $acceptedFixture) { throw 'Source rename rewrote the package.' }
+        }
+        finally { [IO.File]::Move($renamed, $fixtureRecipe) }
+        & $generator
         [IO.File]::Move($fixtureRecipe, "$scratch/retired.passage.json")
         Assert-Refused { & $generator } 'packages have no current recipe'
         Assert-Refused { & $generator -Mode Validate } 'packages have no current recipe'
@@ -77,6 +88,7 @@ try {
             throw 'Explicit retirement did not restore the accepted one-recipe collection.'
         }
 
+        $source = $source.Replace('../../Schemas/', '../../../../Plugins/Resources/ProjectVFX/Data/Schemas/')
         $fraction = $source.Replace('"count": 2,', '"count": 2.00000001,')
         $invalid = Join-Path $scratch 'TinyFraction.passage.json'
         [IO.File]::WriteAllText($invalid, $fraction)

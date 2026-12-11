@@ -28,6 +28,7 @@ New-Item -ItemType Directory -Path $WorkRoot -Force | Out-Null
 
 try {
     & (Join-Path $RepoRoot 'scripts\ue\vfx\generate_ambient_passages.ps1') -Mode Validate
+    & (Join-Path $RepoRoot 'scripts\ue\material\run_material_generation.ps1') -Domain Mesh -Mode Validate
     & python (Join-Path $PSScriptRoot 'audit_developer_payload.py') plan `
         --repo-root $RepoRoot --output $Seeds
     if ($LASTEXITCODE -ne 0) {

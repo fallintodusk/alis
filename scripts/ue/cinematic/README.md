@@ -69,7 +69,7 @@ You do NOT need to run these for every render. Run them when:
 
 ### Running
 
-From inside a running editor (via ue-mcp or the editor's `py` console):
+Run the appropriate command in the editor console:
 
 ```
 py <repo>/scripts/ue/cinematic/apply_prod_preset.py

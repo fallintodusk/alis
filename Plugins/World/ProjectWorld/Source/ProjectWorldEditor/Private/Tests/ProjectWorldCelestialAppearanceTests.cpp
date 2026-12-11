@@ -33,6 +33,7 @@
 #include "ShaderCompiler.h"
 #include "Slate/SceneViewport.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Tests/ProjectEditorPlaySession.h"
 #include "UObject/StrongObjectPtr.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -40,13 +41,6 @@ namespace
 {
     const FString NativeSkyMount = TEXT("/ProjectNativeSkyFixture/");
 
-    class FStartCelestialPIE final : public FStartPIEForAutomationCommand
-    {
-        TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-    public:
-        explicit FStartCelestialPIE(const FRequestPlaySessionParams& Request)
-            : FStartPIEForAutomationCommand(Request), Settings(Request.EditorPlaySettings.Get()) {}
-    };
 
     class FCelestialFrames final : public IPerformanceDataConsumer
     {
@@ -245,7 +239,7 @@ bool FProjectWorldCelestialAppearanceTest::RunTest(const FString&)
     Settings->bLaunchSeparateServer = false;
     FRequestPlaySessionParams Request;
     Request.EditorPlaySettings = Settings; Request.GlobalMapOverride = Menu; Request.bAllowOnlineSubsystem = false;
-    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FStartCelestialPIE>(Request));
+    FAutomationTestFramework::Get().EnqueueLatentCommand(ProjectEditorAutomation::StartPIE(Request));
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FCelestialProof>(*this, Root, Experience == TEXT("ManhattanShowcase")));
     return true;
 }

@@ -31,32 +31,13 @@ When assets are renamed/moved in Content Browser, JSON files referencing those a
 
 - **`UJsonRefSyncSubsystem`** - Hooks `OnAssetRenamed`, debounces (0.3s), triggers fix
 - **`FJsonAssetRefFixer`** - Scans JSON files, replaces exact path matches
-- **Schema-driven discovery** - Reads `x-alis-generator.SourceSubDir` to find JSON roots
+- **[Authoring source reader](../../../scripts/ue/check/data/_lib/definition_sources.py)** - Resolves schema defaults and additional publishers from their descriptors.
 
-### How It Works
-
-1. Asset renamed in editor
-2. Subsystem captures old/new paths, starts debounce timer (batches folder moves)
-3. After timer expires: scans plugin schemas for JSON directories
-4. Recursively searches JSON files in discovered directories
-5. Parses JSON (supports both object and array root), updates matching asset paths (preserves `.AssetName` format)
-6. Checks out from source control if needed
-7. Saves modified JSON with pretty-print formatting
-8. Shows notification: "Updated N JSON asset reference(s)"
-
-### Schema Example
-
-```json
-{
-  "x-alis-generator": {
-    "SourceSubDir": "../Content"  // Resolved from Data/ directory
-  }
-}
-```
-
-**Path Resolution Rule:** `JsonRoot = <PluginBaseDir>/Data + SourceSubDir` (resolved from `Data/` directory, not from schema file location)
-
-**Result:** Plugin discovers `ProjectObject/Content/` directory for JSON scanning.
+JsonRefSync requests the authoring files of enabled publishers through ProjectEditorCore.
+The reader includes specialist JSON in those roots and excludes schema files. If discovery
+fails, the pending renames remain available for retry. A rename chain resolves to its final
+path. After a partial repair only failed files retain the outstanding renames. Successful
+edits publish the changed filenames and hashes through `FSyncEvents`.
 
 ---
 
@@ -178,7 +159,8 @@ LogRedirectorAutoFix: === Fixed 1 redirector(s) ===
 
 ## Related Plugins
 
-**Event Bus:** `FDefinitionEvents` lives in `ProjectEditorCore` (minimal event bus for decoupling)
+After repairing files, AssetSync broadcasts `FSyncEvents::OnSyncBatchApplied`.
+The [editor contracts](../ProjectEditorCore/README.md) also own the shared reader's installation requirements.
 
 ### Generation Logic -> ProjectDefinitionGenerator
 **Direction:** JSON file changed -> Regenerate DataAsset
@@ -195,8 +177,6 @@ LogRedirectorAutoFix: === Fixed 1 redirector(s) ===
 - Actor update strategies (Reapply vs Replace)
 - DefMeshId tag-based matching
 
-**See:** `ProjectAssetSync/TODO.md` for architecture discussion.
-
 ---
 
 ## Usage
@@ -204,15 +184,14 @@ LogRedirectorAutoFix: === Fixed 1 redirector(s) ===
 Plugin auto-initializes. No manual setup required.
 
 **Test JsonRefSync:**
-1. Create JSON file referencing an asset (e.g., `/ProjectObject/.../SM_Mesh`)
+1. Create a JSON file in an enrolled authoring root referencing an asset (e.g., `/ProjectObject/.../SM_Mesh`)
 2. Rename asset in Content Browser
 3. JSON file updates automatically
 4. Notification appears: "Updated 1 JSON asset reference(s)"
 
 **Logs:**
 ```
-LogJsonRefSync: Discovered JSON root from schema object.schema.json: E:/.../Content
-LogJsonAssetRefFixer: Fixed 1 references in: .../object_definition.json
+LogJsonRefSync: Sync batch applied (JsonRefSync): 1 file(s) updated
 ```
 
 ---
@@ -222,8 +201,8 @@ LogJsonAssetRefFixer: Fixed 1 references in: .../object_definition.json
 - `AssetRegistry` - OnAssetRenamed delegate
 - `Json` - JSON parsing/serialization
 - `SourceControl` - Optional checkout before modify
-- `Projects` - IPluginManager for schema discovery
-- `ProjectCore` - FProjectPaths utility
+- `Projects` - Enabled plugin selection
+- `ProjectEditorCore` - Authoring discovery and sync notifications
 
 ---
 

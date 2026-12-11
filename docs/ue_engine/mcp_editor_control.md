@@ -6,11 +6,11 @@ machine-readable receipts remain the acceptance authority.
 
 ## Tool Routing
 
-| Route | Preferred use |
-|---|---|
-| Official `unreal-mcp` | Native discovery, viewport control, editor queries, screenshots, and supervised operations where its tool is proven |
-| `blueprint-mcp` | Blueprint graph and pin work, material graph precision, and editor console commands |
-| `ue-mcp` | Specialized Landscape, NavMesh, Niagara, Sequencer, GAS, spline, and broad level automation not covered by the preferred route |
+The Editor enables Epic's Model Context Protocol and AllToolsets plugins. Connect
+the agent to the loopback HTTP endpoint named `unreal-mcp`. Use `list_toolsets`,
+`describe_toolsets` and `describe_tools` to discover installed operations.
+Dispatch one at a time with `call_tool`. The native Python scripting toolset
+also exposes editor APIs. [Epic's Unreal MCP guide](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor)
 
 Tool availability never changes ownership. Generated ProjectWorld content is
 changed through its supported realization wrapper, not repaired manually over
@@ -23,41 +23,20 @@ generator and reproduced through the normal command before acceptance.
   LAN, VPN, a reverse proxy, a tunnel, or a public interface.
 - Never overlap official MCP calls. They execute serially on Unreal's game
   thread.
-- Serialize every mutating editor operation across every MCP route and agent.
-  Multiple servers do not create independent mutation lanes.
-- Read-only inspection may use another route only when it cannot race an
-  editor mutation.
+- Serialize editor mutations across all agents.
+- Run read-only inspection after active editor mutations finish.
 - Keep Semantic Search AI mode and indexing inactive until its provider, cost,
   asset-data transfer, and clear-text per-user credential storage are approved.
 
 ## Connection Proof
 
-After configuration or an editor/client restart, use a fresh MCP client and
-call `server_status`. In editor mode this proves that the configured server can
-speak the protocol and reach the current editor. It does not prove that an external
-client process restarted; where restart identity matters, record operator
-attestation separately.
-
-Blueprint MCP can auto-start a standalone NullRHI commandlet when no live editor
-is connected. A `commandlet mode` result does not prove a rendering editor is
-available. Start the owned native editor and wait for its listener before calling
-the connection probe. That helper commandlet is also a same-project Unreal
-process: it blocks the safe native lane and generated-content recovery. Shut down
-an agent-started helper through `shutdown_server` before entering either route;
-never disable the process-exclusion guard.
-
-The official route needs its own proof because it fails silently. `unreal-mcp`
-is an HTTP attachment to the in-editor listener, so the client binds it once at
-session start; if the editor is still loading a heavy map then, the game thread
-cannot service the handshake and the server is dropped with no error surfaced.
-The session simply runs with zero `mcp__unreal-mcp__*` tools while the stdio
-routes keep working, which reads as "the official route is unavailable" rather
-than "it was never attached". Start the editor and let it go idle before
-starting the agent, then confirm `unreal-mcp` is listed by `/mcp` and that
-`list_toolsets` returns toolsets. A raw
-`POST http://127.0.0.1:8000/mcp` `initialize` is the out-of-band check when the
-client shows nothing; note that `GET /mcp` answering `405` is correct, because
-the server is POST-only and offers no SSE channel.
+Initialize the configured endpoint with a fresh client. Compare the returned
+project file, engine directory and build identity with the intended editor,
+then call `list_toolsets`. The engine updater exercises this contract through
+the [native probe](../../scripts/ue/update/probe_unreal_mcp.py).
+Clients that attach at startup can require a reload after the editor begins
+listening. A probe using NullRHI proves editor connectivity. Rendering checks
+require an editor with rendering enabled.
 
 The configuration template is owned by
 [`scripts/config/mcp.json.example`](../../scripts/config/mcp.json.example).
@@ -80,8 +59,9 @@ operator merely because `UnrealEditor.exe` or an MCP listener is absent.
    without activating an editor window. Hiding the launcher shell alone does
    not prevent the editor's own window from gaining focus.
 3. Wait for `LogInit: Display: Engine is initialized` and the required
-   loopback listener (`8000` official, `8091` `ue-mcp`, or `9847`
-   `blueprint-mcp`). A window title or mounted-plugin log line is not ready.
+   loopback listener. Pass `-ModelContextProtocolStartServer` at launch, or use
+   `ModelContextProtocol.StartServer` in the open editor. Check the identity
+   returned by the server before dispatching tools.
 4. Retry the connection proof, then perform editor calls sequentially.
 5. If startup fails because editor binaries are stale, use the project build
    route in [`workflow.md`](../build/workflow.md), relaunch, and inspect
@@ -112,33 +92,6 @@ operator merely because `UnrealEditor.exe` or an MCP listener is absent.
   authenticates files, dimensions, hashes, and frame freshness only. The agent
   must still inspect the images and reject a set that does not frame its stated
   subject.
-
-### Optional local bridge unattended shutdown
-
-An optional local `McpAutomationBridge` can crash on unattended Editor shutdown
-in `FMcpBridgeWebSocket::Close` through its subsystem's `Deinitialize`. A
-completed gameplay receipt does not make that abnormal process exit acceptable.
-For a probe that needs no MCP connection, use UE's process-only plugin opt-out;
-do not edit generated World data or the local plugin to hide the crash:
-
-```powershell
-$priorArguments = [Environment]::GetEnvironmentVariable('UE-CmdLineArgs', 'Process')
-try {
-    [Environment]::SetEnvironmentVariable('UE-CmdLineArgs',
-        ($priorArguments + ' -DisablePlugins=McpAutomationBridge').Trim(), 'Process')
-    powershell -NoProfile -ExecutionPolicy Bypass -File `
-        scripts/ue/world/test/integration/run_uncooked_playable_tour.ps1
-} finally {
-    [Environment]::SetEnvironmentVariable('UE-CmdLineArgs', $priorArguments, 'Process')
-}
-```
-
-The child log must show the opt-out, no bridge initialization, and a normal exit.
-This isolates optional editor tooling; functional admission remains required.
-
-If one MCP route is still starting, use another connected route only within
-the routing and concurrency rules above. Starting the editor and waiting for
-its owned endpoints is normal task work, not a user dependency.
 
 ## Evidence Boundary
 

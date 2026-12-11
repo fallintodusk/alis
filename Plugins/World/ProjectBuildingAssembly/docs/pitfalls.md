@@ -7,8 +7,8 @@
 - Root cause: input dirtiness was mistaken for output existence; retired actors
   still held package loaders, and their last shared kit remained owned on disk.
 - Fix: reconstruct absent expected actors independently of input dirtiness;
-  destroy retired actors through the editor, release loaders, and retire only
-  their referenced owned kit packages that no admitted selection still uses.
+  destroy retired actors through the editor and release their package loaders.
+  Placement removal preserves ProjectMesh resources referenced by the actors.
 - Owner: [selection persistence](../../ProjectWorld/Source/ProjectWorldBuildingEditor/Private/ProjectWorldBuildingSelectionPersistence.cpp).
 - Regression: cold reconstruction and complete deselection in the
   [registered lifecycle](../Tests/README.md#registered-world-lifecycle), including

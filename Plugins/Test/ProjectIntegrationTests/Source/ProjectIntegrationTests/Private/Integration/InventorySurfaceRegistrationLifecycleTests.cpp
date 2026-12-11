@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "Tests/AutomationCommon.h"
+#include "Support/UIAutomationWorld.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -20,25 +20,6 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-namespace
-{
-    UWorld* ResolveWorldForSurfaceLifecycleTest()
-    {
-        UWorld* World = AutomationCommon::GetAnyGameWorld();
-        if (World)
-        {
-            return World;
-        }
-
-        if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-        {
-            return nullptr;
-        }
-
-        return AutomationCommon::GetAnyGameWorld();
-    }
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FInventoryPreboundViewModelRegistersHandSurfacesTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.SurfaceRegistration.PreboundViewModelRegistersHandSurfaces",
@@ -47,68 +28,66 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryPreboundViewModelRegistersHandSurfacesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+    {
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    UWorld* World = ResolveWorldForSurfaceLifecycleTest();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
+        APlayerController* PC = World->GetFirstPlayerController();
+        if (!TestNotNull(TEXT("PlayerController must exist"), PC)) { return false; }
 
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
+        ULocalPlayer* LP = PC->GetLocalPlayer();
+        if (!TestNotNull(TEXT("LocalPlayer must exist"), LP)) { return false; }
 
-    APlayerController* PC = World->GetFirstPlayerController();
-    if (!TestNotNull(TEXT("PlayerController must exist"), PC)) { return false; }
+        FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
 
-    ULocalPlayer* LP = PC->GetLocalPlayer();
-    if (!TestNotNull(TEXT("LocalPlayer must exist"), LP)) { return false; }
+        UInventoryUIDragHostSubsystem* Subsystem = LP->GetSubsystem<UInventoryUIDragHostSubsystem>();
+        if (!TestNotNull(TEXT("Drag host subsystem must exist"), Subsystem)) { return false; }
 
-    FModuleManager::Get().LoadModuleChecked(TEXT("ProjectInventoryUI"));
+        Subsystem->UnregisterSurface(ProjectTags::Item_Container_LeftHand);
+        Subsystem->UnregisterSurface(ProjectTags::Item_Container_RightHand);
 
-    UInventoryUIDragHostSubsystem* Subsystem = LP->GetSubsystem<UInventoryUIDragHostSubsystem>();
-    if (!TestNotNull(TEXT("Drag host subsystem must exist"), Subsystem)) { return false; }
+        UProjectInventoryReadOnlyMock* Source = NewObject<UProjectInventoryReadOnlyMock>(GI);
+        if (!TestNotNull(TEXT("Mock inventory source must construct"), Source)) { return false; }
 
-    Subsystem->UnregisterSurface(ProjectTags::Item_Container_LeftHand);
-    Subsystem->UnregisterSurface(ProjectTags::Item_Container_RightHand);
+        FInventoryContainerView HandsContainer;
+        HandsContainer.ContainerId = ProjectTags::Item_Container_Hands;
+        HandsContainer.GridSize = FIntPoint(UInventoryViewModel::HandGridSize, UInventoryViewModel::HandGridSize);
+        Source->SetContainers({ HandsContainer });
+        Source->SetEntries({});
+        Source->SetTotals(0.f, 10.f, 0.f, 10.f, 0);
 
-    UProjectInventoryReadOnlyMock* Source = NewObject<UProjectInventoryReadOnlyMock>(GI);
-    if (!TestNotNull(TEXT("Mock inventory source must construct"), Source)) { return false; }
+        UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GI);
+        if (!TestNotNull(TEXT("InventoryViewModel must construct"), VM)) { return false; }
+        VM->Initialize(GI);
+        VM->SetInventorySource(Source);
+        VM->ShowPanel();
 
-    FInventoryContainerView HandsContainer;
-    HandsContainer.ContainerId = ProjectTags::Item_Container_Hands;
-    HandsContainer.GridSize = FIntPoint(UInventoryViewModel::HandGridSize, UInventoryViewModel::HandGridSize);
-    Source->SetContainers({ HandsContainer });
-    Source->SetEntries({});
-    Source->SetTotals(0.f, 10.f, 0.f, 10.f, 0);
+        UW_InventoryPanel* Panel = CreateWidget<UW_InventoryPanel>(PC, UW_InventoryPanel::StaticClass());
+        if (!TestNotNull(TEXT("Inventory panel must construct"), Panel)) { return false; }
 
-    UInventoryViewModel* VM = NewObject<UInventoryViewModel>(GI);
-    if (!TestNotNull(TEXT("InventoryViewModel must construct"), VM)) { return false; }
-    VM->Initialize(GI);
-    VM->SetInventorySource(Source);
-    VM->ShowPanel();
+        Panel->SetInventoryViewModel(VM);
 
-    UW_InventoryPanel* Panel = CreateWidget<UW_InventoryPanel>(PC, UW_InventoryPanel::StaticClass());
-    if (!TestNotNull(TEXT("Inventory panel must construct"), Panel)) { return false; }
+        TestFalse(
+            TEXT("Pre-bind alone must not register LeftHand before NativeConstruct"),
+            Subsystem->HasSurface(ProjectTags::Item_Container_LeftHand));
+        TestFalse(
+            TEXT("Pre-bind alone must not register RightHand before NativeConstruct"),
+            Subsystem->HasSurface(ProjectTags::Item_Container_RightHand));
 
-    Panel->SetInventoryViewModel(VM);
+        Panel->AddToViewport();
+        Panel->ForceLayoutPrepass();
 
-    TestFalse(
-        TEXT("Pre-bind alone must not register LeftHand before NativeConstruct"),
-        Subsystem->HasSurface(ProjectTags::Item_Container_LeftHand));
-    TestFalse(
-        TEXT("Pre-bind alone must not register RightHand before NativeConstruct"),
-        Subsystem->HasSurface(ProjectTags::Item_Container_RightHand));
+        TestTrue(
+            TEXT("LeftHand surface registers even when ViewModel was bound before NativeConstruct"),
+            Subsystem->HasSurface(ProjectTags::Item_Container_LeftHand));
+        TestTrue(
+            TEXT("RightHand surface registers even when ViewModel was bound before NativeConstruct"),
+            Subsystem->HasSurface(ProjectTags::Item_Container_RightHand));
 
-    Panel->AddToViewport();
-    Panel->ForceLayoutPrepass();
-
-    TestTrue(
-        TEXT("LeftHand surface registers even when ViewModel was bound before NativeConstruct"),
-        Subsystem->HasSurface(ProjectTags::Item_Container_LeftHand));
-    TestTrue(
-        TEXT("RightHand surface registers even when ViewModel was bound before NativeConstruct"),
-        Subsystem->HasSurface(ProjectTags::Item_Container_RightHand));
-
-    Panel->RemoveFromParent();
-    return true;
+        Panel->RemoveFromParent();
+        return true;
+    });
 }
 
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(

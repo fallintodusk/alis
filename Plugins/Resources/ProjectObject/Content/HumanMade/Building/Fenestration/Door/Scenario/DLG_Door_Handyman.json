@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../../../../Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
+  "$schema": "../../../../../../../../Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
   "id": "DLG_Door_Handyman",
   "startNode": "examine",
   "nodes": {

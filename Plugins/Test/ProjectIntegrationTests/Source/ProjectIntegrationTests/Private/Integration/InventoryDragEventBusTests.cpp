@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "Tests/AutomationCommon.h"
+#include "Support/UIAutomationWorld.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -34,20 +34,6 @@ namespace
     // VMMethod the recorder asserts "the actual value is non-None"
     // instead of comparing for equality.
     const FName NonNoneEventBus(TEXT("__NonNone__"));
-
-    UWorld* ResolveDragBusAutomationWorld()
-    {
-        UWorld* World = AutomationCommon::GetAnyGameWorld();
-        if (World)
-        {
-            return World;
-        }
-        if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-        {
-            return nullptr;
-        }
-        return AutomationCommon::GetAnyGameWorld();
-    }
 
     /**
      * Construct a subsystem instance whose Outer is a valid ULocalPlayer.
@@ -142,37 +128,35 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryDragBusBeginEmitsStartedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+    {
+        UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
+        if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
 
-    UWorld* World = ResolveDragBusAutomationWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
+        FInventoryDragEventRecorder Recorder(Subsystem);
 
-    UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
-    if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
+        const FGameplayTag& Backpack = ProjectTags::Item_Container_Backpack;
 
-    FInventoryDragEventRecorder Recorder(Subsystem);
+        FInventoryDragStartParams Params;
+        Params.SourceTag = Backpack;
+        Params.SourceCell = FIntPoint(0, 0);
+        Params.InstanceId = 7;
+        Params.Quantity = 1;
+        Subsystem->BeginCellDrag(Params);
 
-    const FGameplayTag& Backpack = ProjectTags::Item_Container_Backpack;
+        FInventoryDragEvent Expected;
+        Expected.Kind = EInventoryDragEventKind::Started;
+        Expected.SourceTag = Backpack;
+        Expected.SourceCell = FIntPoint(0, 0);
+        Expected.InstanceId = 7;
+        Expected.Quantity = 1;
 
-    FInventoryDragStartParams Params;
-    Params.SourceTag = Backpack;
-    Params.SourceCell = FIntPoint(0, 0);
-    Params.InstanceId = 7;
-    Params.Quantity = 1;
-    Subsystem->BeginCellDrag(Params);
+        const FInventoryDragEvent ExpectedArr[1] = { Expected };
 
-    FInventoryDragEvent Expected;
-    Expected.Kind = EInventoryDragEventKind::Started;
-    Expected.SourceTag = Backpack;
-    Expected.SourceCell = FIntPoint(0, 0);
-    Expected.InstanceId = 7;
-    Expected.Quantity = 1;
-
-    const FInventoryDragEvent ExpectedArr[1] = { Expected };
-
-    Recorder.AssertEventCount(*this, 1);
-    Recorder.AssertSequence(*this, ExpectedArr);
-    return true;
+        Recorder.AssertEventCount(*this, 1);
+        Recorder.AssertSequence(*this, ExpectedArr);
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -273,27 +257,26 @@ private:
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FInventoryDragBusPreviewResolvedTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.DragEventBus.UpdatePreview_ResolvedCell_EmitsPreviewUpdated",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FInventoryDragBusPreviewResolvedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+    {
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    UWorld* World = ResolveDragBusAutomationWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
+        UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
+        if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
 
-    UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
-    if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
+        UUserWidget* Host = nullptr;
+        UUniformGridPanel* Grid = BuildGridWidgetInViewport(GI, /*Cols=*/4, /*Rows=*/4, Host);
+        if (!TestNotNull(TEXT("Grid widget must build"), Grid)) { return false; }
 
-    UUserWidget* Host = nullptr;
-    UUniformGridPanel* Grid = BuildGridWidgetInViewport(GI, /*Cols=*/4, /*Rows=*/4, Host);
-    if (!TestNotNull(TEXT("Grid widget must build"), Grid)) { return false; }
-
-    ADD_LATENT_AUTOMATION_COMMAND(FInventoryDragBusLatentPreviewCheck(this, Subsystem, Grid, Host, /*Frames=*/5));
-    return true;
+        ADD_LATENT_AUTOMATION_COMMAND(FInventoryDragBusLatentPreviewCheck(this, Subsystem, Grid, Host, /*Frames=*/5));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -428,27 +411,26 @@ private:
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FInventoryDragBusCompleteValidTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.DragEventBus.CompleteDrop_ValidTarget_EmitsFourEventsInOrder",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FInventoryDragBusCompleteValidTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+    {
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    UWorld* World = ResolveDragBusAutomationWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
+        UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
+        if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
 
-    UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
-    if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
+        UUserWidget* Host = nullptr;
+        UUniformGridPanel* Grid = BuildGridWidgetInViewport(GI, /*Cols=*/4, /*Rows=*/4, Host);
+        if (!TestNotNull(TEXT("Grid widget must build"), Grid)) { return false; }
 
-    UUserWidget* Host = nullptr;
-    UUniformGridPanel* Grid = BuildGridWidgetInViewport(GI, /*Cols=*/4, /*Rows=*/4, Host);
-    if (!TestNotNull(TEXT("Grid widget must build"), Grid)) { return false; }
-
-    ADD_LATENT_AUTOMATION_COMMAND(FInventoryDragBusLatentCompleteValidCheck(this, Subsystem, Grid, Host, /*Frames=*/5));
-    return true;
+        ADD_LATENT_AUTOMATION_COMMAND(FInventoryDragBusLatentCompleteValidCheck(this, Subsystem, Grid, Host, /*Frames=*/5));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -464,47 +446,45 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryDragBusCompleteInvalidTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+    {
+        UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
+        if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
 
-    UWorld* World = ResolveDragBusAutomationWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
+        FInventoryDragEventRecorder Recorder(Subsystem);
 
-    UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
-    if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
+        const FGameplayTag& Backpack = ProjectTags::Item_Container_Backpack;
 
-    FInventoryDragEventRecorder Recorder(Subsystem);
+        FInventoryDragStartParams Params;
+        Params.SourceTag = Backpack;
+        Params.SourceCell = FIntPoint(0, 0);
+        Params.InstanceId = 33;
+        Params.Quantity = 1;
+        Subsystem->BeginCellDrag(Params);
 
-    const FGameplayTag& Backpack = ProjectTags::Item_Container_Backpack;
+        FInventoryCellCandidate Candidate;
+        Candidate.InstanceId = 33;
+        Candidate.SourceSurfaceTag = Backpack;
+        Candidate.SourcePos = FIntPoint(0, 0);
+        Candidate.Quantity = 1;
+        Candidate.ItemSize = FIntPoint(1, 1);
+        const bool bDispatched = Subsystem->CompleteDrop(Candidate, FVector2D(0.f, 0.f));
+        TestFalse(TEXT("CompleteDrop must fail with no registered surface under cursor"), bDispatched);
 
-    FInventoryDragStartParams Params;
-    Params.SourceTag = Backpack;
-    Params.SourceCell = FIntPoint(0, 0);
-    Params.InstanceId = 33;
-    Params.Quantity = 1;
-    Subsystem->BeginCellDrag(Params);
+        FInventoryDragEvent StartedExpect;
+        StartedExpect.Kind = EInventoryDragEventKind::Started;
 
-    FInventoryCellCandidate Candidate;
-    Candidate.InstanceId = 33;
-    Candidate.SourceSurfaceTag = Backpack;
-    Candidate.SourcePos = FIntPoint(0, 0);
-    Candidate.Quantity = 1;
-    Candidate.ItemSize = FIntPoint(1, 1);
-    const bool bDispatched = Subsystem->CompleteDrop(Candidate, FVector2D(0.f, 0.f));
-    TestFalse(TEXT("CompleteDrop must fail with no registered surface under cursor"), bDispatched);
+        FInventoryDragEvent RejectedExpect;
+        RejectedExpect.Kind = EInventoryDragEventKind::DropRejected;
+        RejectedExpect.RejectReason = NonNoneEventBus;
 
-    FInventoryDragEvent StartedExpect;
-    StartedExpect.Kind = EInventoryDragEventKind::Started;
+        FInventoryDragEvent CancelledExpect;
+        CancelledExpect.Kind = EInventoryDragEventKind::Cancelled;
 
-    FInventoryDragEvent RejectedExpect;
-    RejectedExpect.Kind = EInventoryDragEventKind::DropRejected;
-    RejectedExpect.RejectReason = NonNoneEventBus;
-
-    FInventoryDragEvent CancelledExpect;
-    CancelledExpect.Kind = EInventoryDragEventKind::Cancelled;
-
-    const FInventoryDragEvent Seq[3] = { StartedExpect, RejectedExpect, CancelledExpect };
-    Recorder.AssertSequence(*this, Seq);
-    return true;
+        const FInventoryDragEvent Seq[3] = { StartedExpect, RejectedExpect, CancelledExpect };
+        Recorder.AssertSequence(*this, Seq);
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -519,30 +499,28 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryDragBusCancelAfterBeginTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
+    {
+        UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
+        if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
 
-    UWorld* World = ResolveDragBusAutomationWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
+        FInventoryDragStartParams Params;
+        Params.SourceTag = ProjectTags::Item_Container_Backpack;
+        Params.SourceCell = FIntPoint(0, 0);
+        Params.InstanceId = 44;
+        Params.Quantity = 1;
+        Subsystem->BeginCellDrag(Params);
 
-    UInventoryUIDragHostSubsystem* Subsystem = NewBareSubsystem(World);
-    if (!TestNotNull(TEXT("Subsystem must construct"), Subsystem)) { return false; }
+        FInventoryDragEventRecorder Recorder(Subsystem);  // attach AFTER Started
+        Subsystem->CancelDrag();
 
-    FInventoryDragStartParams Params;
-    Params.SourceTag = ProjectTags::Item_Container_Backpack;
-    Params.SourceCell = FIntPoint(0, 0);
-    Params.InstanceId = 44;
-    Params.Quantity = 1;
-    Subsystem->BeginCellDrag(Params);
-
-    FInventoryDragEventRecorder Recorder(Subsystem);  // attach AFTER Started
-    Subsystem->CancelDrag();
-
-    FInventoryDragEvent CancelledExpect;
-    CancelledExpect.Kind = EInventoryDragEventKind::Cancelled;
-    const FInventoryDragEvent Seq[1] = { CancelledExpect };
-    Recorder.AssertEventCount(*this, 1);
-    Recorder.AssertSequence(*this, Seq);
-    return true;
+        FInventoryDragEvent CancelledExpect;
+        CancelledExpect.Kind = EInventoryDragEventKind::Cancelled;
+        const FInventoryDragEvent Seq[1] = { CancelledExpect };
+        Recorder.AssertEventCount(*this, 1);
+        Recorder.AssertSequence(*this, Seq);
+        return true;
+    });
 }
 
 // Automation tag registration. See docs/agents/canonical.md "Tag taxonomy"

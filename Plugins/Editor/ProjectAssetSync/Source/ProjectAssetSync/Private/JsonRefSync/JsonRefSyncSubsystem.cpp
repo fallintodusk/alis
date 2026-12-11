@@ -4,17 +4,13 @@
 #include "JsonRefSync/JsonRefSyncSubsystem.h"
 #include "JsonRefSync/JsonAssetRefFixer.h"
 #include "SyncEvents.h"
+#include "DefinitionSourceReader.h"
 #include "SyncHashUtils.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Dom/JsonObject.h"
 #include "Framework/Notifications/NotificationManager.h"
-#include "HAL/FileManager.h"
 #include "Interfaces/IPluginManager.h"
-#include "Misc/FileHelper.h"
-#include "Misc/Paths.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Editor.h"
 
@@ -67,8 +63,17 @@ void UJsonRefSyncSubsystem::OnAssetRenamed(const FAssetData& NewAssetData, const
 
 	UE_LOG(LogJsonRefSync, Verbose, TEXT("Asset renamed: %s -> %s"), *OldObjectPath, *NewObjectPath);
 
-	// Add to pending renames (may override if renamed multiple times before processing)
-	PendingRenames.Add(OldObjectPath, NewObjectPath);
+	// A reused path still has its original meaning in an unrepaired file.
+	auto AppendRename = [&](TMap<FString, FString>& Renames)
+	{
+		for (auto& Pair : Renames)
+		{
+			if (Pair.Value == OldObjectPath) Pair.Value = NewObjectPath;
+		}
+		if (!Renames.Contains(OldObjectPath)) Renames.Add(OldObjectPath, NewObjectPath);
+	};
+	AppendRename(PendingRenames);
+	for (auto& Failed : FailedFileRenames) AppendRename(Failed.Value);
 
 	// Start/reset debounce timer
 	StartDebounceTimer();
@@ -109,7 +114,7 @@ void UJsonRefSyncSubsystem::ProcessPendingRenamesNow()
 
 void UJsonRefSyncSubsystem::ProcessPendingRenames()
 {
-	if (PendingRenames.Num() == 0)
+	if (PendingRenames.IsEmpty() && FailedFileRenames.IsEmpty())
 	{
 		return;
 	}
@@ -122,21 +127,32 @@ void UJsonRefSyncSubsystem::ProcessPendingRenames()
 		UE_LOG(LogJsonRefSync, Log, TEXT("  %s -> %s"), *Pair.Key, *Pair.Value);
 	}
 
-	// Get JSON root directories
-	TArray<FString> JsonRoots = GetJsonRootDirectories();
-
-	if (JsonRoots.Num() == 0)
-	{
-		UE_LOG(LogJsonRefSync, Warning, TEXT("No JSON root directories found - skipping"));
-		PendingRenames.Empty();
-		return;
-	}
-
-	UE_LOG(LogJsonRefSync, Log, TEXT("Scanning %d JSON root directories"), JsonRoots.Num());
+	TArray<FString> Roots, Files;
+	if (!ReadAuthoringSources(Roots, Files)) return;
 
 	// Fix references
 	TMap<FString, FString> ChangedFileHashes;
-	int32 FixedCount = FJsonAssetRefFixer::FixReferences(PendingRenames, JsonRoots, nullptr, &ChangedFileHashes);
+	int32 FixedCount = 0;
+	TMap<FString, TMap<FString, FString>> StillFailed;
+	for (const FString& File : Files)
+	{
+		const auto* Prior = FailedFileRenames.Find(File);
+		const auto& Renames = Prior ? *Prior : PendingRenames;
+		if (Renames.IsEmpty()) continue;
+		FString WrittenHash;
+		const int32 Count = FJsonAssetRefFixer::FixReferencesInFile(File, Renames, WrittenHash);
+		if (Count == INDEX_NONE)
+		{
+			StillFailed.Add(File, Renames);
+		}
+		else if (Count > 0)
+		{
+			FixedCount += Count;
+			ChangedFileHashes.Add(File, MoveTemp(WrittenHash));
+		}
+	}
+	FailedFileRenames = MoveTemp(StillFailed);
+	PendingRenames.Reset();
 
 	if (ChangedFileHashes.Num() > 0)
 	{
@@ -173,96 +189,38 @@ void UJsonRefSyncSubsystem::ProcessPendingRenames()
 
 		UE_LOG(LogJsonRefSync, Log, TEXT("=== Fixed %d JSON asset reference(s) ==="), FixedCount);
 	}
-	else
+	else if (FailedFileRenames.IsEmpty())
 	{
 		UE_LOG(LogJsonRefSync, Log, TEXT("=== No JSON references needed updating ==="));
 	}
-
-	// Clear pending renames
-	PendingRenames.Empty();
 }
 
 TArray<FString> UJsonRefSyncSubsystem::GetJsonRootDirectories() const
 {
-	TArray<FString> Roots;
+	TArray<FString> Roots, Files;
+	ReadAuthoringSources(Roots, Files);
+	return Roots;
+}
 
-	// Discover JSON directories from schema files (x-alis-generator.SourceSubDir)
+bool UJsonRefSyncSubsystem::ReadAuthoringSources(TArray<FString>& Roots, TArray<FString>& Files) const
+{
+	FString Options = TEXT("--authoring-owners");
 	for (const TSharedRef<IPlugin>& Plugin : IPluginManager::Get().GetEnabledPlugins())
 	{
-		const FString BaseDir = Plugin->GetBaseDir();
-		const FString SchemaDir = BaseDir / TEXT("Data/Schemas");
-
-		if (!IFileManager::Get().DirectoryExists(*SchemaDir))
-		{
-			continue;
-		}
-
-		// Find all *.schema.json files
-		TArray<FString> SchemaFiles;
-		IFileManager::Get().FindFilesRecursive(SchemaFiles, *SchemaDir, TEXT("*.schema.json"), true, false);
-
-		for (const FString& SchemaFile : SchemaFiles)
-		{
-			// Parse schema to get SourceSubDir from x-alis-generator
-			FString JsonString;
-			if (!FFileHelper::LoadFileToString(JsonString, *SchemaFile))
-			{
-				continue;
-			}
-
-			TSharedPtr<FJsonObject> JsonObject;
-			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonString);
-			if (!FJsonSerializer::Deserialize(Reader, JsonObject) || !JsonObject.IsValid())
-			{
-				continue;
-			}
-
-			// Get x-alis-generator.SourceSubDir
-			const TSharedPtr<FJsonObject>* GeneratorObj;
-			if (!JsonObject->TryGetObjectField(TEXT("x-alis-generator"), GeneratorObj) || !GeneratorObj->IsValid())
-			{
-				continue;
-			}
-
-			FString SourceSubDir;
-			if (!(*GeneratorObj)->TryGetStringField(TEXT("SourceSubDir"), SourceSubDir))
-			{
-				continue;
-			}
-
-			// Resolve relative path from Data directory (parent of Schemas)
-			// Schema files are always in Data/Schemas/, and SourceSubDir is relative to Data/
-			FString SchemaFileDir = FPaths::GetPath(SchemaFile);
-			FString DataDir = FPaths::GetPath(SchemaFileDir); // Go up from Data/Schemas to Data
-			FString JsonRootDir;
-
-			if (SourceSubDir.IsEmpty())
-			{
-				// Empty SourceSubDir means Data directory itself
-				JsonRootDir = DataDir;
-			}
-			else
-			{
-				// Combine with Data directory and convert to absolute path
-				JsonRootDir = FPaths::Combine(DataDir, SourceSubDir);
-				JsonRootDir = FPaths::ConvertRelativePathToFull(JsonRootDir);
-			}
-
-			FPaths::NormalizeDirectoryName(JsonRootDir);
-
-			if (IFileManager::Get().DirectoryExists(*JsonRootDir))
-			{
-				Roots.AddUnique(JsonRootDir);
-				UE_LOG(LogJsonRefSync, Log, TEXT("Discovered JSON root from schema %s: %s"),
-					*FPaths::GetCleanFilename(SchemaFile), *JsonRootDir);
-			}
-			else
-			{
-				UE_LOG(LogJsonRefSync, Warning, TEXT("Schema %s points to non-existent directory: %s"),
-					*FPaths::GetCleanFilename(SchemaFile), *JsonRootDir);
-			}
-		}
+		if (Plugin->GetLoadedFrom() == EPluginLoadedFrom::Project)
+			Options += FString::Printf(TEXT(" \"%s\""), *Plugin->GetName());
 	}
-
-	return Roots;
+	TSharedPtr<FJsonObject> Batch;
+	FString Error;
+	if (!FDefinitionSourceReader::Read(Options, Batch, Error)
+		|| !Batch->TryGetStringArrayField(TEXT("watchRoots"), Roots)
+		|| !Batch->TryGetStringArrayField(TEXT("authoringFiles"), Files))
+	{
+		Roots.Reset();
+		Files.Reset();
+		UE_LOG(LogJsonRefSync, Warning, TEXT("Cannot discover authoring sources: %s"),
+			Error.IsEmpty() ? TEXT("invalid reader response") : *Error);
+		return false;
+	}
+	return true;
 }

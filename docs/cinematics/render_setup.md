@@ -128,7 +128,7 @@ The complete recipes are encoded in
 idempotent asset mutation lives in
 [`mrq_config_updater.py`](../../scripts/ue/cinematic/mrq_config_updater.py).
 
-From an open editor with `ue-mcp` running, or via the editor's `py` console command:
+Run these commands in the editor console:
 
 ```
 py <repo>/scripts/ue/cinematic/apply_dev_preset.py

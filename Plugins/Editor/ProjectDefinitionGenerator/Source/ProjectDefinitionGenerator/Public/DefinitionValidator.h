@@ -30,9 +30,10 @@ class PROJECTDEFINITIONGENERATOR_API FDefinitionValidator
 {
 public:
 	static bool ValidateNativeData(const UObject& Asset, FString& OutError);
-	static bool ValidateReflectedImport(
+	static bool ValidateIdentity(const UObject& Asset, FName ExpectedId, FString& OutError);
+	static UObject* ImportCandidate(
 		const FDefinitionTypeInfo& TypeInfo, const TSharedPtr<class FJsonObject>& JsonObject,
-		UObject* ExistingAsset, FString& OutError);
+		UObject* ExistingAsset, FName ExpectedId, FString& OutError);
 
 	/**
 	 * Validate a generated asset.
@@ -64,7 +65,7 @@ public:
 		const FDefinitionTypeInfo& TypeInfo,
 		UObject* Asset,
 		const FString& AssetId,
-		const FString& TypeName);
+		const FString& TypeName, FString& OutError);
 
 	/**
 	 * Validate object definition capabilities.
@@ -77,18 +78,6 @@ public:
 		TArray<FDefinitionValidationError>& OutErrors);
 
 private:
-	/** Validate soft object references resolve to valid assets. */
-	static void ValidateSoftObjectReferences(
-		UObject* Asset,
-		const FString& AssetId,
-		TArray<FDefinitionValidationError>& OutErrors);
-
-	/** Validate soft class references resolve to valid classes. */
-	static void ValidateSoftClassReferences(
-		UObject* Asset,
-		const FString& AssetId,
-		TArray<FDefinitionValidationError>& OutErrors);
-
 	/** Helper to add validation error with consistent format. */
 	static void AddCapabilityError(
 		TArray<FDefinitionValidationError>& OutErrors,

@@ -36,7 +36,7 @@ Idempotent: re-running produces the same asset state. Run when:
   - The Prod preset was reverted or reset.
   - You want to re-pin the recipe after manual MRQ UI changes.
 
-Run via ue-mcp or the editor `py` console:
+Run from the editor console:
 
     py <repo>/scripts/ue/cinematic/apply_prod_preset.py
 

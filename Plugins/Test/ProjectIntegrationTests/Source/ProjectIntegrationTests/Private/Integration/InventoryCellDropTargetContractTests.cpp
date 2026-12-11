@@ -3,14 +3,12 @@
 
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/ScopeExit.h"
 #include "Tests/AutomationCommon.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/TextBlock.h"
 #include "Components/UniformGridPanel.h"
-#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Interaction/IInventoryDropTarget.h"
 #include "ProjectGameplayTags.h"
@@ -21,26 +19,6 @@
 #include "Support/DragBusTestHostWidget.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-
-namespace
-{
-    /**
-     * Minimal host UUserWidget used by the contract test. UUserWidget is
-     * abstract in UMG 5.7; a concrete subclass is required for
-     * CreateWidget<UUserWidget>. Mirrors the pattern used by
-     * UDragBusTestHostWidget in the drag-event-bus tests.
-     */
-    UWorld* ResolveWorldForContractTest()
-    {
-        UWorld* World = AutomationCommon::GetAnyGameWorld();
-        if (World) { return World; }
-        if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-        {
-            return nullptr;
-        }
-        return AutomationCommon::GetAnyGameWorld();
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Contract test 1 - builder emits a cell-host wrapper per cell, the wrapper
@@ -56,15 +34,13 @@ bool FInventoryCellDropTargetBuilderContractTest::RunTest(const FString& Paramet
 {
     (void)Parameters;
 
-    UWorld* World = ResolveWorldForContractTest();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
+    FTestWorldWrapper Fixture;
+    if (!Fixture.CreateTestWorld(EWorldType::EditorPreview)) { return false; }
 
     // Use a minimal concrete UUserWidget host (shared with drag-bus tests)
     // to avoid running W_NearbyContainerPanel::NativeConstruct side-effects
     // in the builder contract assertion.
-    UDragBusTestHostWidget* Host = CreateWidget<UDragBusTestHostWidget>(GI, UDragBusTestHostWidget::StaticClass());
+    UDragBusTestHostWidget* Host = CreateWidget<UDragBusTestHostWidget>(Fixture.GetTestWorld(), UDragBusTestHostWidget::StaticClass());
     if (!TestNotNull(TEXT("Host widget must construct"), Host)) { return false; }
 
     FInventoryPanelGridBuilder Builder;
@@ -120,7 +96,7 @@ bool FInventoryCellDropTargetBuilderContractTest::RunTest(const FString& Paramet
         TestNotNull(
             *FString::Printf(TEXT("Cell visual at index %d must exist"), Index),
             ExpectedCell);
-        if (CellHost->WidgetTree)
+        if (TestNotNull(TEXT("Cell host must own a widget tree"), CellHost->WidgetTree.Get()))
         {
             UWidget* RootedCell = CellHost->WidgetTree->RootWidget;
             TestTrue(
@@ -155,10 +131,8 @@ bool FInventoryNearbyRootSelfHitTestInvisibleWithVisibleCellsTest::RunTest(const
 {
     (void)Parameters;
 
-    UWorld* World = ResolveWorldForContractTest();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
+    FTestWorldWrapper Fixture;
+    if (!Fixture.CreateTestWorld(EWorldType::EditorPreview)) { return false; }
 
     // Use a generic test host (DragBusTestHostWidget) instead of the
     // real UW_NearbyContainerPanel. The contract we are pinning here is
@@ -171,7 +145,7 @@ bool FInventoryNearbyRootSelfHitTestInvisibleWithVisibleCellsTest::RunTest(const
     // class-level contract is documented in the widget's header and
     // enforced by UpdateVisibilityFromViewModel's unchanged code.
     UDragBusTestHostWidget* Host = CreateWidget<UDragBusTestHostWidget>(
-        GI, UDragBusTestHostWidget::StaticClass());
+        Fixture.GetTestWorld(), UDragBusTestHostWidget::StaticClass());
     if (!TestNotNull(TEXT("Host widget must construct"), Host)) { return false; }
 
     Host->SetVisibility(ESlateVisibility::SelfHitTestInvisible);

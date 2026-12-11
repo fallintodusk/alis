@@ -8,7 +8,11 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 
-from developer_asset_contract import GENERATED_DEFINITION_MANIFEST_VERSION, authority_selection_sha256
+from developer_asset_contract import (
+    GENERATED_DEFINITION_MANIFEST_VERSION,
+    authority_selection_sha256,
+    validate_definition_source,
+)
 
 
 GENERATED_AUTHORITY_KIND = "generated_definition_manifest"
@@ -93,6 +97,8 @@ def build(repo_root: Path, inventory_path: Path, contract_path: Path, owner: str
     if authority.get("authority_kind") != GENERATED_AUTHORITY_KIND:
         raise AuthorityError(f"Owner {owner} is not a generated-definition authority")
     inventory = json.loads(inventory_path.read_text(encoding="utf-8-sig"))
+    if inventory.get("schema_version") != 2:
+        raise AuthorityError("Unsupported Asset Registry inventory schema; export a fresh inventory with native class paths")
     assets = []
     inventory_sources: dict[str, set[str]] = {}
     for record in inventory.get("assets", []):
@@ -116,6 +122,10 @@ def build(repo_root: Path, inventory_path: Path, contract_path: Path, owner: str
         source_md5 = normalized_json_md5(source_path)
         if source_md5 != str(record.get("source_json_hash", "")).lower():
             raise AuthorityError(f"Asset Registry source hash is stale: {package_name}")
+        try:
+            validate_definition_source(repo_root, source_path, collection)
+        except (OSError, ValueError) as error:
+            raise AuthorityError(f"{owner} {package_name}: {error}") from error
         inventory_sources.setdefault(collection["source_root"], set()).add(
             source_path.relative_to(source_root).as_posix()
         )
@@ -299,6 +309,10 @@ def check(repo_root: Path, contract_path: Path, owner: str | None = None) -> lis
                 if not source_path.is_file():
                     fail(f"{label}: source is missing: {source_raw}")
                 else:
+                    try:
+                        validate_definition_source(repo_root, source_path, collection)
+                    except (OSError, ValueError) as error:
+                        fail(f"{label}: {error}")
                     actual_md5 = normalized_json_md5(source_path)
                     if actual_md5 != str(asset.get("source_json_hash_md5", "")).lower():
                         fail(

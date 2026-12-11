@@ -28,16 +28,9 @@ public:
 	};
 
 	/**
-	 * Discover all definition type schemas in plugin directories.
-	 * Scans Plugins/{Category}/{PluginName}/Data/Schemas/*.schema.json for x-alis-generator blocks.
-	 * @return Array of successfully parsed schema results (TypeName -> TypeInfo)
-	 */
-	static TArray<FSchemaParseResult> DiscoverSchemas();
-
-	/**
 	 * Parse a single schema file.
 	 * @param SchemaPath Full path to *.schema.json file
 	 * @return Parse result with TypeInfo if successful
 	 */
-	static FSchemaParseResult ParseSchemaFile(const FString& SchemaPath);
+	static FSchemaParseResult ParseSchema(const FString& SchemaPath, const TSharedPtr<class FJsonObject>& JsonObject);
 };

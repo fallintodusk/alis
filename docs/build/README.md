@@ -16,7 +16,7 @@ This router focuses on the build and release paths that are meaningful in the pu
 
 - Windows 10 or 11
 - Git and PowerShell 5.1 or newer
-- Epic Games Launcher installation of Unreal Engine 5.8
+- Epic Games Launcher installation matching the checkout's `EngineAssociation` in [Alis.uproject](../../Alis.uproject)
 - Visual Studio 2022 with Desktop development with C++, Game development with
   C++, an MSVC v143 toolset, and a Windows 10 or 11 SDK
 - The `v2.0.0` public source checkout and matching signed developer payload
@@ -32,7 +32,7 @@ Use:
 
 ```powershell
 Copy-Item .\scripts\config\ue_path.conf.example .\scripts\config\ue_path.local.conf
-# Edit ue_path.local.conf and set UE_PATH to the launcher UE 5.8 directory.
+# Set UE_PATH in the local override to the matching Launcher installation.
 .\scripts\ue\standalone\build.ps1
 ```
 

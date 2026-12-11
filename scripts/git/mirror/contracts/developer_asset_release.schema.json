@@ -74,7 +74,7 @@
               "additionalProperties": false,
               "required": ["asset_class", "schema_path", "source_root", "package_root", "artifact_root"],
               "properties": {
-                "asset_class": { "type": "string", "minLength": 1 },
+                "asset_class": { "type": "string", "pattern": "^/Script/[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$" },
                 "schema_path": { "type": "string", "minLength": 1 },
                 "source_root": { "type": "string", "minLength": 1 },
                 "package_root": { "type": "string", "pattern": "^/" },
@@ -83,6 +83,7 @@
             }
           },
           "recipe_root": { "type": "string", "minLength": 1 },
+          "recipe_schema": { "type": "string", "minLength": 1 },
           "recipe_suffix": { "type": "string", "pattern": "^[.][a-z_]+[.]json$" },
           "artifact_root": { "type": "string", "minLength": 1 },
           "package_root": { "type": "string", "pattern": "^/" },
@@ -109,7 +110,13 @@
           },
           {
             "if": { "properties": { "authority_kind": { "const": "generated_recipe_manifest" } } },
-            "then": { "required": ["recipe_root", "recipe_suffix", "artifact_root", "package_root"] }
+            "then": {
+              "required": ["recipe_root", "artifact_root", "package_root"],
+              "oneOf": [
+                { "required": ["recipe_schema"], "properties": { "owner": { "enum": ["ProjectVFX", "ProjectMesh"] } }, "not": { "required": ["recipe_suffix"] } },
+                { "required": ["recipe_suffix"], "properties": { "owner": { "not": { "enum": ["ProjectVFX", "ProjectMesh"] } } }, "not": { "required": ["recipe_schema"] } }
+              ]
+            }
           },
           {
             "if": { "properties": { "authority_kind": { "const": "producer_input" } } },

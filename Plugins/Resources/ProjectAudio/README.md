@@ -18,7 +18,8 @@ owns managed playback, transitions, and occlusion. See the
 [resource ownership rule](../../../docs/architecture/principles.md#resource-ownership).
 
 A shared bird call and a reusable ambience with several layers both belong here.
-The [outdoor ambience recipe](Data/ProceduralAmbient/outdoor_ambience.json) defines
+The `DA_OutdoorAmbience` ID preserves the published package across source renames.
+The [outdoor ambience recipe](Data/ProceduralAmbient/GlobalAmbient.json) defines
 a reusable wind and bird mix. A concrete emitter definition can select that mix.
 The [procedural ambience contract](docs/audio_assets.md#procedural-ambience) describes
 the existing cooked recipe and playback route.

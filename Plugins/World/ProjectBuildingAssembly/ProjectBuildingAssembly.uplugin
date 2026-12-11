@@ -7,5 +7,13 @@
   "Category": "Project.World",
   "EnabledByDefault": false,
   "CanContainContent": false,
-  "Modules": [{ "Name": "ProjectBuildingAssemblyEditor", "Type": "Editor", "LoadingPhase": "Default" }]
+  "Modules": [
+    { "Name": "ProjectBuildingAssembly", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "ProjectBuildingAssemblyEditor", "Type": "Editor", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "ProjectCore", "Enabled": true },
+    { "Name": "ProjectMesh", "Enabled": true },
+    { "Name": "ProjectMessaging", "Enabled": true }
+  ]
 }

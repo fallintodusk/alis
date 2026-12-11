@@ -32,13 +32,25 @@
   "asset_authorities": [
     {
       "authority_kind": "generated_recipe_manifest",
+      "owner": "ProjectMesh",
+      "manifest_path": "Plugins/Resources/ProjectMesh/Data/Manifests/Modules/accepted.json",
+      "license_id": "CC-BY-4.0",
+      "distribution_class": "rights_cleared_first_party_generated",
+      "dependency_payload_policy": "references_only",
+      "recipe_root": "Plugins/Resources/ProjectMesh/Data/Modules",
+      "recipe_schema": "Plugins/Resources/ProjectMesh/Data/Schemas/mesh-module.schema.json",
+      "artifact_root": "Plugins/Resources/ProjectMesh/Content/Modules",
+      "package_root": "/ProjectMesh/Modules"
+    },
+    {
+      "authority_kind": "generated_recipe_manifest",
       "owner": "ProjectVFX",
       "manifest_path": "Plugins/Resources/ProjectVFX/Data/Manifests/accepted.passage-manifest.json",
       "license_id": "MPL-2.0",
       "distribution_class": "rights_cleared_first_party_generated",
       "dependency_payload_policy": "references_only",
       "recipe_root": "Plugins/Resources/ProjectVFX/Data/Recipes/Ambient",
-      "recipe_suffix": ".passage.json",
+      "recipe_schema": "Plugins/Resources/ProjectVFX/Data/Schemas/ambient-passage.schema.json",
       "artifact_root": "Plugins/Resources/ProjectVFX/Content/Generated/Ambient",
       "package_root": "/ProjectVFX/Generated/Ambient"
     },
@@ -53,7 +65,7 @@
       "dependency_payload_policy": "references_only",
       "collections": [
         {
-          "asset_class": "ProjectProceduralAmbienceRecipe",
+          "asset_class": "/Script/ProjectSoundSystem.ProjectProceduralAmbienceRecipe",
           "schema_path": "Plugins/Resources/ProjectAudio/Data/Schemas/procedural-ambient.schema.json",
           "source_root": "Plugins/Resources/ProjectAudio/Data/ProceduralAmbient",
           "package_root": "/ProjectAudio/Generated/ProceduralAmbient",
@@ -72,28 +84,28 @@
       "dependency_payload_policy": "references_only",
       "collections": [
         {
-          "asset_class": "ObjectDefinition",
+          "asset_class": "/Script/ProjectObject.ObjectDefinition",
           "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
           "source_root": "Plugins/Resources/ProjectObject/Content",
           "package_root": "/ProjectObject",
           "artifact_root": "Plugins/Resources/ProjectObject/Content"
         },
         {
-          "asset_class": "DialogueTreeDefinition",
+          "asset_class": "/Script/ProjectDialogue.DialogueTreeDefinition",
           "schema_path": "Plugins/Features/ProjectDialogue/Data/Schemas/dialogue.schema.json",
           "source_root": "Plugins/Resources/ProjectObject/Content",
           "package_root": "/ProjectObject",
           "artifact_root": "Plugins/Resources/ProjectObject/Content"
         },
         {
-          "asset_class": "AudioPresetDefinition",
+          "asset_class": "/Script/ProjectObjectCapabilities.AudioPresetDefinition",
           "schema_path": "Plugins/Gameplay/ProjectObjectCapabilities/Data/Schemas/audio.schema.json",
           "source_root": "Plugins/Resources/ProjectObject/Content",
           "package_root": "/ProjectObject",
           "artifact_root": "Plugins/Resources/ProjectObject/Content"
         },
         {
-          "asset_class": "LootProfileDefinition",
+          "asset_class": "/Script/ProjectObject.LootProfileDefinition",
           "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/loot_profile.schema.json",
           "source_root": "Plugins/Resources/ProjectObject/Data/LootProfiles",
           "package_root": "/ProjectObject/LootProfiles",
@@ -112,7 +124,7 @@
       "dependency_payload_policy": "references_only",
       "collections": [
         {
-          "asset_class": "ProjectExperienceDefinition",
+          "asset_class": "/Script/ProjectCore.ProjectExperienceDefinition",
           "schema_path": "Plugins/Resources/ProjectExperienceData/Data/Schemas/experience.schema.json",
           "source_root": "Plugins/Resources/ProjectExperienceData/Data/Experiences",
           "package_root": "/ProjectExperienceData/Experiences",

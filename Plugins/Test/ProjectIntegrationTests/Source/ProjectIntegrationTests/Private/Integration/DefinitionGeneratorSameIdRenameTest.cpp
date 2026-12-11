@@ -65,7 +65,6 @@ bool FDefinitionGeneratorSafetyTest::RunTest(const FString& Parameters)
 	FDefinitionTypeInfo TypeInfo = BaseInfo;
 	TypeInfo.SourceSubDir = SourceDirName;
 	TypeInfo.GeneratedContentPath = ContentPath;
-	TypeInfo.SourceFileGlob = TEXT("*.json");
 	Generator->RegisterDefinitionType(TestType, TypeInfo);
 
 	const FString SourceDir = Generator->GetSourceDirectoryForType(TestType);
@@ -214,7 +213,7 @@ bool FDefinitionGeneratorSafetyTest::RunTest(const FString& Parameters)
 		ReadSourceJsonPath(Asset), FString(TEXT("new.json")));
 
 	// A missing source directory must fail safely without orphan cleanup.
-	AddExpectedError(TEXT("Source directory is missing or unavailable"), EAutomationExpectedErrorFlags::Contains, 1);
+	AddExpectedError(TEXT("Source directory is missing or unavailable"), EAutomationExpectedErrorFlags::Contains, 2);
 	Files.DeleteDirectory(*SourceDir, true, true);
 	bCreatedSource = false;
 	TestTrue(TEXT("Missing source directory should fail"),

@@ -1,0 +1,12 @@
+{
+  "$schema": "../Schemas/mesh-module.schema.json",
+  "id": "SM_OpenFrame",
+  "material_slot": "Module",
+  "socket": {"name": "Base", "position_cm": [0, 0, -50]},
+  "boxes": [
+    {"center_cm": [-44, 0, 0], "size_cm": [12, 100, 100]},
+    {"center_cm": [44, 0, 0], "size_cm": [12, 100, 100]},
+    {"center_cm": [0, 0, -44], "size_cm": [76, 100, 12]},
+    {"center_cm": [0, 0, 44], "size_cm": [76, 100, 12]}
+  ]
+}

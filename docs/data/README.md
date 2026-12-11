@@ -55,6 +55,9 @@ The three flows form an integrated plugin suite, not three standalone drop-in pr
 boundary and clean-project readiness gate are documented by
 [ProjectDefinitionGenerator](../../Plugins/Editor/ProjectDefinitionGenerator/README.md#integration-boundary).
 
+For generated definitions, the relative `$schema` selects the contract and the
+configured ID field supplies the asset name. See the [schema authoring workflow](../../Plugins/Editor/ProjectDefinitionGenerator/README.md#schema-based-registration-recommended).
+
 ### Flow Terminology
 
 | Term | What It Means | Owner Plugin | Example |
@@ -83,9 +86,11 @@ ProjectAssetSync (cross-cutting sync utilities)
     +-- RedirectorAutoFix: Asset rename -> Auto-cleanup redirectors (GENERIC)
     +-- [Future]: Asset metadata sync, config sync, etc.
 
-ProjectEditorCore (event bus - minimal)
+ProjectEditorCore (shared editor contracts)
     |
-    +-- FDefinitionEvents (multicast delegates)
+    +-- FDefinitionEvents and FSyncEvents (native multicast notifications)
+    +-- ProjectDefinitionCommands (optional synchronous regeneration)
+    +-- FDefinitionSourceReader (shared publisher discovery)
 
 ProjectDefinitionGenerator (owns GENERATION logic)
     |

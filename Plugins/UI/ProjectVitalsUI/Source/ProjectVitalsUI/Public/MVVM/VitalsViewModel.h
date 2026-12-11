@@ -4,11 +4,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/TimerHandle.h"
 #include "MVVM/ProjectViewModel.h"
-#include "ProjectVitalsComponent.h"
+#include "VitalsEnums.h"
 #include "VitalsViewModel.generated.h"
 
+class APlayerController;
+class APawn;
 class UAbilitySystemComponent;
+struct FProjectVitalsTuning;
 
 /**
  * ViewModel for vitals UI (HUD mini bar + expanded panel).
@@ -39,6 +43,8 @@ class PROJECTVITALSUI_API UVitalsViewModel : public UProjectViewModel
 	GENERATED_BODY()
 
 public:
+	static const FProjectVitalsTuning& GetTuning();
+
 	// =========================================================================
 	// Condition (Primary HUD bar)
 	// =========================================================================
@@ -163,6 +169,8 @@ public:
 	virtual void Initialize(UObject* Context) override;
 	virtual void Shutdown() override;
 
+	void ObservePlayerController(APlayerController* Controller);
+
 	/**
 	 * Refresh all properties from ASC attributes.
 	 * Call this periodically (e.g., on timer) or when attributes change.
@@ -178,6 +186,15 @@ public:
 	void SetAbilitySystemComponent(UAbilitySystemComponent* InASC);
 
 private:
+	TWeakObjectPtr<APlayerController> ObservedController;
+	TWeakObjectPtr<UWorld> RefreshTimerWorld;
+
+	UFUNCTION()
+	void HandlePawnChanged(APawn* PreviousPawn, APawn* NewPawn);
+
+	void StopObservingController();
+	void BindSource(UAbilitySystemComponent* InASC);
+
 	/** Cached ASC reference */
 	UPROPERTY()
 	TWeakObjectPtr<UAbilitySystemComponent> CachedASC;

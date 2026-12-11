@@ -1,0 +1,7 @@
+{
+  "$schema": "../Schemas/mesh-module.schema.json",
+  "id": "SM_UnitBlock",
+  "material_slot": "Module",
+  "socket": {"name": "Base", "position_cm": [0, 0, -50]},
+  "boxes": [{"center_cm": [0, 0, 0], "size_cm": [100, 100, 100]}]
+}

@@ -12,10 +12,17 @@
 
 # Captured BEFORE includes: file assignments override env-origin vars.
 UE_PATH_FROM_ENV := $(UE_PATH)
+UE_PATH :=
+UE_SOURCE_PATH :=
 LINUX_MULTIARCH_ROOT :=
 
 -include $(CURDIR)/scripts/config/ue_path.conf
 -include $(CURDIR)/scripts/config/ue_path.local.conf
+
+# Command-line assignments and make -e can outrank the included files.
+ifneq ($(filter-out file,$(origin UE_PATH) $(origin UE_SOURCE_PATH) $(origin LINUX_MULTIARCH_ROOT)),)
+    $(error engine and toolchain paths must come from ue_path.conf or ue_path.local.conf)
+endif
 
 # Fallback: numeric-highest valid launcher install (only when no conf key)
 ifeq ($(strip $(UE_PATH)),)

@@ -1,4 +1,4 @@
-"""Inline-$schema validation for plugin Data JSON files.
+"""Inline-$schema validation for plugin data and authored object content.
 
 Rule:
     Every JSON data file MUST include `$schema` with relative path to its
@@ -24,7 +24,8 @@ from typing import Any, Iterable
 
 import jsonschema
 
-from .discovery import repo_root
+from .local_schemas import LocalSchemas, declared_schema
+from .discovery import object_content_root, repo_root
 
 
 # ---------------------------------------------------------------------------
@@ -59,14 +60,14 @@ class SchemaError:
 
 
 def _discover_data_files() -> list[Path]:
-    """Scan Plugins/*/Data/**/*.json excluding Schemas/ subtree and skip list."""
+    """Scan plugin Data and the shared object, dialogue and audio Content root."""
     root = repo_root()
     skip_abs = {(root / p).resolve() for p in SKIP_FILES}
     results: list[Path] = []
     plugins = root / "Plugins"
     if not plugins.exists():
         return results
-    for data_dir in plugins.glob("*/*/Data"):
+    for data_dir in (*plugins.glob("*/*/Data"), object_content_root()):
         if not data_dir.is_dir():
             continue
         for path in data_dir.rglob("*.json"):
@@ -79,11 +80,6 @@ def _discover_data_files() -> list[Path]:
     return sorted(results)
 
 
-def _resolve_schema_path(json_path: Path, schema_ref: str) -> Path:
-    """Resolve $schema value relative to the JSON file's directory."""
-    return (json_path.parent / schema_ref).resolve()
-
-
 def _format_jsonschema_error(err: jsonschema.ValidationError) -> tuple[str, str]:
     """Return (json_pointer, message) from a jsonschema error."""
     pointer = "/" + "/".join(str(p) for p in err.absolute_path) if err.absolute_path else ""
@@ -94,10 +90,9 @@ def _format_jsonschema_error(err: jsonschema.ValidationError) -> tuple[str, str]
     return pointer, msg
 
 
-def validate_file(json_path: Path) -> list[SchemaError]:
+def validate_file(json_path: Path, local: LocalSchemas | None = None) -> list[SchemaError]:
     """Validate a single JSON data file. Returns list of errors (empty=green)."""
     errors: list[SchemaError] = []
-    rel = json_path.relative_to(repo_root()) if json_path.is_absolute() else json_path
 
     try:
         with json_path.open("r", encoding="utf-8") as fh:
@@ -120,16 +115,10 @@ def validate_file(json_path: Path) -> list[SchemaError]:
                 "with a relative path to its schema file)"
             ))
             return errors
-        # Allow the standard JSON Schema URL form used by our draft-2020-12 schema
-        # files themselves. Data files MUST NOT use the URL form -- they point at
-        # a concrete schema file.
-        if schema_ref.startswith("http://") or schema_ref.startswith("https://"):
-            errors.append(SchemaError(
-                json_path, "/$schema",
-                f"$schema must be a relative path to a schema file, not a URL ({schema_ref})"
-            ))
-            return errors
-        schema_path = _resolve_schema_path(json_path, schema_ref)
+        try:
+            schema_path = declared_schema(json_path, data)
+        except (ValueError, OSError) as exc:
+            return [SchemaError(json_path, "/$schema", str(exc))]
     elif isinstance(data, list):
         mapped = ARRAY_ROOT_SCHEMA_MAP.get(json_path.name)
         if not mapped:
@@ -145,36 +134,13 @@ def validate_file(json_path: Path) -> list[SchemaError]:
         errors.append(SchemaError(json_path, "", f"unsupported root type: {type(data).__name__}"))
         return errors
 
-    # Load schema.
-    if not schema_path.exists():
-        errors.append(SchemaError(
-            json_path, "/$schema" if isinstance(data, dict) else "",
-            f"schema file not found: {schema_path.relative_to(repo_root())}"
-        ))
-        return errors
     try:
-        with schema_path.open("r", encoding="utf-8") as fh:
-            schema = json.load(fh)
-    except (OSError, json.JSONDecodeError) as ex:
-        errors.append(SchemaError(
-            json_path, "/$schema" if isinstance(data, dict) else "",
-            f"cannot load schema {schema_path.name}: {ex}"
-        ))
-        return errors
-
-    # Validate.
-    validator_cls = jsonschema.validators.validator_for(schema)
-    try:
-        validator_cls.check_schema(schema)
-    except jsonschema.SchemaError as ex:
-        errors.append(SchemaError(schema_path, "", f"schema is itself invalid: {ex.message}"))
-        return errors
-    validator = validator_cls(schema)
-
-    for err in sorted(validator.iter_errors(data), key=lambda e: tuple(e.absolute_path)):
-        pointer, msg = _format_jsonschema_error(err)
-        errors.append(SchemaError(json_path, pointer, msg))
-
+        validator = (local or LocalSchemas(repo_root())).validator(schema_path, include_data_contract=True)
+        for err in sorted(validator.iter_errors(data), key=lambda e: e.json_path):
+            pointer, msg = _format_jsonschema_error(err)
+            errors.append(SchemaError(json_path, pointer, msg))
+    except Exception as exc:
+        errors.append(SchemaError(json_path, "/$schema", f"Cannot evaluate {schema_path}: {exc}"))
     return errors
 
 
@@ -185,8 +151,9 @@ def validate_all_data_files() -> tuple[int, list[SchemaError]]:
     """
     files = _discover_data_files()
     all_errors: list[SchemaError] = []
+    local = LocalSchemas(repo_root())
     for f in files:
-        all_errors.extend(validate_file(f))
+        all_errors.extend(validate_file(f, local))
     return len(files), all_errors
 
 

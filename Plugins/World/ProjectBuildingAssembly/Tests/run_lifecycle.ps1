@@ -39,6 +39,16 @@ $lock=$null;$records=@();$delegation=$null;$beforeContent=$null
 
 function Assert([bool]$Condition,[string]$Message) {if (-not $Condition) {throw $Message}}
 function Layer($Run,[string]$Id) {return @($Run.layer_inventories | Where-Object layer_id -CEQ $Id)[0]}
+function SharedMeshState {
+    $kit=Get-Content -LiteralPath $kitInput -Raw | ConvertFrom-Json
+    $state=[ordered]@{}
+    foreach ($id in @($kit.modules.PSObject.Properties.Value | Sort-Object -Unique)) {
+        $file=Get-Item -LiteralPath (Join-Path $repo "Plugins/Resources/ProjectMesh/Content/Modules/$id.uasset")
+        $state[$id]=@((Get-FileHash -LiteralPath $file.FullName).Hash,$file.LastWriteTimeUtc.Ticks)
+    }
+    Assert ($state.Count -eq 2) 'The fixture must exercise two distinct shared modules.'
+    return ($state | ConvertTo-Json -Compress)
+}
 function Census([switch]$ContentOnly) {
     $all=@($layerPaths)+@(Get-ProjectWorldGeneratedPaths -ContentRoot $roots.ContentRoot -MapPackage $profile.map_package -GeneratedPackageRoot $roots.GeneratedPackageRoot)+@((Join-Path $roots.ContentRoot 'Authored'))
     if (-not $ContentOnly) {$all+=@((Join-Path $manifest 'active_set.json'))}
@@ -81,12 +91,14 @@ try {
     $delegation=Enable-ProjectGeneratedContentLockDelegation -Lock $lock
     $snapshotName=if ($replay) {'outer-snapshot-resume-'+[Guid]::NewGuid().ToString('N')} else {'outer-snapshot'}
     $records=@(New-ProjectWorldGeneratedSnapshot -ContentRoot $roots.ContentRoot -MapPackage $profile.map_package -GeneratedPackageRoot $roots.GeneratedPackageRoot -SnapshotRoot (Join-Path $evidence $snapshotName) -AdditionalPaths $layerPaths)
+    $sharedBefore=SharedMeshState
     $beforeContent=Census -ContentOnly
     $beforeContent | Set-Content -LiteralPath (Join-Path $evidence 'initial-content-census.json') -Encoding ASCII
     if (-not $replay) {
     $first=Run '01-first' @('-EnrollManifests')
     $b=Layer $first buildings
-    Assert ($b.generator_id -ceq 'project_building_massing' -and $b.metrics.assembly_actors -eq 1 -and $b.metrics.shared_kit_meshes -eq 4) 'Normal buildings layer did not admit one assembly and four shared kit meshes.'
+    Assert ($b.generator_id -ceq 'project_building_massing' -and $b.metrics.assembly_actors -eq 1 -and $b.metrics.shared_kit_meshes -eq 2) 'Normal buildings layer did not admit one assembly and two shared kit meshes.'
+    Assert (@($b.artifacts | Where-Object { $_.path -match '(/Kits/|/ProjectMesh/)' }).Count -eq 0) 'World claimed a shared resource as a generated artifact.'
     $stable=Census
     $noop=Run '02-noop'
     Assert ((Census) -ceq $stable) 'No-op changed package bytes or active authority.'
@@ -95,7 +107,7 @@ try {
     $kit.parameters.window_every=3;$kit | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $kitPath -Encoding ASCII
     $changed=Run '03-kit-change' @('-ExecuteLayer','buildings')
     $b=Layer $changed buildings
-    Assert (@($b.final_dirty_units).Count -eq 1 -and $b.metrics.assembly_actors_written -eq 1 -and $b.metrics.kit_packages_written -eq 0) 'Kit-only change exceeded its selected unit or rebuilt shared geometry.'
+    Assert (@($b.final_dirty_units).Count -eq 1 -and $b.metrics.assembly_actors_written -eq 1 -and (SharedMeshState) -ceq $sharedBefore) 'Kit-only change exceeded its selected unit or rebuilt shared geometry.'
     $priorState=$stable | ConvertFrom-Json;$currentState=(Census) | ConvertFrom-Json
     $priorProperties=@($priorState.PSObject.Properties);$currentProperties=@($currentState.PSObject.Properties)
     $activePath=Join-Path $manifest 'active_set.json'
@@ -115,7 +127,7 @@ try {
     $selection | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $selectionPath -Encoding ASCII
     $batch=Run '05-three-buildings' @('-ExecuteLayer','buildings')
     $b=Layer $batch buildings
-    Assert ($b.metrics.assembly_actors -eq 3 -and $b.metrics.shared_kit_meshes -eq 4 -and $b.metrics.kit_packages_written -eq 0) 'Three-building generation duplicated kit meshes.'
+    Assert ($b.metrics.assembly_actors -eq 3 -and $b.metrics.shared_kit_meshes -eq 2 -and (SharedMeshState) -ceq $sharedBefore) 'Three-building generation duplicated kit meshes.'
     $semantics=Semantics $batch
     Remove-ProjectWorldGeneratedPaths -ContentRoot $roots.ContentRoot -MapPackage $profile.map_package -GeneratedPackageRoot $roots.GeneratedPackageRoot
     foreach ($path in $layerPaths) {if (Test-Path -LiteralPath $path) {Remove-Item -LiteralPath (Assert-ProjectWorldOwnedPath -ContentRoot $roots.ContentRoot -Path $path) -Recurse -Force}}
@@ -170,6 +182,7 @@ try {
     $removed=Run $removalName @('-ExecuteLayer','buildings')
     $b=Layer $removed buildings
     Assert ($b.metrics.assembly_actors -eq 0 -and $b.metrics.shared_kit_meshes -eq 0 -and @($b.artifacts | Where-Object path -Match '/Kits/').Count -eq 0) 'Deselection failed to retire assembly/kit ownership.'
+    Assert ((SharedMeshState) -ceq $sharedBefore) 'Placement lifecycle changed a shared mesh file or timestamp.'
     [ordered]@{status='accepted';scope='Disposable registered buildings lifecycle, one then three selections';runs=$runs;restoration='pending'} | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath (Join-Path $evidence 'receipt.json') -Encoding ASCII
 }
 finally {

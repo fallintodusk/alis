@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "Tests/AutomationCommon.h"
+#include "Support/UIAutomationWorld.h"
 #include "Presentation/ProjectUIWidgetBinder.h"
 #include "Presentation/ProjectUIGridVisualState.h"
 #include "Interaction/ProjectUIGridDragDropController.h"
@@ -41,25 +41,6 @@
 #include "Widgets/SNullWidget.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-
-namespace
-{
-UWorld* ResolveAutomationTestWorld()
-{
-	UWorld* World = AutomationCommon::GetAnyGameWorld();
-	if (World)
-	{
-		return World;
-	}
-
-	if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-	{
-		return nullptr;
-	}
-
-	return AutomationCommon::GetAnyGameWorld();
-}
-}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FProjectUIWidgetBinderRequiredValidationTest,
@@ -872,6 +853,7 @@ bool FProjectUIInventoryCellVisualStateTest::RunTest(const FString& Parameters)
 	FallbackEntry.bActionCapsPopulated = true;
 
 	Source->SetEntries({ CigaretteEntry, FallbackEntry });
+	ViewModel->Initialize(Source);
 	ViewModel->SetInventorySource(Source);
 
 	const TArray<FInventoryCellVisualState>& CellVisuals = ViewModel->GetCellVisuals();
@@ -936,6 +918,7 @@ bool FProjectUIInventoryQuantitySelectionDefaultsTest::RunTest(const FString& Pa
 	SecondEntry.GridPos = FIntPoint(1, 0);
 
 	Source->SetEntries({ FirstEntry, SecondEntry });
+	ViewModel->Initialize(Source);
 	ViewModel->SetInventorySource(Source);
 
 	FInventoryPanelTextUpdater TextUpdater;
@@ -965,100 +948,97 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUIPopupAndTooltipLifecycleTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = ResolveAutomationTestWorld();
-	if (!TestNotNull(TEXT("World should exist"), World))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		return false;
-	}
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
-	{
-		return false;
-	}
-
-	UProjectDialogWidget* OuterWidget = CreateWidget<UProjectDialogWidget>(GameInstance, UProjectDialogWidget::StaticClass());
-	if (!TestNotNull(TEXT("Outer widget should be created"), OuterWidget))
-	{
-		return false;
-	}
-
-	UCanvasPanel* OverlayCanvas = NewObject<UCanvasPanel>(OuterWidget, UCanvasPanel::StaticClass(), TEXT("OverlayCanvas"));
-	if (!TestNotNull(TEXT("Overlay canvas should be created"), OverlayCanvas))
-	{
-		return false;
-	}
-
-	FProjectUIPopupPresenter PopupPresenter;
-	PopupPresenter.Initialize(OverlayCanvas, OuterWidget, UProjectDialogWidget::StaticClass(), 100, 99);
-
-	UUserWidget* PopupWidget = PopupPresenter.GetPopupWidget<UUserWidget>();
-	UButton* ClickCatcher = PopupPresenter.GetClickCatcher();
-
-	TestNotNull(TEXT("Popup widget should be created"), PopupWidget);
-	TestNotNull(TEXT("Click catcher should be created"), ClickCatcher);
-	if (!PopupWidget || !ClickCatcher)
-	{
-		return false;
-	}
-
-	TestFalse(TEXT("Popup presenter should start hidden"), PopupPresenter.IsVisible());
-	TestEqual(TEXT("Click catcher starts collapsed"), ClickCatcher->GetVisibility(), ESlateVisibility::Collapsed);
-
-	PopupWidget->SetVisibility(ESlateVisibility::Visible);
-	PopupPresenter.ShowClickCatcher(true);
-	TestTrue(TEXT("Popup presenter should report visible popup"), PopupPresenter.IsVisible());
-	TestEqual(TEXT("Click catcher visible after show"), ClickCatcher->GetVisibility(), ESlateVisibility::Visible);
-
-	PopupPresenter.Hide();
-	TestFalse(TEXT("Popup presenter hidden after Hide"), PopupPresenter.IsVisible());
-	TestEqual(TEXT("Click catcher hidden after Hide"), ClickCatcher->GetVisibility(), ESlateVisibility::Collapsed);
-
-	FProjectUIHoverTooltipPresenter TooltipPresenter;
-	TooltipPresenter.Initialize(OverlayCanvas, OuterWidget, UProjectDialogWidget::StaticClass(), 50);
-	UUserWidget* TooltipWidget = TooltipPresenter.GetTooltipWidget<UUserWidget>();
-	if (!TestNotNull(TEXT("Tooltip widget should be created"), TooltipWidget))
-	{
-		return false;
-	}
-
-	TooltipWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
-	TooltipPresenter.PositionNearCursor(FVector2D(-9999.f, -9999.f), FVector2D::ZeroVector, 8.f);
-
-	UCanvasPanelSlot* TooltipSlot = Cast<UCanvasPanelSlot>(TooltipWidget->Slot);
-	if (!TestNotNull(TEXT("Tooltip slot should be canvas slot"), TooltipSlot))
-	{
-		return false;
-	}
-
-	FVector2D TooltipPos = TooltipSlot->GetPosition();
-	TestTrue(TEXT("Tooltip X should clamp to minimum margin"), TooltipPos.X >= 8.f);
-	TestTrue(TEXT("Tooltip Y should clamp to minimum margin"), TooltipPos.Y >= 8.f);
-
-	FVector2D ViewportSize(1920.f, 1080.f);
-	if (GEngine && GEngine->GameViewport)
-	{
-		FVector2D RuntimeViewportSize(0.f, 0.f);
-		GEngine->GameViewport->GetViewportSize(RuntimeViewportSize);
-		if (RuntimeViewportSize.X > 0.f && RuntimeViewportSize.Y > 0.f)
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
 		{
-			ViewportSize = RuntimeViewportSize;
+			return false;
 		}
-	}
 
-	TooltipPresenter.PositionNearCursor(FVector2D(99999.f, 99999.f), FVector2D::ZeroVector, 8.f);
-	TooltipPos = TooltipSlot->GetPosition();
-	TestTrue(TEXT("Tooltip X should remain inside viewport bounds"), TooltipPos.X <= ViewportSize.X);
-	TestTrue(TEXT("Tooltip Y should remain inside viewport bounds"), TooltipPos.Y <= ViewportSize.Y);
+		UProjectDialogWidget* OuterWidget = CreateWidget<UProjectDialogWidget>(GameInstance, UProjectDialogWidget::StaticClass());
+		if (!TestNotNull(TEXT("Outer widget should be created"), OuterWidget))
+		{
+			return false;
+		}
 
-	TooltipPresenter.PositionAtAnchor(FVector2D(320.f, 240.f), FVector2D(0.5f, 1.0f), FVector2D(0.f, -12.f), 8.f);
-	TooltipPos = TooltipSlot->GetPosition();
-	TestTrue(TEXT("Anchored tooltip should stay within viewport bounds"), TooltipPos.X >= 8.f && TooltipPos.Y >= 8.f);
+		UCanvasPanel* OverlayCanvas = NewObject<UCanvasPanel>(OuterWidget, UCanvasPanel::StaticClass(), TEXT("OverlayCanvas"));
+		if (!TestNotNull(TEXT("Overlay canvas should be created"), OverlayCanvas))
+		{
+			return false;
+		}
 
-	TooltipPresenter.Hide();
-	TestFalse(TEXT("Tooltip presenter hidden after Hide"), TooltipPresenter.IsVisible());
+		FProjectUIPopupPresenter PopupPresenter;
+		PopupPresenter.Initialize(OverlayCanvas, OuterWidget, UProjectDialogWidget::StaticClass(), 100, 99);
 
-	return true;
+		UUserWidget* PopupWidget = PopupPresenter.GetPopupWidget<UUserWidget>();
+		UButton* ClickCatcher = PopupPresenter.GetClickCatcher();
+
+		TestNotNull(TEXT("Popup widget should be created"), PopupWidget);
+		TestNotNull(TEXT("Click catcher should be created"), ClickCatcher);
+		if (!PopupWidget || !ClickCatcher)
+		{
+			return false;
+		}
+
+		TestFalse(TEXT("Popup presenter should start hidden"), PopupPresenter.IsVisible());
+		TestEqual(TEXT("Click catcher starts collapsed"), ClickCatcher->GetVisibility(), ESlateVisibility::Collapsed);
+
+		PopupWidget->SetVisibility(ESlateVisibility::Visible);
+		PopupPresenter.ShowClickCatcher(true);
+		TestTrue(TEXT("Popup presenter should report visible popup"), PopupPresenter.IsVisible());
+		TestEqual(TEXT("Click catcher visible after show"), ClickCatcher->GetVisibility(), ESlateVisibility::Visible);
+
+		PopupPresenter.Hide();
+		TestFalse(TEXT("Popup presenter hidden after Hide"), PopupPresenter.IsVisible());
+		TestEqual(TEXT("Click catcher hidden after Hide"), ClickCatcher->GetVisibility(), ESlateVisibility::Collapsed);
+
+		FProjectUIHoverTooltipPresenter TooltipPresenter;
+		TooltipPresenter.Initialize(OverlayCanvas, OuterWidget, UProjectDialogWidget::StaticClass(), 50);
+		UUserWidget* TooltipWidget = TooltipPresenter.GetTooltipWidget<UUserWidget>();
+		if (!TestNotNull(TEXT("Tooltip widget should be created"), TooltipWidget))
+		{
+			return false;
+		}
+
+		TooltipWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+		TooltipPresenter.PositionNearCursor(FVector2D(-9999.f, -9999.f), FVector2D::ZeroVector, 8.f);
+
+		UCanvasPanelSlot* TooltipSlot = Cast<UCanvasPanelSlot>(TooltipWidget->Slot);
+		if (!TestNotNull(TEXT("Tooltip slot should be canvas slot"), TooltipSlot))
+		{
+			return false;
+		}
+
+		FVector2D TooltipPos = TooltipSlot->GetPosition();
+		TestTrue(TEXT("Tooltip X should clamp to minimum margin"), TooltipPos.X >= 8.f);
+		TestTrue(TEXT("Tooltip Y should clamp to minimum margin"), TooltipPos.Y >= 8.f);
+
+		FVector2D ViewportSize(1920.f, 1080.f);
+		if (GEngine && GEngine->GameViewport)
+		{
+			FVector2D RuntimeViewportSize(0.f, 0.f);
+			GEngine->GameViewport->GetViewportSize(RuntimeViewportSize);
+			if (RuntimeViewportSize.X > 0.f && RuntimeViewportSize.Y > 0.f)
+			{
+				ViewportSize = RuntimeViewportSize;
+			}
+		}
+
+		TooltipPresenter.PositionNearCursor(FVector2D(99999.f, 99999.f), FVector2D::ZeroVector, 8.f);
+		TooltipPos = TooltipSlot->GetPosition();
+		TestTrue(TEXT("Tooltip X should remain inside viewport bounds"), TooltipPos.X <= ViewportSize.X);
+		TestTrue(TEXT("Tooltip Y should remain inside viewport bounds"), TooltipPos.Y <= ViewportSize.Y);
+
+		TooltipPresenter.PositionAtAnchor(FVector2D(320.f, 240.f), FVector2D(0.5f, 1.0f), FVector2D(0.f, -12.f), 8.f);
+		TooltipPos = TooltipSlot->GetPosition();
+		TestTrue(TEXT("Anchored tooltip should stay within viewport bounds"), TooltipPos.X >= 8.f && TooltipPos.Y >= 8.f);
+
+		TooltipPresenter.Hide();
+		TestFalse(TEXT("Tooltip presenter hidden after Hide"), TooltipPresenter.IsVisible());
+
+		return true;
+	});
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -1301,6 +1281,7 @@ bool FProjectUIActionDescriptorRenderStateTest::RunTest(const FString& Parameter
 	ConsumableEntry.bCanBeDropped = true;
 
 	Source->SetEntries({ ConsumableEntry });
+	ViewModel->Initialize(Source);
 	ViewModel->SetInventorySource(Source);
 
 	UButton* UseButton = NewObject<UButton>(GetTransientPackage(), UButton::StaticClass(), TEXT("UseButton"));
@@ -1361,99 +1342,96 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FProjectUIMainMenuSettingsPopupPresenterReuseTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = ResolveAutomationTestWorld();
-	if (!TestNotNull(TEXT("World should exist"), World))
+	return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
 	{
-		return false;
-	}
-
-	UGameInstance* GameInstance = World->GetGameInstance();
-	if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
-	{
-		return false;
-	}
-
-	UW_MainMenu* MainMenu = CreateWidget<UW_MainMenu>(GameInstance, UW_MainMenu::StaticClass());
-	if (!TestNotNull(TEXT("MainMenu should be created"), MainMenu))
-	{
-		return false;
-	}
-
-	MainMenu->AddToViewport();
-	MainMenu->ForceLayoutPrepass();
-
-	UWidget* RootWidget = MainMenu->GetRootWidget();
-	if (!TestNotNull(TEXT("MainMenu root widget should exist"), RootWidget))
-	{
-		MainMenu->RemoveFromParent();
-		return false;
-	}
-
-	UCanvasPanel* SettingsPanel = UProjectWidgetHelpers::FindWidgetByNameTyped<UCanvasPanel>(RootWidget, TEXT("SettingsPanel"), true, true);
-	if (!TestNotNull(TEXT("SettingsPanel canvas should exist"), SettingsPanel))
-	{
-		MainMenu->RemoveFromParent();
-		return false;
-	}
-
-	UButton* SettingsButton = UProjectWidgetHelpers::FindWidgetByNameTyped<UButton>(RootWidget, TEXT("Button_Settings"), true, true);
-	UButton* CreditsButton = UProjectWidgetHelpers::FindWidgetByNameTyped<UButton>(RootWidget, TEXT("Button_Credits"), true, true);
-	if (!TestNotNull(TEXT("Settings button should exist"), SettingsButton)
-		|| !TestNotNull(TEXT("Credits button should exist"), CreditsButton))
-	{
-		MainMenu->RemoveFromParent();
-		return false;
-	}
-
-	auto CollectSettingsRoots = [SettingsPanel]()
-	{
-		TArray<UWidget*> Result;
-		const int32 ChildCount = SettingsPanel->GetChildrenCount();
-		for (int32 Index = 0; Index < ChildCount; ++Index)
+		UGameInstance* GameInstance = World->GetGameInstance();
+		if (!TestNotNull(TEXT("GameInstance should exist"), GameInstance))
 		{
-			UWidget* Child = SettingsPanel->GetChildAt(Index);
-			if (!Child)
-			{
-				continue;
-			}
-
-			if (Child->GetClass()->GetName().Contains(TEXT("ProjectSettingsRootWidget")))
-			{
-				Result.Add(Child);
-			}
+			return false;
 		}
-		return Result;
-	};
 
-	TArray<UWidget*> SettingsRoots = CollectSettingsRoots();
-	TestEqual(TEXT("Settings popup should be created once at construct time"), SettingsRoots.Num(), 1);
-	if (SettingsRoots.Num() != 1)
-	{
+		UW_MainMenu* MainMenu = CreateWidget<UW_MainMenu>(GameInstance, UW_MainMenu::StaticClass());
+		if (!TestNotNull(TEXT("MainMenu should be created"), MainMenu))
+		{
+			return false;
+		}
+
+		MainMenu->AddToViewport();
+		MainMenu->ForceLayoutPrepass();
+
+		UWidget* RootWidget = MainMenu->GetRootWidget();
+		if (!TestNotNull(TEXT("MainMenu root widget should exist"), RootWidget))
+		{
+			MainMenu->RemoveFromParent();
+			return false;
+		}
+
+		UCanvasPanel* SettingsPanel = UProjectWidgetHelpers::FindWidgetByNameTyped<UCanvasPanel>(RootWidget, TEXT("SettingsPanel"), true, true);
+		if (!TestNotNull(TEXT("SettingsPanel canvas should exist"), SettingsPanel))
+		{
+			MainMenu->RemoveFromParent();
+			return false;
+		}
+
+		UButton* SettingsButton = UProjectWidgetHelpers::FindWidgetByNameTyped<UButton>(RootWidget, TEXT("Button_Settings"), true, true);
+		UButton* CreditsButton = UProjectWidgetHelpers::FindWidgetByNameTyped<UButton>(RootWidget, TEXT("Button_Credits"), true, true);
+		if (!TestNotNull(TEXT("Settings button should exist"), SettingsButton)
+			|| !TestNotNull(TEXT("Credits button should exist"), CreditsButton))
+		{
+			MainMenu->RemoveFromParent();
+			return false;
+		}
+
+		auto CollectSettingsRoots = [SettingsPanel]()
+		{
+			TArray<UWidget*> Result;
+			const int32 ChildCount = SettingsPanel->GetChildrenCount();
+			for (int32 Index = 0; Index < ChildCount; ++Index)
+			{
+				UWidget* Child = SettingsPanel->GetChildAt(Index);
+				if (!Child)
+				{
+					continue;
+				}
+
+				if (Child->GetClass()->GetName().Contains(TEXT("ProjectSettingsRootWidget")))
+				{
+					Result.Add(Child);
+				}
+			}
+			return Result;
+		};
+
+		TArray<UWidget*> SettingsRoots = CollectSettingsRoots();
+		TestEqual(TEXT("Settings popup should be created once at construct time"), SettingsRoots.Num(), 1);
+		if (SettingsRoots.Num() != 1)
+		{
+			MainMenu->RemoveFromParent();
+			return false;
+		}
+
+		UWidget* SettingsRoot = SettingsRoots[0];
+		TestEqual(TEXT("Settings root starts collapsed while Main screen is active"), SettingsRoot->GetVisibility(), ESlateVisibility::Collapsed);
+
+		SettingsButton->OnClicked.Broadcast();
+		MainMenu->ForceLayoutPrepass();
+		TestEqual(TEXT("Settings root should be visible on Settings screen"), SettingsRoot->GetVisibility(), ESlateVisibility::Visible);
+
+		CreditsButton->OnClicked.Broadcast();
+		MainMenu->ForceLayoutPrepass();
+		TestEqual(TEXT("Settings root should collapse when leaving Settings screen"), SettingsRoot->GetVisibility(), ESlateVisibility::Collapsed);
+
+		SettingsButton->OnClicked.Broadcast();
+		MainMenu->ForceLayoutPrepass();
+		SettingsRoots = CollectSettingsRoots();
+
+		TestEqual(TEXT("Settings popup should not be recreated on repeated navigation"), SettingsRoots.Num(), 1);
+		TestTrue(TEXT("Settings popup instance should be reused"), SettingsRoots.Num() == 1 && SettingsRoots[0] == SettingsRoot);
+		TestEqual(TEXT("Reused settings root should be visible on Settings screen"), SettingsRoot->GetVisibility(), ESlateVisibility::Visible);
+
 		MainMenu->RemoveFromParent();
-		return false;
-	}
-
-	UWidget* SettingsRoot = SettingsRoots[0];
-	TestEqual(TEXT("Settings root starts collapsed while Main screen is active"), SettingsRoot->GetVisibility(), ESlateVisibility::Collapsed);
-
-	SettingsButton->OnClicked.Broadcast();
-	MainMenu->ForceLayoutPrepass();
-	TestEqual(TEXT("Settings root should be visible on Settings screen"), SettingsRoot->GetVisibility(), ESlateVisibility::Visible);
-
-	CreditsButton->OnClicked.Broadcast();
-	MainMenu->ForceLayoutPrepass();
-	TestEqual(TEXT("Settings root should collapse when leaving Settings screen"), SettingsRoot->GetVisibility(), ESlateVisibility::Collapsed);
-
-	SettingsButton->OnClicked.Broadcast();
-	MainMenu->ForceLayoutPrepass();
-	SettingsRoots = CollectSettingsRoots();
-
-	TestEqual(TEXT("Settings popup should not be recreated on repeated navigation"), SettingsRoots.Num(), 1);
-	TestTrue(TEXT("Settings popup instance should be reused"), SettingsRoots.Num() == 1 && SettingsRoots[0] == SettingsRoot);
-	TestEqual(TEXT("Reused settings root should be visible on Settings screen"), SettingsRoot->GetVisibility(), ESlateVisibility::Visible);
-
-	MainMenu->RemoveFromParent();
-	return true;
+		return true;
+	});
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

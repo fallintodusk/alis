@@ -18,7 +18,6 @@ public class ProjectDefinitionGenerator : ModuleRules
 			"JsonUtilities",
 			"AssetRegistry",
 			"UnrealEd",
-			"ProjectCore",
 			"ProjectEditorCore", // FDefinitionEvents delegate
 			"GameplayTags"
 		});
@@ -26,6 +25,7 @@ public class ProjectDefinitionGenerator : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"AssetTools",
+			"Projects",
 			"AssetDefinition",
 			"EditorSubsystem",
 			"DirectoryWatcher",
@@ -33,6 +33,7 @@ public class ProjectDefinitionGenerator : ModuleRules
 			"SlateCore",
 			"ToolMenus",
 			"InputCore",
+			"ProjectCore",
 			"ProjectObject",
 			"ProjectObjectCapabilities",
 			"ProjectGAS",          // UProjectAbilitySet generation

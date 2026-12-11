@@ -4,7 +4,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
-#include "Tests/AutomationCommon.h"
+#include "Support/UIAutomationWorld.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -56,17 +56,6 @@
 namespace
 {
     const FName NonNoneSentinel(TEXT("__NonNone__"));
-
-    UWorld* ResolveCellHostE2EWorld()
-    {
-        UWorld* World = AutomationCommon::GetAnyGameWorld();
-        if (World) { return World; }
-        if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-        {
-            return nullptr;
-        }
-        return AutomationCommon::GetAnyGameWorld();
-    }
 
     /**
      * Construct an FDragDropEvent carrying a screen-space position. The
@@ -254,24 +243,22 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryCellHostDragOverForwardsToSubsystemTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-    UWorld* World = ResolveCellHostE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    // Build the fixture HERE (during RunTest) so Slate has real frames
-    // to paint before the latent command runs. Building inside the
-    // latent Update would mean zero paint frames after AddToViewport.
-    FGridFixture Fx;
-    if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_Backpack, /*GridW=*/4, /*GridH=*/4, Fx))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build painted grid fixture"));
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    ADD_LATENT_AUTOMATION_COMMAND(FInventoryCellHostDragOverLatent(this, MoveTemp(Fx), /*Frames=*/30));
-    return true;
+        // Attach the fixture before queuing the paint and input checks.
+        FGridFixture Fx;
+        if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_Backpack, /*GridW=*/4, /*GridH=*/4, Fx))
+        {
+            AddError(TEXT("Could not build painted grid fixture"));
+            return false;
+        }
+
+        ADD_LATENT_AUTOMATION_COMMAND(FInventoryCellHostDragOverLatent(this, MoveTemp(Fx), /*Frames=*/30));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -390,21 +377,21 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryCellHostDropEmitsFullSequenceTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-    UWorld* World = ResolveCellHostE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    FGridFixture Fx;
-    if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_WorldStorage, /*GridW=*/4, /*GridH=*/4, Fx))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build painted grid fixture"));
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    ADD_LATENT_AUTOMATION_COMMAND(FInventoryCellHostDropLatent(this, MoveTemp(Fx), /*Frames=*/30));
-    return true;
+        FGridFixture Fx;
+        if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_WorldStorage, /*GridW=*/4, /*GridH=*/4, Fx))
+        {
+            AddError(TEXT("Could not build painted grid fixture"));
+            return false;
+        }
+
+        ADD_LATENT_AUTOMATION_COMMAND(FInventoryCellHostDropLatent(this, MoveTemp(Fx), /*Frames=*/30));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -503,6 +490,16 @@ public:
             WorldFx.Dims.X,
             WorldFx.Dims.Y,
             0);
+        FGameplayTag ScreenHitTag;
+        int32 Col = INDEX_NONE;
+        int32 Row = INDEX_NONE;
+        if (!Test->TestTrue(TEXT("Screen position must hit the painted world-storage surface"),
+            Subsystem->GetController().ResolveSurfaceCellAtScreenPos(WorldSurfaceScreenPos, ScreenHitTag, Col, Row)
+            && ScreenHitTag == ProjectTags::Item_Container_WorldStorage))
+        {
+            return true;
+        }
+
         const FDragDropEvent Event = MakeDragDropEventAt(WorldSurfaceScreenPos);
         const bool bHandled = LeftHandCellHost->NativeOnDragOver(LeftHandCellHost->GetCachedGeometry(), Event, DragOp);
         Test->TestTrue(TEXT("Cell host NativeOnDragOver must report handled"), bHandled);
@@ -531,38 +528,37 @@ private:
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FInventoryCellHostDirectTargetWinsOverScreenPosSurfaceTest,
     "ProjectIntegrationTests.UI.Framework.Inventory.CellDropTarget.DirectTargetWinsOverScreenPosSurface",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter
 )
 
 bool FInventoryCellHostDirectTargetWinsOverScreenPosSurfaceTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-
-    UWorld* World = ResolveCellHostE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    FGridFixture WorldFx;
-    if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_WorldStorage, 3, 3, WorldFx))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build world-storage fixture"));
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    FGridFixture LeftHandFx;
-    if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_LeftHand, 2, 2, LeftHandFx))
-    {
-        AddError(TEXT("Could not build left-hand fixture"));
-        return false;
-    }
+        FGridFixture WorldFx;
+        if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_WorldStorage, 3, 3, WorldFx))
+        {
+            AddError(TEXT("Could not build world-storage fixture"));
+            return false;
+        }
 
-    ADD_LATENT_AUTOMATION_COMMAND(FInventoryCellHostDirectTargetPreviewLatent(
-        this,
-        MoveTemp(WorldFx),
-        MoveTemp(LeftHandFx),
-        /*Frames=*/30));
-    return true;
+        FGridFixture LeftHandFx;
+        if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_LeftHand, 2, 2, LeftHandFx))
+        {
+            AddError(TEXT("Could not build left-hand fixture"));
+            return false;
+        }
+
+        ADD_LATENT_AUTOMATION_COMMAND(FInventoryCellHostDirectTargetPreviewLatent(
+            this,
+            MoveTemp(WorldFx),
+            MoveTemp(LeftHandFx),
+            /*Frames=*/30));
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -581,56 +577,55 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FInventoryCellHostIgnoresNonInventoryPayloadTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-
-    UWorld* World = ResolveCellHostE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    FGridFixture Fx;
-    if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_Backpack, 4, 4, Fx))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        AddError(TEXT("Could not build fixture"));
-        return false;
-    }
-    // The fixture's destructor calls ReleaseHostFromViewport(); no explicit
-    // ON_SCOPE_EXIT needed now that it tracks bInViewport itself.
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    UInventoryUIDragHostSubsystem* Subsystem = ResolveHostOwnedSubsystem(World, Fx.Host.Get());
-    if (!TestNotNull(TEXT("Subsystem must resolve"), Subsystem)) { return false; }
+        FGridFixture Fx;
+        if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_Backpack, 4, 4, Fx))
+        {
+            AddError(TEXT("Could not build fixture"));
+            return false;
+        }
+        // The fixture's destructor calls ReleaseHostFromViewport(); no explicit
+        // ON_SCOPE_EXIT needed now that it tracks bInViewport itself.
 
-    FInventoryDragEventRecorder Recorder(Subsystem);
+        UInventoryUIDragHostSubsystem* Subsystem = ResolveHostOwnedSubsystem(World, Fx.Host.Get());
+        if (!TestNotNull(TEXT("Subsystem must resolve"), Subsystem)) { return false; }
 
-    // A generic UDragDropOperation (not an inventory payload). The cell
-    // host should short-circuit with Super::NativeOnDragOver / NativeOnDrop
-    // which returns false/Unhandled.
-    UDragDropOperation* GenericOp = NewObject<UDragDropOperation>();
-    TestNotNull(TEXT("Generic op must construct"), GenericOp);
-    if (!GenericOp) { return false; }
+        FInventoryDragEventRecorder Recorder(Subsystem);
 
-    if (!TestTrue(TEXT("Fixture produced at least one cell host"), Fx.CellHosts.Num() > 0)) { return false; }
-    UW_InventoryCellDropTarget* CellHost = Fx.CellHosts[0];
+        // A generic UDragDropOperation (not an inventory payload). The cell
+        // host should short-circuit with Super::NativeOnDragOver / NativeOnDrop
+        // which returns false/Unhandled.
+        UDragDropOperation* GenericOp = NewObject<UDragDropOperation>();
+        TestNotNull(TEXT("Generic op must construct"), GenericOp);
+        if (!GenericOp) { return false; }
 
-    const FDragDropEvent Event = MakeDragDropEventAt(FVector2D(100.f, 100.f));
-    const bool bOverHandled = CellHost->NativeOnDragOver(CellHost->GetCachedGeometry(), Event, GenericOp);
-    TestFalse(TEXT("Generic drag op must NOT be consumed as handled by the cell host"), bOverHandled);
+        if (!TestTrue(TEXT("Fixture produced at least one cell host"), Fx.CellHosts.Num() > 0)) { return false; }
+        UW_InventoryCellDropTarget* CellHost = Fx.CellHosts[0];
 
-    const bool bDropHandled = CellHost->NativeOnDrop(CellHost->GetCachedGeometry(), Event, GenericOp);
-    TestFalse(TEXT("Generic drop must NOT be consumed by the cell host"), bDropHandled);
+        const FDragDropEvent Event = MakeDragDropEventAt(FVector2D(100.f, 100.f));
+        const bool bOverHandled = CellHost->NativeOnDragOver(CellHost->GetCachedGeometry(), Event, GenericOp);
+        TestFalse(TEXT("Generic drag op must NOT be consumed as handled by the cell host"), bOverHandled);
 
-    // Recorder must have observed no events - the wrapper must not have
-    // started a session or called UpdatePreview/CompleteDrop on a
-    // non-inventory payload.
-    Recorder.AssertEventCount(*this, 0);
-    return true;
+        const bool bDropHandled = CellHost->NativeOnDrop(CellHost->GetCachedGeometry(), Event, GenericOp);
+        TestFalse(TEXT("Generic drop must NOT be consumed by the cell host"), bDropHandled);
+
+        // Recorder must have observed no events - the wrapper must not have
+        // started a session or called UpdatePreview/CompleteDrop on a
+        // non-inventory payload.
+        Recorder.AssertEventCount(*this, 0);
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
 // File-size note (canonical section 10): adding E2E 5 + 6 pushes this
 // file into the 700-1000 LOC band. Both tests fit the theme of this
 // file (routing to / from UW_InventoryCellDropTarget wrappers) and the
-// shared helpers (ResolveCellHostE2EWorld, MakeDragDropEventAt,
+// shared helpers (MakeDragDropEventAt,
 // ResolveCellCenterScreenPos, FGridFixture alias) keep them compact.
 // If a third nearby-panel-specific test lands, extract
 // InventoryNearbyPanelLifecycleE2ETests.cpp as the SRP seam and move
@@ -663,95 +658,94 @@ REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(
 
 bool FInventoryNearbyPanelRootCoercedAwayFromVisibleTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-
-    UWorld* World = ResolveCellHostE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    // Use NewObject (not CreateWidget) so NativeConstruct does NOT run.
-    // This test pins the setter/sync contract in isolation - the existing
-    // NearbyPanelRootSelfHitTestInvisibleWithVisibleCells test already
-    // covers the constructed-widget pair invariant.
-    UW_NearbyContainerPanel* Panel = NewObject<UW_NearbyContainerPanel>(GI);
-    if (!TestNotNull(TEXT("NearbyContainerPanel must construct"), Panel)) { return false; }
-
-    // Part A: SetVisibility(Visible) is coerced at the setter.
-    Panel->SetVisibility(ESlateVisibility::Visible);
-    TestEqual(
-        TEXT("SetVisibility(Visible) must coerce to SelfHitTestInvisible"),
-        static_cast<uint8>(Panel->GetVisibility()),
-        static_cast<uint8>(ESlateVisibility::SelfHitTestInvisible));
-
-    // Part B: non-Visible values pass through unchanged.
-    Panel->SetVisibility(ESlateVisibility::Collapsed);
-    TestEqual(
-        TEXT("SetVisibility(Collapsed) must pass through"),
-        static_cast<uint8>(Panel->GetVisibility()),
-        static_cast<uint8>(ESlateVisibility::Collapsed));
-    Panel->SetVisibility(ESlateVisibility::HitTestInvisible);
-    TestEqual(
-        TEXT("SetVisibility(HitTestInvisible) must pass through"),
-        static_cast<uint8>(Panel->GetVisibility()),
-        static_cast<uint8>(ESlateVisibility::HitTestInvisible));
-    Panel->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-    TestEqual(
-        TEXT("SetVisibility(SelfHitTestInvisible) must pass through"),
-        static_cast<uint8>(Panel->GetVisibility()),
-        static_cast<uint8>(ESlateVisibility::SelfHitTestInvisible));
-
-    // Part C: simulate an external path stamping Visible onto the
-    // reflected property directly (bypassing the setter - what a factory
-    // or layer host can do when it reads size_policy=Fill from JSON and
-    // applies the UMG default). SynchronizeProperties must coerce.
-    //
-    // UWidget::Visibility is declared as UPROPERTY(ESlateVisibility). In
-    // UE 5.7 reflection this is stored as an FEnumProperty wrapping an
-    // underlying byte; use FEnumProperty if present, fall back to
-    // FByteProperty for older module layouts.
-    FProperty* VisibilityProp = UWidget::StaticClass()->FindPropertyByName(TEXT("Visibility"));
-    if (!TestNotNull(TEXT("UWidget::Visibility UPROPERTY must resolve"), VisibilityProp))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        return false;
-    }
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    bool bStamped = false;
-    if (FEnumProperty* EnumProp = CastField<FEnumProperty>(VisibilityProp))
-    {
-        uint8* ValuePtr = EnumProp->ContainerPtrToValuePtr<uint8>(Panel);
-        if (TestNotNull(TEXT("EnumProperty value ptr must resolve"), ValuePtr))
+        // Use NewObject (not CreateWidget) so NativeConstruct does NOT run.
+        // This test pins the setter/sync contract in isolation - the existing
+        // NearbyPanelRootSelfHitTestInvisibleWithVisibleCells test already
+        // covers the constructed-widget pair invariant.
+        UW_NearbyContainerPanel* Panel = NewObject<UW_NearbyContainerPanel>(GI);
+        if (!TestNotNull(TEXT("NearbyContainerPanel must construct"), Panel)) { return false; }
+
+        // Part A: SetVisibility(Visible) is coerced at the setter.
+        Panel->SetVisibility(ESlateVisibility::Visible);
+        TestEqual(
+            TEXT("SetVisibility(Visible) must coerce to SelfHitTestInvisible"),
+            static_cast<uint8>(Panel->GetVisibility()),
+            static_cast<uint8>(ESlateVisibility::SelfHitTestInvisible));
+
+        // Part B: non-Visible values pass through unchanged.
+        Panel->SetVisibility(ESlateVisibility::Collapsed);
+        TestEqual(
+            TEXT("SetVisibility(Collapsed) must pass through"),
+            static_cast<uint8>(Panel->GetVisibility()),
+            static_cast<uint8>(ESlateVisibility::Collapsed));
+        Panel->SetVisibility(ESlateVisibility::HitTestInvisible);
+        TestEqual(
+            TEXT("SetVisibility(HitTestInvisible) must pass through"),
+            static_cast<uint8>(Panel->GetVisibility()),
+            static_cast<uint8>(ESlateVisibility::HitTestInvisible));
+        Panel->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+        TestEqual(
+            TEXT("SetVisibility(SelfHitTestInvisible) must pass through"),
+            static_cast<uint8>(Panel->GetVisibility()),
+            static_cast<uint8>(ESlateVisibility::SelfHitTestInvisible));
+
+        // Part C: simulate an external path stamping Visible onto the
+        // reflected property directly (bypassing the setter - what a factory
+        // or layer host can do when it reads size_policy=Fill from JSON and
+        // applies the UMG default). SynchronizeProperties must coerce.
+        //
+        // UWidget::Visibility is declared as UPROPERTY(ESlateVisibility). In
+        // UE 5.7 reflection this is stored as an FEnumProperty wrapping an
+        // underlying byte; use FEnumProperty if present, fall back to
+        // FByteProperty for older module layouts.
+        FProperty* VisibilityProp = UWidget::StaticClass()->FindPropertyByName(TEXT("Visibility"));
+        if (!TestNotNull(TEXT("UWidget::Visibility UPROPERTY must resolve"), VisibilityProp))
         {
-            *ValuePtr = static_cast<uint8>(ESlateVisibility::Visible);
+            return false;
+        }
+
+        bool bStamped = false;
+        if (FEnumProperty* EnumProp = CastField<FEnumProperty>(VisibilityProp))
+        {
+            uint8* ValuePtr = EnumProp->ContainerPtrToValuePtr<uint8>(Panel);
+            if (TestNotNull(TEXT("EnumProperty value ptr must resolve"), ValuePtr))
+            {
+                *ValuePtr = static_cast<uint8>(ESlateVisibility::Visible);
+                bStamped = true;
+            }
+        }
+        else if (FByteProperty* ByteProp = CastField<FByteProperty>(VisibilityProp))
+        {
+            ByteProp->SetPropertyValue_InContainer(Panel, static_cast<uint8>(ESlateVisibility::Visible));
             bStamped = true;
         }
-    }
-    else if (FByteProperty* ByteProp = CastField<FByteProperty>(VisibilityProp))
-    {
-        ByteProp->SetPropertyValue_InContainer(Panel, static_cast<uint8>(ESlateVisibility::Visible));
-        bStamped = true;
-    }
 
-    if (!TestTrue(TEXT("Must stamp Visibility via reflection (Enum or Byte)"), bStamped))
-    {
-        return false;
-    }
+        if (!TestTrue(TEXT("Must stamp Visibility via reflection (Enum or Byte)"), bStamped))
+        {
+            return false;
+        }
 
-    // Sanity: the stamp bypassed our setter, so GetVisibility should
-    // currently read Visible.
-    TestEqual(
-        TEXT("Reflection stamp must leave panel at Visible pre-sync"),
-        static_cast<uint8>(Panel->GetVisibility()),
-        static_cast<uint8>(ESlateVisibility::Visible));
+        // Sanity: the stamp bypassed our setter, so GetVisibility should
+        // currently read Visible.
+        TestEqual(
+            TEXT("Reflection stamp must leave panel at Visible pre-sync"),
+            static_cast<uint8>(Panel->GetVisibility()),
+            static_cast<uint8>(ESlateVisibility::Visible));
 
-    Panel->SynchronizeProperties();
+        Panel->SynchronizeProperties();
 
-    TestEqual(
-        TEXT("SynchronizeProperties must coerce stamped Visible to SelfHitTestInvisible"),
-        static_cast<uint8>(Panel->GetVisibility()),
-        static_cast<uint8>(ESlateVisibility::SelfHitTestInvisible));
+        TestEqual(
+            TEXT("SynchronizeProperties must coerce stamped Visible to SelfHitTestInvisible"),
+            static_cast<uint8>(Panel->GetVisibility()),
+            static_cast<uint8>(ESlateVisibility::SelfHitTestInvisible));
 
-    return true;
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -917,40 +911,39 @@ REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(
 
 bool FInventoryNearbyFirstDragToInventoryWorksTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
-
-    UWorld* World = ResolveCellHostE2EWorld();
-    if (!TestNotNull(TEXT("Automation world must resolve"), World)) { return false; }
-    UGameInstance* GI = World->GetGameInstance();
-    if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
-
-    // Use CreateWidget (production path) so NativeConstruct runs and the
-    // layer-host lifecycle contract gets exercised end-to-end. Bypass the
-    // VM wiring (nearby panel tolerates a null VM during construct; it
-    // just stays Collapsed, which is acceptable for this test's scope -
-    // we stamp Visible ourselves below to simulate the race).
-    UW_NearbyContainerPanel* NearbyPanel = CreateWidget<UW_NearbyContainerPanel>(GI);
-    if (!TestNotNull(TEXT("Nearby panel must construct via CreateWidget"), NearbyPanel))
+    return ProjectUIAutomation::RunInPlayWorld(*this, [this](UWorld* World)
     {
-        return false;
-    }
-    NearbyPanel->AddToViewport();
+        UGameInstance* GI = World->GetGameInstance();
+        if (!TestNotNull(TEXT("GameInstance must exist"), GI)) { return false; }
 
-    // Build a painted backpack fixture for the drop target.
-    FGridFixture BackpackFx;
-    if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_Backpack, /*GridW=*/3, /*GridH=*/3, BackpackFx))
-    {
-        AddError(TEXT("Could not build backpack fixture"));
-        if (NearbyPanel) { NearbyPanel->RemoveFromParent(); }
-        return false;
-    }
+        // Use CreateWidget (production path) so NativeConstruct runs and the
+        // layer-host lifecycle contract gets exercised end-to-end. Bypass the
+        // VM wiring (nearby panel tolerates a null VM during construct; it
+        // just stays Collapsed, which is acceptable for this test's scope -
+        // we stamp Visible ourselves below to simulate the race).
+        UW_NearbyContainerPanel* NearbyPanel = CreateWidget<UW_NearbyContainerPanel>(GI);
+        if (!TestNotNull(TEXT("Nearby panel must construct via CreateWidget"), NearbyPanel))
+        {
+            return false;
+        }
+        NearbyPanel->AddToViewport();
 
-    ADD_LATENT_AUTOMATION_COMMAND(FInventoryNearbyFirstDragToInventoryWorksLatent(
-        this,
-        NearbyPanel,
-        MoveTemp(BackpackFx),
-        /*Frames=*/30));
-    return true;
+        // Build a painted backpack fixture for the drop target.
+        FGridFixture BackpackFx;
+        if (!FInventoryDragE2EFixture::BuildPainted(GI, ProjectTags::Item_Container_Backpack, /*GridW=*/3, /*GridH=*/3, BackpackFx))
+        {
+            AddError(TEXT("Could not build backpack fixture"));
+            if (NearbyPanel) { NearbyPanel->RemoveFromParent(); }
+            return false;
+        }
+
+        ADD_LATENT_AUTOMATION_COMMAND(FInventoryNearbyFirstDragToInventoryWorksLatent(
+            this,
+            NearbyPanel,
+            MoveTemp(BackpackFx),
+            /*Frames=*/30));
+        return true;
+    });
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

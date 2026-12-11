@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib.discovery import (
     discover_loot_profiles,
     discover_object_definitions,
-    repo_root,
+    definitions,
 )
 from _lib.reporting import ErrorCollector
 
@@ -100,15 +100,9 @@ def _validate_loot_profile_ids(
     loot_profiles: dict,
     errors: ErrorCollector,
 ) -> None:
-    content_root = repo_root() / "Plugins" / "Resources" / "ProjectObject" / "Content"
-    if not content_root.exists():
-        return
-
-    for path in content_root.rglob("*.json"):
-        data = _load_json_safe(path)
-        if not data:
-            continue
-
+    for row in definitions("Object"):
+        path = Path(row["path"])
+        data = row["data"]
         storage = _get_storage_section(data)
         if not storage:
             continue
@@ -136,16 +130,6 @@ def _get_storage_section(data: dict) -> dict | None:
         return None
     storage = sections.get("storage")
     return storage if isinstance(storage, dict) else None
-
-
-def _load_json_safe(path: Path) -> dict | None:
-    import json
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            d = json.load(fh)
-    except Exception:
-        return None
-    return d if isinstance(d, dict) else None
 
 
 # ---------------------------------------------------------------------------

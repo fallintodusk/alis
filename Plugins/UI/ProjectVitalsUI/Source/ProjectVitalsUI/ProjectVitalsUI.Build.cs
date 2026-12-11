@@ -21,12 +21,12 @@ public class ProjectVitalsUI : ModuleRules
 			"InputCore",
 			"GameplayAbilities",
 			"GameplayTags",
-			"ProjectCore",
 			"ProjectUI",
 			"ProjectGAS",
 			"ProjectVitals"
 		});
 
+		PrivateDependencyModuleNames.Add("ProjectCore");
 		StageDataDir(Target);
 	}
 

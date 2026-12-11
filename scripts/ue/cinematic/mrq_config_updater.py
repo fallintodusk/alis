@@ -25,8 +25,7 @@ Design rules:
     final JSON is written to `Saved/<out_filename>` so a CI run or a
     user can inspect what actually changed.
 
-Run via ue-mcp / the editor `py` console; see the apply_*_preset.py
-companions.
+Run the companion apply_*_preset.py scripts from the editor console.
 """
 from __future__ import annotations
 

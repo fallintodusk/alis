@@ -197,6 +197,8 @@ share exact clipped endpoints. Polygonal water is stored once under its owner;
 adjacent cells reference that authority and must derive the same exact
 quantized segment on their common cell edge.
 
+### Building massing
+
 Canonical Building compilation terminates provider-specific 3D semantics.
 Explicit valid building-relation membership wins; otherwise a part is admitted
 only when exactly one outline contains it. Ambiguous and orphan parts are
@@ -209,6 +211,14 @@ uses that same outline-only fallback when its vertical range is valid; otherwise
 the logical massing is rejected. Production containment first uses a spatial
 index to bound candidates and then applies exact `ST_Covers`; the index is an
 optimization, not an alternate geometric authority.
+
+With building preparation enabled, an authored site override can set
+`height_m` on a building with one effective volume. Preparation records
+`height_basis` as `authored` and checks the height against the volume's
+minimum and the profile maximum. A multipart building takes its overall
+height and basis from the tallest effective volume, using volume order to
+break ties. An authored overall height cannot identify which of several
+volumes to change and is refused.
 
 ### Surface context and metric resolution
 

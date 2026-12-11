@@ -29,14 +29,9 @@ find Plugins/World -name "*.uasset" | xargs grep -l "OldModule.MyClass"
 
 ## Mark Actors Dirty via MCP
 
-UE does not mark actors dirty just because a redirect resolved them. Force dirty by modifying a property:
-
-```
-ue-mcp inspect -> add_tag -> actorName=<name> -> tag=_resave_temp
-(save, then remove tag, save again)
-```
-
-Or via blueprint-mcp, or by moving the actor 0.01 units and back.
+Use the native `EditorToolset.ActorToolset` operations `AddTag` and `RemoveTag`.
+Add a temporary tag to each affected actor, save, then remove the tag and save
+again. Verify that each actor retains its original tags.
 
 ## Policy
 

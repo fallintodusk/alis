@@ -113,7 +113,7 @@ def _bundle(features: list[dict]) -> SourceBundle:
     )
 
 
-def _compile(features: list[dict], profile: dict | None = None):
+def _compile(features: list[dict], profile: dict | None = None, overrides: list[dict] | None = None):
     selected_profile = profile or _profile()
     identifier = grid_id(selected_profile["grid"])
     terrain = {
@@ -139,7 +139,7 @@ def _compile(features: list[dict], profile: dict | None = None):
             _bundle(features),
             selected_profile,
             identifier,
-            {"overlay_id": "empty", "feature_overrides": []},
+            {"overlay_id": "fixture", "feature_overrides": overrides or []},
             repo_root=REPO_ROOT,
             scratch_root=Path(directory),
             terrain=terrain,
@@ -340,6 +340,21 @@ class WaterSemanticsTests(unittest.TestCase):
         self.assertIn("surface_function", feature["attributes"])
         self.assertTrue(all("surface_function" not in item for item in feature["representations"]))
         self.assertEqual(0.0, feature["attributes"]["polygon_overlap_area_m2"])
+
+    def test_authored_attributes_cannot_replace_resolved_water_width(self) -> None:
+        line = {"type": "LineString", "coordinates": [[0.995, 0.1], [0.995, 0.9]]}
+        stream = _feature("way/40", line, waterway="river", width="2 m")
+        feature_id = "alis:synthetic:way:40"
+        named = _compile([stream], overrides=[{"feature_id": feature_id, "set": {"name": "Mill stream", "width_m": 2}}])
+        entry = next(item for items in named.by_owner.values() for item in items)
+        self.assertEqual("Mill stream", entry["attributes"]["name"])
+        self.assertEqual(1, len(entry["intersecting_cell_ids"]))
+        with self.assertRaises(CompilerError) as rejected:
+            _compile([stream], overrides=[{"feature_id": feature_id, "set": {"width_m": 20}}])
+        self.assertEqual("derived_attribute_override", rejected.exception.code)
+        wider_source = _feature("way/40", line, waterway="river", width="20 m")
+        wider = _compile([wider_source])
+        self.assertIn(feature_id, wider.references[f"{grid_id(_profile()['grid'])}:x1:y0"])
 
     def test_ribbon_outside_grid_uses_footprint_and_terrain_halo(self) -> None:
         outside_boundary = {

@@ -18,6 +18,12 @@
 			"Name": "ProjectMesh",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "ProjectMeshEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
 		}
-	]
+	],
+	"Plugins": [{ "Name": "ProjectCore", "Enabled": true, "TargetAllowList": ["Editor"] }]
 }

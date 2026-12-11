@@ -20,7 +20,7 @@ normal RHI available for viewport screenshots; do not substitute `-NullRHI`:
 
 ```powershell
 Start-Process -FilePath "cmd.exe" `
-  -ArgumentList '/c scripts\ue\run\run_editor.bat -RenderOffScreen -unattended -NoSplash' `
+  -ArgumentList '/c scripts\ue\run\run_editor.bat -RenderOffScreen -unattended -NoSplash -ModelContextProtocolStartServer' `
   -WorkingDirectory (Get-Location) `
   -WindowStyle Hidden
 ```

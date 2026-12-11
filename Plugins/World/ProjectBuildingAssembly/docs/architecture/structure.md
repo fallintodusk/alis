@@ -2,12 +2,18 @@
 
 ## Boundary
 
-This editor-only component composes a bounded rectangular building layout and
-realizes it with native instanced Static Mesh components. It owns original
-procedural wall, open window-frame, floor and roof pieces. It does not own
+The editor module composes a bounded rectangular building layout and
+realizes it with native instanced Static Mesh components. It places shared ProjectMesh resources in
+the wall, window, floor and roof roles. It does not own
 canonical geography, Terrain modification, massing admission or city publication.
 The [standing assembly contract](../decision_record.md) owns the accepted product
 direction and production admission requirements.
+
+The Runtime module subscribes through [ProjectMessaging](../../../../Foundation/ProjectMessaging/README.md)
+and reconciles available-cell revisions through the public World cell feed.
+It reads the snapshot after subscription and periodically revisits it to
+recover missed notices. The cell feed is the input boundary for building
+planning and realization.
 
 ## Parts
 
@@ -37,15 +43,15 @@ civil grades, authored selection and unresolved Water overlap. It performs no
 Terrain edits. Building overlap classification precedes selected massing exclusion;
 the selection and kit identities stay separate.
 
-Native reuse compares actual meshes, instance/component transforms, material,
-collision configuration, normals and generated ownership. A stale tag cannot establish a
+Native reuse compares the admitted mesh references, instance/component transforms,
+material, collision configuration and generated ownership. A stale tag cannot establish a
 no-op. A replacement is staged and checked before the previous owned actor is
 removed. An unowned feature-associated actor refuses replacement.
 
 The World buildings producer can consume this component through its opt-in
-selection contract. World owns shared persistent kit assets, selected external
-actors and remaining blockouts in one layer transaction. Assembly provides module
-creation, actual-reference validation and stable actor updates; its caller owns
+selection contract. World owns selected external actors and remaining blockouts in one layer
+transaction. ProjectMesh owns the shared mesh packages. Assembly validates
+resource references and updates persistent actors; its caller owns
 rollback for updates to external actors. The isolated scene retains its staged
 replacement path. Concrete city/package admission, general footprint decomposition,
 multivolume buildings and Terrain grading require their own bounded work.

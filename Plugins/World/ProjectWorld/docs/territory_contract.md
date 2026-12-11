@@ -346,6 +346,10 @@ reference to the same feature-level centerline, width, and surface function;
 it does not create a duplicate Z authority. Width changes dirty the union of
 old and new surface-touched cells, while realization clips the derived surface
 to exact cell bounds and evaluates one shared function on both sides.
+Authored feature attributes may describe the feature. Changing a field owned
+by Water preparation, including resolved width or its source basis, refuses
+compilation. A corrected width enters through the source or width policy so
+suppression, surface footprint and cell references are derived together.
 
 The compiler classifies and resolves the complete admitted water population
 before target-cell pruning. Polygon geometry and final ribbon footprints then
@@ -448,6 +452,38 @@ the adapter requires an actual consumer proof before adoption.
 [Landscape Patch](https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-patch-system?application_version=5.8)
 edits Landscape heightmaps in the editor and bakes the result; it is not the Mesh
 Terrain adapter or evidence of arbitrary runtime sculpting in ALIS.
+
+#### Building site evidence and correction
+
+The selected canonical revision is the reference for reproducing the game world.
+Real-world accuracy depends on the observation and the decision it supports.
+
+| Question | Reference to use |
+|---|---|
+| Is the map in the right place? | The [control network](#geospatial-authority) qualifies the coordinate transform. A local footprint correction needs independent positional evidence for that feature, such as a dated, georeferenced survey or orthophoto with suitable accuracy and an identifiable ground-level outline. |
+| Is mapped Water in the way? | World tests the fitted ground contact against canonical Water polygons including holes, and rivers at their declared width. Touching a mapped bank matters for an ordinary ground-supported building. A clear result establishes clearance in this map revision. A real shoreline dispute needs location- and date-appropriate evidence. |
+| Can the player enter? | Final canonical Terrain supplies game-world ground. The fitted foundation, entrance approach and realized collision establish playable support. Establishing an actual sill elevation requires a qualified local height observation with a known vertical reference. |
+
+Keep the accepted site when the sources disagree and neither resolves the
+dispute. Preserve fallback massing where the replacement fails admission.
+WorldData owns site-specific evidence and overrides. The canonical feature
+override accepts descriptive attributes. [Canonical building preparation](../../../../tools/World/CanonicalCompilation/README.md#building-massing)
+resolves authored heights and owns the effective volumes and their source
+basis, including geometry stored inside an attribute. Moving an outline
+requires a supported geographic correction that preserves feature identity
+and rederives effective volumes, ownership and references across its old and
+new extent.
+
+For a correctly placed building, Assembly first fits its design to the accepted
+ground. Where foundation or entrance support still fails, freeze the footprint,
+local frame and entrance intent. Terrain owns any bounded correction against
+that input revision. A gameplay-driven adjustment carries authored intent as
+its basis. The [authored dry Terrain operation](../../../../tools/World/CanonicalCompilation/terrain_refinement.md#authored-dry-terrain)
+qualifies local height changes on eligible dry quads, including seam neighbors.
+Water-contacting edits need separate qualification. Recheck the affected
+support, Water, collision and required access on the resulting revision
+before accepting the replacement. A building-driven adjustment requires a
+separate traversal check at its entrance.
 
 ### Fidelity and overlapping physical roles
 
@@ -1608,21 +1644,42 @@ unchanged-import fingerprint equality.
   never silently forced through the assembly generator.
 - The existing buildings producer owns one projection containing unselected
   massing and selected assemblies. Its single layer transaction owns blockout
-  exclusion, shared kit assets and assembly actor packages together; selection
+  exclusion and assembly actor packages together; selection
   cannot publish suppression independently of its admitted geometry.
 - An optional selection document belongs to the profile's data owner. Its
   [selection schema](../Data/Schemas/project_world_building_selection.schema.json)
   owns the bounded contract. Consumed building, complete physical Terrain support
   and kit inputs participate in per-cell identity. Classification still precedes
   exclusion of the complete admitted selection union.
-- Assembly supplies native geometry; World owns shared kit packages below the
-  buildings artifact root and manifests each package once. Actor references must
-  resolve to those shared meshes. Selection removal restores massing and retires
-  its assembly and unused kit artifacts in the same transaction.
+- Assembly supplies instances that reference accepted ProjectMesh packages. World
+  records the placed actors in the buildings manifest. Removing a selection
+  restores massing and retires its external actor. Shared resources retain their
+  identity and lifetime across placements.
 - The registered capability is opt-in. Concrete territory/playable use still
   requires the existing admission gates. Material-only adoption for modular ISMs
   is not qualified; it refuses before mutation rather than rebuilding geometry
   as a presentation workaround.
+
+#### Runtime building site feed
+
+ProjectWorldEditor projects requested building features from an authenticated
+canonical cell into typed data for a World-owned cell host. The projection
+preserves feature and volume IDs, footprint rings and volume height offsets.
+Each polygon of every effective building volume must have complete coverage
+on the owning cell's final Terrain triangles. The ground elevation range spans
+all those volume footprints. The logical feature outline is retained separately
+and supplies the first vertex for the reference position's XY. Its Z uses the
+minimum ground elevation across the volumes. Projected coordinates use Unreal
+world centimeters.
+
+The host's `UProjectWorldBuildingSitesComponent` commits the site's data and
+cell availability in one revision at `BeginPlay` and retires them at `EndPlay`.
+`IProjectWorldCellFeed` exposes immutable, world-local per-cell projections with
+their canonical and terrain revisions. A cell notification carries only the
+change signal. Consumers reconcile the authoritative feed after receiving it.
+The current admission scope is sites with complete support in their owning cell.
+The [source-bound site test](../../ProjectBuildingAssembly/Tests/README.md#runtime-site-feed)
+exercises this contract in a disposable game world.
 
 ## Delivery stages
 

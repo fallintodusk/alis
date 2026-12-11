@@ -76,19 +76,11 @@ public:
 	virtual void Deinitialize() override;
 	//~ End USubsystem Interface
 
-	/**
-	 * Register a definition type for generation.
-	 * @param TypeName Unique name for this type (e.g., "Item", "Object")
-	 * @param Info Configuration for this definition type
-	 */
-	UFUNCTION(BlueprintCallable, Category = "DefinitionGenerator")
+#if WITH_DEV_AUTOMATION_TESTS
+	// Disposable native automation fixtures. Production publishers declare routes in their descriptor.
 	void RegisterDefinitionType(const FString& TypeName, const FDefinitionTypeInfo& Info);
-
-	/**
-	 * Unregister a definition type.
-	 */
-	UFUNCTION(BlueprintCallable, Category = "DefinitionGenerator")
 	void UnregisterDefinitionType(const FString& TypeName);
+#endif
 
 	/**
 	 * Get registered type info.
@@ -145,16 +137,6 @@ public:
 	static FString ComputeFileHash(const FString& FilePath);
 
 	/**
-	 * Resolve the generated asset id from JSON using the type's configured id field
-	 * and compatibility fallbacks.
-	 */
-	static bool ResolveAssetIdFromJson(
-		const FDefinitionTypeInfo& TypeInfo,
-		const TSharedPtr<class FJsonObject>& JsonObject,
-		FString& OutAssetId,
-		FString& OutError);
-
-	/**
 	 * Discover and register all definition types from plugin schemas.
 	 * Scans enabled plugins for Data/Schemas/*.schema.json files with x-alis-generator block.
 	 * Called automatically on Initialize, but can be called manually to refresh.
@@ -170,22 +152,36 @@ public:
 	UFUNCTION(BlueprintPure, Category = "DefinitionGenerator")
 	FString GetSourceDirectoryForType(const FString& TypeName) const;
 
-	/**
-	 * Get file glob patterns claimed by OTHER types sharing the same source directory.
-	 * Used to exclude files belonging to sibling types (e.g., Object skips dlg_*.json).
-	 */
-	TArray<FString> GetExclusionGlobsForType(const FString& TypeName) const;
-
-	/** Check if filename matches any of the exclusion globs */
-	static bool MatchesAnyGlob(const FString& FileName, const TArray<FString>& Globs);
+	TArray<FString> GetPublishingRoutes(const FString& Type) const;
+	FString PublishingRouteForAsset(const UObject& Asset) const;
+	FString SourceType(const FString& Path) const;
+	TArray<FString> SourcesForType(const FString& Type) const;
+	const TArray<FString>& GetSourceWatchRoots() const { return SourceWatchRoots; }
+	const FString& SourceId(const FString& Path) const { return SourceIds.FindChecked(Path); }
+	const FString& SourceHash(const FString& Path) const { return SourceHashes.FindChecked(Path); }
+	const FString& GetSourceScanError() const { return SourceScanError; }
 
 private:
+	friend class FDefinitionSourceScope;
+	void ReadSourceScan();
+	bool InputsCurrent(const FString& Source, FString& Error) const;
+	TMap<FString, FString> ContractHashes;
+	TArray<FDefinitionGenerationResult> GenerateForRoute(const FString& Route, bool bForce);
+	int32 CleanupRoute(const FString& Route);
+	bool RegenerateSelected(UObject* Asset, FString& Message);
+	int32 SourceScanDepth = 0;
+	FString SourceScanError;
+	TArray<FString> SourceWatchRoots;
+	TMap<FString, FString> SourceTypes;
+	TMap<FString, FString> SourcePackages;
+	TMap<FString, FString> SourceHashes;
+	TMap<FString, FString> SourceIds;
+	TSet<FString> ManualTypes;
 	/** Registered definition types */
 	TMap<FString, FDefinitionTypeInfo> RegisteredTypes;
 
-	/** Cached asset lookup map for batch operations (used with FDefinitionAssetManager) */
-	TMap<FString, FAssetData> CachedAssetMap;
-	bool bUsingCachedAssetMap = false;
+	FDefinitionGenerationResult GenerateSource(const FString& TypeName, const FString& JsonFilePath,
+		bool bForceRegenerate, const TMap<FString, FAssetData>* RouteAssets);
 
 	/** Get source JSON directory for type */
 	FString GetSourceDirectory(const FDefinitionTypeInfo& TypeInfo) const;
@@ -205,7 +201,7 @@ private:
 	 * Creates in /ProjectGAS/Content/AbilitySets/AS_<hash>.uasset
 	 * Sets EquipAbilitySet path on item section.
 	 */
-	void GenerateAbilitySetIfNeeded(UObjectDefinition* ObjDef);
+	bool PrepareAbilitySet(UObjectDefinition* ObjDef, UProjectAbilitySet*& NewSet, FString& PackagePath, FString& Error);
 
 	/** Compute hash from abilities/effects for AbilitySet deduplication */
 	FString ComputeAbilitySetHash(const TArray<FSoftClassPath>& Abilities, const TArray<FSoftObjectPath>& Effects) const;
