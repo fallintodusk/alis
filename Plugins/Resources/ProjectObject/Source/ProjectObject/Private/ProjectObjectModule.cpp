@@ -1,5 +1,6 @@
 #include "ProjectObjectModule.h"
 #include "Services/ObjectSpawnServiceImpl.h"
+#include "Services/ObjectBuildingDesignProvider.h"
 #include "ProjectServiceLocator.h"
 #include "Experience/GlobalAssetScanRegistry.h"
 
@@ -16,6 +17,8 @@ void FProjectObjectModule::StartupModule()
 {
 	GObjectSpawnService = MakeShared<FObjectSpawnServiceImpl>();
 	FProjectServiceLocator::Register<IObjectSpawnService>(GObjectSpawnService);
+	const TSharedRef<IProjectBuildingDesignProvider> BuildingDesigns = MakeShared<FObjectBuildingDesignProvider>();
+	FProjectServiceLocator::Register<IProjectBuildingDesignProvider>(BuildingDesigns);
 
 	// Register global asset scan specs so cooked builds discover these types
 	// via EnsureGlobalAssetScans() before any experience-specific scans run.
@@ -41,6 +44,7 @@ void FProjectObjectModule::StartupModule()
 void FProjectObjectModule::ShutdownModule()
 {
 	FProjectServiceLocator::Unregister<IObjectSpawnService>();
+	FProjectServiceLocator::Unregister<IProjectBuildingDesignProvider>();
 	GObjectSpawnService.Reset();
 }
 

@@ -15,6 +15,7 @@ sys.path.insert(0, str(TOOLS_ROOT))
 from World.EndToEndValidation.app.contracts import ValidationFailure, load_profile, profile_path
 from World.EndToEndValidation.app import checks, execution
 from World.EndToEndValidation.app import package_gate
+from World.EndToEndValidation.tests.profile_fixture import editable_profile
 from World.EndToEndValidation.app.package_gate import _required_map_cooked
 from World.EndToEndValidation.app.validation import _determinism, _forbidden_files, _validate_bootstrap, _validate_realization
 
@@ -150,21 +151,18 @@ class EndToEndValidationTests(unittest.TestCase):
 
     def test_one_owner_cannot_pin_two_presentation_profiles(self) -> None:
         source = self.PROFILE_ROOT / "kazan_territory_v1.validation.json"
-        profile = json.loads(source.read_text(encoding="utf-8"))
-        duplicate = dict(profile["profiles"]["synthetic"])
-        duplicate["map_package"] = "/ProjectWorldTestData/Generated/P0/L_SecondSynthetic"
-        profile["profiles"]["synthetic_second"] = duplicate
-        data_root = REPO_ROOT / "Plugins" / "World" / "ProjectWorldTestData" / "Data"
-        with tempfile.TemporaryDirectory(dir=data_root) as directory:
-            other = Path(directory) / "other.presentation.json"
+        with editable_profile(source) as (root, path, profile):
+            duplicate = dict(profile["profiles"]["synthetic"])
+            duplicate["map_package"] = "/ProjectWorldTestData/Generated/P0/L_SecondSynthetic"
+            profile["profiles"]["synthetic_second"] = duplicate
+            other = (root / duplicate["presentation_profile"]).with_name("other.presentation.json")
             self._write(other, {"profile_id": "other_profile"})
-            duplicate["presentation_profile"] = other.relative_to(REPO_ROOT).as_posix()
-            with tempfile.TemporaryDirectory(dir=self.PROFILE_ROOT) as profile_directory:
-                path = Path(profile_directory) / "conflict.validation.json"
-                self._write(path, profile)
-                with self.assertRaises(ValidationFailure) as raised:
-                    load_profile(path)
+            duplicate["presentation_profile"] = other.relative_to(root).as_posix()
+            self._write(path, profile)
+            with self.assertRaises(ValidationFailure) as raised:
+                load_profile(path)
         self.assertEqual("presentation_profile_owner_conflict", raised.exception.code)
+        self.assertEqual("synthetic_second", raised.exception.details["profile"])
 
     def test_validation_profile_supports_a_separate_world_data_owner(self) -> None:
         accepted = load_profile(self.PROFILE_ROOT / "kazan_territory_v1.validation.json")
@@ -176,27 +174,14 @@ class EndToEndValidationTests(unittest.TestCase):
 
     def test_world_profile_requires_real_owned_paths_and_matching_pair(self) -> None:
         source = self.PROFILE_ROOT / "kazan_territory_v1.validation.json"
-        profile = json.loads(source.read_text(encoding="utf-8"))
-        settings = profile["profiles"]["kazan"]
-        settings["world_data_plugin"] = "ProjectWorldData"
-        settings["map_package"] = "/ProjectWorldData/Generated/P0/L_Kazan"
-        profile["package"]["required_map"] = settings["map_package"]
-        data_root = REPO_ROOT / "Plugins" / "World" / "ProjectWorldData" / "Data"
-        with tempfile.TemporaryDirectory(dir=data_root) as directory:
-            owned = Path(directory)
-            presentation = owned / "presentation.json"
-            runtime = owned / "runtime.json"
-            self._write(presentation, {})
-            self._write(runtime, {})
-            settings["presentation_profile"] = presentation.relative_to(REPO_ROOT).as_posix()
-            settings["runtime_profile"] = runtime.relative_to(REPO_ROOT).as_posix()
-            settings.pop("source_profile_path", None)
-            settings.pop("compiler_profile_path", None)
-            path = owned / "missing-paths.validation.json"
+        with editable_profile(source) as (_, path, profile):
+            settings = profile["profiles"]["kazan"]
+            del settings["source_profile_path"], settings["compiler_profile_path"]
             self._write(path, profile)
             with self.assertRaises(ValidationFailure) as raised:
                 load_profile(path)
         self.assertEqual("owned_profile_path_missing", raised.exception.code)
+        self.assertEqual("kazan", raised.exception.details["profile"])
 
     def test_acceptance_audit_command_is_pinned_to_required_map_owner(self) -> None:
         from World.EndToEndValidation.app import acceptance
@@ -248,31 +233,16 @@ class EndToEndValidationTests(unittest.TestCase):
 
     def test_owner_name_substring_cannot_fake_data_root_confinement(self) -> None:
         source = self.PROFILE_ROOT / "kazan_territory_v1.validation.json"
-        profile = json.loads(source.read_text(encoding="utf-8"))
-        settings = profile["profiles"]["kazan"]
-        settings["world_data_plugin"] = "ProjectWorldData"
-        settings["map_package"] = "/ProjectWorldData/Generated/P0/L_Kazan"
-        profile["package"]["required_map"] = settings["map_package"]
-        data_root = REPO_ROOT / "Plugins" / "World" / "ProjectWorldData" / "Data"
-        with tempfile.TemporaryDirectory(dir=data_root) as owned_directory, tempfile.TemporaryDirectory(
-            dir=REPO_ROOT / "tmp"
-        ) as outside_directory:
-            owned = Path(owned_directory)
-            lookalike = Path(outside_directory) / "ProjectWorldData" / "Data" / "fake.source.json"
-            presentation = owned / "presentation.json"
-            runtime = owned / "runtime.json"
-            compiler = owned / "compiler.json"
-            for path in (presentation, runtime, compiler, lookalike):
-                self._write(path, {})
-            settings["presentation_profile"] = presentation.relative_to(REPO_ROOT).as_posix()
-            settings["runtime_profile"] = runtime.relative_to(REPO_ROOT).as_posix()
-            settings["source_profile_path"] = lookalike.relative_to(REPO_ROOT).as_posix()
-            settings["compiler_profile_path"] = compiler.relative_to(REPO_ROOT).as_posix()
-            validation = owned / "lookalike.validation.json"
-            self._write(validation, profile)
+        with editable_profile(source) as (root, path, profile):
+            settings = profile["profiles"]["kazan"]
+            lookalike = root / "outside" / "ProjectWorldData" / "Data" / "fake.source.json"
+            self._write(lookalike, {})
+            settings["source_profile_path"] = lookalike.relative_to(root).as_posix()
+            self._write(path, profile)
             with self.assertRaises(ValidationFailure) as raised:
-                load_profile(validation)
+                load_profile(path)
         self.assertEqual("world_data_owner_mismatch", raised.exception.code)
+        self.assertEqual("source_profile_path", raised.exception.details["field"])
 
     def test_realization_evidence_and_generated_map_stay_in_owned_lifecycles(self) -> None:
         evidence = execution._realization_evidence_path("run-identity", "kazan")

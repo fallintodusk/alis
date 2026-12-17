@@ -7,9 +7,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from World.CanonicalCompilation.api import validate_canonical_authority
+from World.CanonicalCompilation.api import canonical_active_path, cell_id, validate_canonical_authority
 
-from .contracts import ValidationFailure, file_hash, read_json, tree_size, validate_against
+from .canonical_evidence import incremental_input, validate_base_count, validate_profile_input
+from .contracts import ValidationFailure, file_hash, incremental_target, read_json, tree_size, validate_against
 from .layered_validation import validate_layered_realization
 from .source_payload import validate_source_payload
 
@@ -90,73 +91,23 @@ def _determinism(first_root: Path, second_root: Path) -> dict[str, Any]:
     }
 
 
-def _validate_canonical_authority_candidate(
-    candidate_root: Path,
-    canonical_result_path: Path,
-    authority: dict[str, Any],
-) -> dict[str, Any]:
-    candidate = read_json(candidate_root / "compile_result.json")
-    canonical = read_json(canonical_result_path)
-
-    def semantic_contract(root: Path, result: dict[str, Any]) -> dict[str, Any]:
-        coverage = read_json(root / "canonical" / "coverage.json")
-        artifacts = sorted(
-            (entry["path"], entry["sha256"])
-            for entry in result["outputs"]
-            if entry["path"].startswith(("canonical/terrain/", "canonical/features/"))
-        )
-        for relative, digest in artifacts:
-            _require(
-                file_hash(root / relative) == digest,
-                "canonical_candidate_artifact_hash_mismatch",
-                "Canonical semantic artifact bytes differ from their receipt",
-                path=relative,
-            )
-        return {
-            "profile_id": coverage.get("profile_id"),
-            "world_data_plugin": coverage.get("world_data_plugin"),
-            "engine_georeference_origin": coverage.get("engine_georeference_origin"),
-            "algorithm_version": coverage.get("algorithm_version"),
-            "grid_id": coverage.get("grid_id"),
-            "grid": coverage.get("grid"),
-            "area_fingerprints": coverage.get("area_fingerprints"),
-            "cells": sorted((item["cell_id"], item["path"]) for item in coverage["cells"]),
-            "feature_count": coverage.get("feature_count"),
-            "rejected_feature_count": coverage.get("rejected_feature_count"),
-            "semantic_hash": coverage.get("semantic_hash"),
-            "artifacts": artifacts,
-        }
-
-    candidate_contract = semantic_contract(candidate_root, candidate)
-    canonical_contract = semantic_contract(canonical_result_path.parent, canonical)
-    _require(
-        canonical.get("inputs_hash") == authority.get("inputs_hash")
-        and file_hash(canonical_result_path) == authority.get("compile_result_sha256")
-        and candidate_contract == canonical_contract,
-        "canonical_candidate_mismatch",
-        "Fresh compile semantics differ from the canonical authority used by Unreal",
-    )
-    return {
-        "inputs_hash": authority["inputs_hash"],
-        "candidate_inputs_hash": candidate.get("inputs_hash"),
-        "compile_result_sha256": authority["compile_result_sha256"],
-        "semantic_hash": canonical_contract["semantic_hash"],
-        "semantic_artifact_count": len(canonical_contract["artifacts"]),
-        "provenance_drift": candidate.get("inputs_hash") != canonical.get("inputs_hash"),
-        "output_count": len(canonical["outputs"]),
-    }
-
-
-def _validate_incremental(base_root: Path, incremental_root: Path, threshold: float) -> dict[str, Any]:
+def _validate_incremental(base_root: Path, incremental_root: Path, threshold: float, target: tuple[int, int]) -> dict[str, Any]:
     metrics = read_json(incremental_root / "reports" / "metrics.json")
     diff = read_json(incremental_root / "reports" / "diff.json")
     validation = read_json(incremental_root / "reports" / "validation.json")
     _require(metrics["duration_ms"] / 1000.0 <= threshold, "incremental_budget_exceeded", "Incremental compile exceeded its frozen budget")
-    _require(len(diff["terrain_rebuilt_cells"]) == 1, "incremental_scope_invalid", "Incremental run must rebuild exactly one terrain cell")
     base_coverage = read_json(base_root / "canonical" / "coverage.json")
-    expected_reused = len(base_coverage["cells"]) - 1
+    cells = {cell["cell_id"]: cell["path"] for cell in base_coverage["cells"]}
+    rebuilt = cell_id(base_coverage["grid_id"], *target)
     _require(
-        len(diff["reused_cells"]) == expected_reused,
+        diff.get("mode") == "incremental" and rebuilt in cells and len(cells) == len(base_coverage["cells"])
+        and diff["terrain_rebuilt_cells"] == diff["rebuilt_cells"] == [rebuilt] and diff["feature_rebuilt_cells"] == [],
+        "incremental_scope_invalid",
+        "Incremental run must rebuild only the terrain cell selected by the profile",
+    )
+    reused = set(cells) - {rebuilt}
+    _require(
+        sorted(diff["reused_cells"]) == sorted(reused),
         "incremental_reuse_invalid",
         "Incremental run must reuse every untouched cell",
     )
@@ -165,13 +116,15 @@ def _validate_incremental(base_root: Path, incremental_root: Path, threshold: fl
     _require(checks["boundary"]["details"]["mismatches"] == 0, "boundary_mismatch", "Incremental output has a boundary mismatch")
     base_hashes = _output_hashes(read_json(base_root / "compile_result.json"))
     incremental_hashes = _output_hashes(read_json(incremental_root / "compile_result.json"))
-    reused_id = diff["reused_cells"][0]
-    cell = next(item for item in base_coverage["cells"] if item["cell_id"] == reused_id)
-    _require(base_hashes[cell["path"]] == incremental_hashes[cell["path"]], "untouched_core_changed", "Untouched cell manifest changed")
+    for identity in sorted(reused):
+        path = cells[identity]
+        _require(path in base_hashes and base_hashes[path] == incremental_hashes.get(path),
+                 "untouched_core_changed", "Untouched cell manifest changed", cell=identity)
     return {
         "duration_seconds": metrics["duration_ms"] / 1000.0,
-        "rebuilt_cell": diff["terrain_rebuilt_cells"][0],
-        "reused_cell": reused_id,
+        "rebuilt_cell": rebuilt,
+        "reused_cell": diff["reused_cells"][0] if reused else None,
+        "reused_count": len(reused),
         "boundary_mismatches": 0,
     }
 
@@ -403,6 +356,7 @@ def _validate_realization(
     rejected_generated_hashes: dict[str, dict[str, str]] | None = None,
     realization_compile_result_sha256: str | None = None,
     require_incremental: bool = True,
+    incremental_input_sha256: str | None = None,
 ) -> dict[str, Any]:
     schema = "https://alis.world/schemas/world-realization/realization-result-v2.json"
     first = _accepted(first_path, schema, 2)
@@ -430,11 +384,11 @@ def _validate_realization(
     if realization_compile_result_sha256 is not None:
         _require(
             all(
-                receipt.get("input_sha256") == realization_compile_result_sha256
-                for receipt in (first, second, clean)
+                receipt.get("input_sha256") == (incremental_input_sha256 if receipt is incremental else realization_compile_result_sha256)
+                for receipt in accepted_receipts
             ),
             "realization_compile_result_mismatch",
-            "Full, unchanged, or reconstructed Unreal evidence used another compile result",
+            "Unreal evidence used another canonical input",
         )
     for receipt in accepted_receipts:
         _require(
@@ -731,7 +685,7 @@ def validate(profile: dict[str, Any], execution: dict[str, Any]) -> tuple[list[d
     thresholds = profile["thresholds"]
     mode = execution.get("matrix_mode", "full")
     _require(mode in ("full", "canonical_authority", "immutable_canonical"), "matrix_mode_invalid", "Unknown Matrix mode")
-    from .immutable_canonical import validate_execution
+    from .immutable_canonical import MODE, pinned_authority, validate_execution
     validate_execution(REPO_ROOT, profile, execution)
     checks: list[dict[str, Any]] = []
     metrics: dict[str, Any] = {"profiles": {}}
@@ -759,7 +713,10 @@ def validate(profile: dict[str, Any], execution: dict[str, Any]) -> tuple[list[d
 
     for name, expected in profile["profiles"].items():
         record = execution["profiles"][name]
+        effective_bytes = _canonical_bytes_from_result(Path(record["realization_compile_result"]))
         if mode == "full":
+            _require(all(record.get(key) for key in ("compile_first_root", "compile_second_root", "incremental_root")),
+                     "compile_evidence_missing", "Full Matrix requires both compiles and the incremental replay")
             roots = [Path(record["compile_first_root"]), Path(record["compile_second_root"])]
             source_result = _accepted(Path(record["source_result"]), "https://alis.world/schemas/world-source/operation-result-v1.json")
             _require(source_result["profile_id"] == expected["source_profile"], "source_profile_mismatch", "Source evidence belongs to another profile")
@@ -774,37 +731,23 @@ def validate(profile: dict[str, Any], execution: dict[str, Any]) -> tuple[list[d
             _require(expected.get("canonical_authority") is True, "canonical_mode_authority_missing", "World Matrix requires canonical authority")
             roots = [Path(record["realization_compile_result"]).parent]
             determinism = {}
-            compile_metrics = {"canonical_bytes": _canonical_bytes_from_result(Path(record["realization_compile_result"]))}
-            active_path = REPO_ROOT / record["canonical_authority"]["active_path"]
-            current_authority = validate_canonical_authority(
-                REPO_ROOT, active_path, REPO_ROOT / expected["compiler_profile_path"]
-            )
-            _require(
-                file_hash(active_path) == record["canonical_authority"]["active_sha256"]
-                and current_authority["authority_id"] == record["canonical_authority"]["authority_id"]
-                and current_authority["bundle"]["sha256"] == record["canonical_authority"]["bundle_sha256"],
-                "canonical_mode_authority_changed",
-                "Promoted canonical authority changed during the World Matrix",
-            )
-            _require(file_hash(Path(record["realization_compile_result"])) == record["realization_compile_result_sha256"],
-                "canonical_mode_materialized_changed", "Materialized canonical result changed during validation")
-        _require(compile_metrics["canonical_bytes"] <= thresholds["canonical_bytes"], "canonical_size_exceeded", "Canonical output exceeded its frozen budget")
-        coverage = read_json(roots[0] / "canonical" / "coverage.json")
-        _require(coverage["feature_count"] == expected["expected_features"], "feature_count_mismatch", "Canonical feature count differs from the contract")
-        integrity = _validate_canonical_integrity(roots[0])
+            compile_metrics = {"canonical_bytes": effective_bytes}
+        _require(max(compile_metrics["canonical_bytes"], effective_bytes) <= thresholds["canonical_bytes"], "canonical_size_exceeded", "Canonical output exceeded its frozen budget")
         canonical_authority = None
         if expected.get("canonical_authority"):
-            authority = record.get("canonical_authority")
-            _require(
-                isinstance(authority, dict),
-                "canonical_authority_evidence_missing",
-                "Territory Matrix did not authenticate canonical authority",
-            )
-            canonical_authority = (_validate_canonical_authority_candidate(
-                roots[0], Path(record["realization_compile_result"]), authority
-            ) if mode == "full" else authority)
-        incremental = (_validate_incremental(roots[0], Path(record["incremental_root"]), thresholds["incremental_compile_seconds"])
-            if mode == "full" else None)
+            compiler = REPO_ROOT / expected["compiler_profile_path"]
+            active = canonical_active_path(REPO_ROOT, compiler)
+            authority = (pinned_authority(REPO_ROOT, execution["immutable_canonical_selection"], name, active)
+                         if mode == MODE else validate_canonical_authority(REPO_ROOT, active, compiler))
+            canonical_authority = validate_profile_input(REPO_ROOT, expected, record, active, authority)
+        else:
+            validate_base_count(read_json(roots[0] / "canonical/coverage.json"), expected)
+        integrity = _validate_canonical_integrity(roots[0])
+        incremental = None
+        if mode == "full":
+            target = incremental_target(name, expected, REPO_ROOT / expected["compiler_profile_path"])
+            incremental = _validate_incremental(roots[0], Path(record["incremental_root"]),
+                                                thresholds["incremental_compile_seconds"], target)
         realization = _validate_realization(
             Path(record["unreal_first"]),
             Path(record["unreal_second"]),
@@ -823,6 +766,7 @@ def validate(profile: dict[str, Any], execution: dict[str, Any]) -> tuple[list[d
             rejected_generated_hashes=record["rejected_generated_hashes"],
             realization_compile_result_sha256=record["realization_compile_result_sha256"],
             require_incremental=mode == "full",
+            incremental_input_sha256=file_hash(incremental_input(record)) if mode == "full" else None,
         )
         if any(item["layer_id"] == "terrain" and item.get("producer_artifact_count") is not None
             for item in expected.get("expected_layers", [])):
@@ -852,6 +796,7 @@ def validate(profile: dict[str, Any], execution: dict[str, Any]) -> tuple[list[d
             "provider_payload_bytes": provider_payload_bytes if mode == "full" else None,
             "full_compile_seconds": compile_metrics["duration_ms"] / 1000.0 if mode == "full" else None,
             "canonical_bytes": compile_metrics["canonical_bytes"],
+            "effective_canonical_bytes": effective_bytes,
             "generated_package_count": record["generated_package_count"],
             **determinism,
             "integrity": integrity,

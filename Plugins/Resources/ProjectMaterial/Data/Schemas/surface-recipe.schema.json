@@ -709,6 +709,11 @@
       "title": "ProjectMaterial Aggregate PBR Recipe v7",
       "type": "object",
       "additionalProperties": false,
+      "dependentSchemas": {
+        "instanced_static_meshes": {
+          "properties": {"artifact_kind": {"const": "parent"}}
+        }
+      },
       "required": [
         "$schema",
         "schema_version",
@@ -750,6 +755,7 @@
         "archetype": {
           "const": "aggregate_metric"
         },
+        "instanced_static_meshes": {"type": "boolean"},
         "compiler_version": {
           "const": "8"
         },

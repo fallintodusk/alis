@@ -5,6 +5,39 @@ the area; add an entry after fixing a non-trivial bug.
 
 Format: Symptom / Root cause / Fix / File / Regression test.
 
+## An earlier Terrain audit can look current
+
+**Symptom.** Repeating Apply for the same map and input can find an accepted
+audit even when the editor exits successfully without writing a result.
+
+**Root cause.** Replays reuse the evidence directory. Matching the input hash
+alone cannot prove that the current invocation inspected the saved packages.
+
+**Fix.** The [builder host](../../../../scripts/ue/world/realization_layer_operation.ps1)
+requires a unique result and checks the admitted hash against geometry, the
+audit and the current file before promoting it.
+[Regression controls](../../../../scripts/ue/world/test/post_apply_builder.Tests.ps1)
+cover a stale success, missing output and input replacement.
+
+## A returning spatial cell has a building actor with no usable representation
+
+After an occupied cell unloaded, the returning actor had a hidden fallback,
+zero detail groups and no PCG demand component. World resets the saved guard
+at activation. Assembly accepts a host binding only while its native demand
+component is registered. The [saved neighborhood visit](../../ProjectBuildingAssembly/Tests/README.md#registered-world-lifecycle)
+moves the player outside streaming range, checks the independent occupant's
+floor, then requires actual unloading and a second walk through the building.
+
+## A Terrain trace can hit ground the Hero cannot stand on
+
+The building entrance fixture returned a ground hit, but the Hero capsule never
+established a walkable floor. Reversing every triangle after mapping northing
+to Unreal Y turned the already clockwise top faces down. Double-sided collision
+hid the error from the trace. The [fixture mesh builder](../Source/ProjectWorldBuildingEditor/Private/Tests/ProjectWorldBuildingFixture.cpp)
+now orients the projected triangles clockwise from above and derives their normals.
+`Project.World.BuildingAssembly.KazanHeroEntrance` requires the possessed Hero
+to stand on that mesh at both ends of a round trip through the doorway.
+
 ## A Water bounding box can exclude buildings on dry land
 
 **Symptom.** An ordinary building on an island or beside a winding bank fails
@@ -2748,3 +2781,39 @@ do not repair a cold Editor preview by modifying canonical Ground.
 `Project.World.VisualEvidence.RenderModeContract`, and Visual Verification's
 `test_verify_capture.py`. The [paired review procedure](../../../../tools/World/VisualVerification/README.md#paired-geometry-and-presentation-review)
 owns the rendering proof and the diagnostic-only/mismatched-pose refusal.
+
+## 81. A fresh World Partition map has temporary actor package names
+
+**Symptom.** Rebuilding a city from scratch can fail with `Cannot save
+structural actor`. The same structure can load and update on a saved map.
+
+**Cause.** The Structures producer saved an external actor while its level
+still belonged to `/Temp/Untitled_*`. World Partition assigns the actor its
+final package when the realization service first saves the map.
+
+**Fix.** Save the generated mesh, leave the new actor dirty, and let the map
+save persist it. On an existing map the producer saves its external actor
+directly. The realization service then captures the saved artifacts.
+
+**Files/tests.** `ProjectWorldConstructedOutput.cpp` and
+`Project.World.Realization.Constructed.DependencyLocalLifecycle`. The test
+starts in an untitled map, reloads the structures from their final packages,
+and exercises subsequent updates.
+
+## 82. A deleted external actor survives in the registry
+
+**Symptom.** The actor disappears from the scene, yet reopening the same
+test map logs a missing actor package. Counting live actors misses this.
+
+**Cause.** Unloading packages can leave World Partition actor descriptors
+in the Asset Registry. Scanning existing files omits deleted ones, and
+`FPackageName::DoesPackageExist` can answer from that registry.
+
+**Fix.** In the disposable fixture, release actor references and verify the
+owned packages unloaded. Check registered files on disk and pass missing
+paths to `ScanModifiedAssetFiles` before scanning surviving files. Reject a
+loaded map if any requested actor reference failed to resolve.
+
+**Files/tests.** `ProjectWorldVerifyWorld.cpp` and
+`Project.World.Realization.Verify.Reload` cover a retained package,
+deletion while unloaded and removal of the corresponding descriptor.

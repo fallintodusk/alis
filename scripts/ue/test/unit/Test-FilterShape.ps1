@@ -29,10 +29,6 @@
 # copy-pasteable accepted shape. Update when the canonical example shifts.
 $script:ExactFilterExample = "ProjectIntegrationTests.UI.Framework.Inventory.CellDropTarget.BuilderWrapsEveryCell"
 
-# Cache for the source-scan. Re-reading 100+ test files per invocation is
-# wasted; scripts that validate multiple filters in one run (future -Tags +
-# -TestFilter combo) benefit, and there is no downside to caching within a
-# single process lifetime.
 $script:TestSourceBlobCache = $null
 
 function Get-TestRepoRoot {
@@ -41,54 +37,39 @@ function Get-TestRepoRoot {
 }
 
 function Get-TestSourceRoots {
-    # Automation tests live BOTH in the shared Plugins/Test plugin and inside
-    # each owning plugin's own Tests directory (e.g. ProjectWorldEditor
-    # Private/Tests). Scanning only Plugins/Test would refuse legitimate exact
-    # plugin-owned test IDs and push callers onto -Mode Gate, which also
-    # permits broad filters - the opposite of the Dev Loop Contract's intent.
-    $repoRoot = Get-TestRepoRoot
-    $pluginsRoot = Join-Path $repoRoot "Plugins"
-    if (-not (Test-Path $pluginsRoot)) { return @() }
-    $roots = [System.Collections.Generic.List[string]]::new()
-    $sharedRoot = Join-Path $pluginsRoot "Test"
-    if (Test-Path $sharedRoot) { $roots.Add($sharedRoot) }
-    Get-ChildItem $pluginsRoot -Recurse -Directory -Filter "Tests" -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            # Skip anything already covered by the shared test plugin root.
-            if (-not $_.FullName.StartsWith($sharedRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $roots.Add($_.FullName)
+    $plugins = [IO.DirectoryInfo]::new((Join-Path (Get-TestRepoRoot) 'Plugins'))
+    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $stack.Push($plugins)
+    while ($stack.Count) {
+        $parent = $stack.Pop()
+        foreach ($child in $parent.EnumerateDirectories()) {
+            if ($child.Attributes -band $script:ExcludedSourceAttributes) { continue }
+            if ($child.Name -eq 'Tests' -or ($parent -eq $plugins -and $child.Name -eq 'Test') -or
+                ($parent.Name -eq 'Source' -and $child.Name -like '*Tests')) {
+                $child.FullName
+            } else {
+                $stack.Push($child)
             }
         }
-    Get-ChildItem $pluginsRoot -Recurse -Directory -Filter "Source" -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            Get-ChildItem $_.FullName -Directory -Filter "*Tests" -ErrorAction SilentlyContinue |
-                ForEach-Object {
-                    if (-not $_.FullName.StartsWith(
-                        $sharedRoot,
-                        [System.StringComparison]::OrdinalIgnoreCase) -and
-                        -not $roots.Contains($_.FullName)) {
-                        $roots.Add($_.FullName)
-                    }
-                }
-        }
-    return $roots.ToArray()
+    }
 }
 
+$script:ExcludedSourceAttributes = [IO.FileAttributes]'Hidden,ReparsePoint'
+
 function Get-TestSourceBlob {
-    # Concatenated content of every .cpp/.h under the test source roots, read
-    # once per process. Used as a haystack for the exact-quoted-literal check.
-    if ($null -ne $script:TestSourceBlobCache) {
-        return $script:TestSourceBlobCache
-    }
-    $sb = [System.Text.StringBuilder]::new()
-    foreach ($testRoot in Get-TestSourceRoots) {
-        Get-ChildItem $testRoot -Recurse -File -Include *.cpp, *.h -ErrorAction SilentlyContinue |
-            ForEach-Object {
-                try {
-                    [void]$sb.Append([System.IO.File]::ReadAllText($_.FullName))
-                    [void]$sb.Append("`n")
-                } catch { }
+    if ($null -ne $script:TestSourceBlobCache) { return $script:TestSourceBlobCache }
+    $sb = [Text.StringBuilder]::new()
+    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    foreach ($root in Get-TestSourceRoots) { $stack.Push([IO.DirectoryInfo]::new($root)) }
+    while ($stack.Count) {
+        foreach ($entry in $stack.Pop().EnumerateFileSystemInfos()) {
+            if ($entry.Attributes -band $script:ExcludedSourceAttributes) { continue }
+            if ($entry -is [IO.DirectoryInfo]) {
+                $stack.Push($entry)
+            } elseif ($entry.Extension -in '.cpp', '.h') {
+                [void]$sb.AppendLine([IO.File]::ReadAllText($entry.FullName))
             }
+        }
     }
     $script:TestSourceBlobCache = $sb.ToString()
     return $script:TestSourceBlobCache
@@ -134,10 +115,9 @@ function Test-ExactFilter {
         return $out
     }
 
-    # Union separators: `;` is UE's automation list separator; `,` is a
-    # common agent mistake. Either shape means "more than one test".
-    if ($Filter -match '[;,]') {
-        $out.Reason = "contains union separator (',' or ';') - more than one test"
+    # RunTests accepts '+' unions and anchors. Only the runner may add selectors.
+    if ($Filter -match '[;,+^$\r\n"]') {
+        $out.Reason = "contains a selector or command separator"
         return $out
     }
 
@@ -184,6 +164,17 @@ function Test-ExactFilter {
 
     $out.IsExact = $true
     return $out
+}
+
+# Only fully anchored native selectors define an expected set before discovery.
+function Get-ProjectAnchoredTestNames {
+    param([string]$Filter)
+
+    $selectors = $Filter.Split('+')
+    foreach ($selector in $selectors) {
+        if ($selector -notmatch '\A\^[^+^$*;,"\r\n]+\$\z') { return }
+    }
+    foreach ($selector in $selectors) { $selector.Substring(1, $selector.Length - 2) }
 }
 
 function Write-BroadFilterRejection {

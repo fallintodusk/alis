@@ -140,6 +140,9 @@ bool ProjectMaterialPatternBindings::VerifyBindings(const FProjectMaterialSurfac
 bool ProjectMaterialPatternBindings::VerifyInstance(const FProjectMaterialSurfaceRecipe& R,
 	const FProjectMaterialSurfaceDependency& P,const UMaterialInstanceConstant* I,FString& Error)
 {
+	if (R.Archetype == TEXT("aggregate_metric") && (!I || !I->Parent ||
+		I->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes) != I->Parent->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)))
+	{ Error=TEXT("Aggregate instance differs from its parent's instanced static mesh usage."); return false; }
 	if (FProjectMaterialSurfaceRecipeContract::RequiresDirectNaniteUsage(R.Archetype) && (!I || !I->Parent ||
 		!I->GetUsageByFlag(MATUSAGE_Nanite) || !I->Parent->GetUsageByFlag(MATUSAGE_Nanite)))
 	{ Error=TEXT("Geometry instance or parent lacks its authenticated Nanite usage."); return false; }

@@ -81,6 +81,11 @@ namespace ProjectWorldProjection
 		FProjectWorldProjectionRecord& Record,
 		const UStaticMesh& Mesh,
 		const FString& ArtifactRoot);
+	/** Append mesh records in input order, including for a partial final batch. */
+	PROJECTWORLDEDITOR_API void AddStaticMeshes(
+		FProjectWorldProjection& Projection,
+		TConstArrayView<const UStaticMesh*> Meshes,
+		const FString& ArtifactRoot);
 	PROJECTWORLDEDITOR_API void AddBodySetup(FProjectWorldProjectionRecord& Record, const UBodySetup* BodySetup);
 }
 
@@ -171,7 +176,8 @@ namespace ProjectWorldVerify
 	PROJECTWORLDEDITOR_API FResult CompareOrRecord(
 		const FProjectWorldVerifyIdentity& Identity,
 		const FProjectWorldProjection& Projection,
-		EMode Mode);
+		EMode Mode,
+		const TCHAR* RecorderTarget = nullptr);
 
 	/** Probe writes the projection and package digests for a determinism diff and never a baseline. */
 	PROJECTWORLDEDITOR_API FResult WriteProbe(
@@ -193,13 +199,13 @@ struct PROJECTWORLDEDITOR_API FProjectWorldVerifyProjectionRegistrar
 
 /**
  * Test-only World Partition map under the /ProjectWorldVerify/ mount (<repo>/tmp/world/realization_verify/Content/).
- * The empty map is saved first so producers take their persistent self-save path; Reload drops every
- * package under the root and loads the map and its actors back from disk.
+ * The default fixture starts with a saved map. A new-map fixture takes its final package
+ * name on the first SaveOwned. Reload reads the map and its external actors from disk.
  */
 class PROJECTWORLDEDITOR_API FProjectWorldVerifyWorld
 {
 public:
-	explicit FProjectWorldVerifyWorld(const FString& Producer);
+	explicit FProjectWorldVerifyWorld(const FString& Producer, bool bSaveInitialMap = true);
 	~FProjectWorldVerifyWorld();
 
 	FProjectWorldVerifyWorld(const FProjectWorldVerifyWorld&) = delete;

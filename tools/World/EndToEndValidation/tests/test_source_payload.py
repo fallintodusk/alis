@@ -32,6 +32,11 @@ class SourcePayloadBudgetTests(unittest.TestCase):
              "hashes": self.source["hashes"]}]}
         self._save_source_result()
         self._write("canonical/coverage.json", {"feature_count": 1})
+        self.compile_result = self._write("compile_result.json", {
+            "$schema": "https://alis.world/schemas/world-compiler/compile-result-v1.json",
+            "schema_version": 1, "status": "accepted", "operation": "compile",
+            "outputs": [{"path": "canonical/coverage.json", "byte_size": 1}],
+        })
         self._write("reports/metrics.json", {"duration_ms": 1, "canonical_bytes": 1})
 
     def _write(self, relative: str, document: dict) -> Path:
@@ -52,7 +57,8 @@ class SourcePayloadBudgetTests(unittest.TestCase):
 
     def _validate(self, cache_bytes: int = 10**12, budget_bytes: int = 9) -> dict:
         settings = {"world_data_plugin": "ProjectWorldData", "source_profile": "city",
-                    "source_profile_path": "source.json", "expected_features": 1,
+                    "source_profile_path": "source.json", "compiler_profile_path": "compiler.json",
+                    "expected_features": 1,
                     "realization_profile": "realization.json"}
         profile = {"thresholds": {"full_compile_seconds": 1, "incremental_compile_seconds": 1,
                    "canonical_bytes": 10, "unreal_import_seconds": 1, "generated_packages": 10,
@@ -67,7 +73,8 @@ class SourcePayloadBudgetTests(unittest.TestCase):
                        "generated_package_count": 1, "presentation_profile": {}, "runtime_profile": {},
                        "realization_profile": {}, "road_locality_dirty_unit": "cell",
                        "authored_overlay_profile": {}, "authored_package_hashes": {},
-                       "rejected_generated_hashes": {}, "realization_compile_result_sha256": "a" * 64})
+                       "rejected_generated_hashes": {}, "realization_compile_result": str(self.compile_result),
+                       "realization_compile_result_sha256": hashlib.sha256(self.compile_result.read_bytes()).hexdigest()})
         execution = {"matrix_mode": "full", "test_suites": [], "profiles": {"kazan": record},
                      "generated_roots": [], "generated_tree_restoration": {"status": "accepted",
                      "owners": {"ProjectWorldData": {"before_sha256": "same", "after_sha256": "same",
@@ -76,7 +83,8 @@ class SourcePayloadBudgetTests(unittest.TestCase):
                                      "immutable_cache_bytes": cache_bytes}}
         with ExitStack() as stack:
             stack.enter_context(mock.patch.object(validation, "REPO_ROOT", self.root))
-            for name, result in (("_determinism", {}), ("_validate_incremental", {}),
+            for name, result in (("_determinism", {}), ("incremental_target", (0, 0)),
+                                 ("_validate_incremental", {}),
                                  ("_validate_canonical_integrity", {}),
                                  ("_validate_realization", {"verified_output_count": 1}),
                                  ("_validate_notices", {"entries": 1})):

@@ -19,7 +19,7 @@ class FLoadEventBroadcaster;
 class FLoadCancellationManager;
 class FLoadProgressTracker;
 class FPhaseRetryStrategy;
-class FLoadPipelineOrchestrator;
+enum class EPipelineResult : uint8;
 class FInitialExperienceLoader;
 class FProjectLoadPhaseExecutor;
 
@@ -148,10 +148,8 @@ protected:
 	/** Complete the active load with final state */
 	void CompleteActiveLoad(ELoadingState FinalState, const FText& ErrorMessage = FText(), int32 ErrorCode = 0);
 
-	/** Execute the loading pipeline asynchronously */
-	void ExecutePipeline();
-
 private:
+	void FinishPipeline(EPipelineResult Result);
 	/** Initialize SOLID components */
 	void InitializeComponents();
 
@@ -172,7 +170,6 @@ private:
 	TSharedPtr<FLoadCancellationManager> CancellationManager;
 	TSharedPtr<FLoadProgressTracker> ProgressTracker;
 	TSharedPtr<FPhaseRetryStrategy> RetryStrategy;
-	TSharedPtr<FLoadPipelineOrchestrator> PipelineOrchestrator;
 	TSharedPtr<FInitialExperienceLoader> ExperienceLoader;
 	TSharedPtr<FLoadEventBroadcaster> EventBroadcaster;
 
@@ -196,10 +193,13 @@ private:
 	void HandleExperienceMapLoaded(UWorld* World);
 	void PublishExperienceContext();
 	friend class FProjectLoadingExperienceContextTest;
+	friend class FProjectLoadingCancellationDrainTest;
 	double LoadStartTimeSeconds = 0.0;
 
 	// Async task handle for pipeline execution
 	FGraphEventRef PipelineTask;
+	bool bDispatchingTerminalEvents = false;
+	bool bDeinitializing = false;
 
 	// Ensures initial experience load is scheduled only once
 	bool bInitialLoadScheduled = false;

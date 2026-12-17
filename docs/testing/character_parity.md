@@ -127,7 +127,7 @@ Use this test to answer a specific question:
 
 Current gate intent:
 - `BridgeTracksControlYaw` must be true in yaw-sweep phases
-- definition-driven `WorldBody` must be alive and retargeted (`ABP_WorldBodyRetarget_C`)
+- the definition's `WorldBody` must animate with its configured retarget class
 - owner-visible local body must explicitly copy pose from `WorldBody`, not raw `DriverBody`
 - exact upper-chain pose equality is not required because camera-safety correction intentionally modifies the local spine/neck/head after CopyPose
 - torso/head must respond during yaw-sweep phases

@@ -2,6 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "ProjectWorldSemanticEvidence.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ProjectWorldRealizationService.h"
 #include "Utilities/ProjectSha256.h"
@@ -78,6 +79,7 @@ namespace ProjectWorldSemanticEvidence
 		FProjectWorldRealizationResult& OutResult,
 		FString& OutError)
 	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_CaptureSemantics);
 		TArray<FString> Records;
 		TSet<FString> PackageNames;
 		TSet<FString> PackageFiles;

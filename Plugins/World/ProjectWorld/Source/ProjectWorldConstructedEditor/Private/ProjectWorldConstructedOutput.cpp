@@ -214,8 +214,21 @@ namespace ProjectWorldConstructedRealization
 			Component->SetStaticMesh(Mesh); Component->SetMobility(EComponentMobility::Static);
 			Component->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName); Component->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 			Component->SetCanEverAffectNavigation(true); Actor->MarkPackageDirty();
-			if (!Actor->GetExternalPackage() || !Save(*Actor->GetExternalPackage(),nullptr)) return Fail(Error,TEXT("Cannot save structural actor."));
-			++Result.SelfSavedActorMutationCount; if (Updating) ++Result.UpdatedActorCount; else ++Result.CreatedActorCount;
+			UPackage* ActorPackage = Actor->GetExternalPackage();
+			if (!ActorPackage)
+			{
+				return Fail(Error, TEXT("Structural actor has no external package: ") + Actor->GetPathName());
+			}
+			// World Partition assigns the final external package when the new map is first saved.
+			if (!FPackageName::IsTempPackage(Context.World.PersistentLevel->GetPackage()->GetName()))
+			{
+				if (!Save(*ActorPackage, nullptr))
+				{
+					return Fail(Error, TEXT("Cannot save structural actor package: ") + ActorPackage->GetName());
+				}
+				++Result.SelfSavedActorMutationCount;
+			}
+			if (Updating) ++Result.UpdatedActorCount; else ++Result.CreatedActorCount;
 		}
 		Inventory.Metrics.Add(TEXT("meshes_written"),Written); Inventory.Metrics.Add(TEXT("meshes_reused"),Reused);
 		return true;

@@ -29,6 +29,7 @@ $ErrorActionPreference = 'Stop'
 $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDirectory 'generated_content_transaction.ps1')
 . (Join-Path $scriptDirectory 'generated_manifest.ps1')
+. (Join-Path $scriptDirectory 'actor_placement_operation.ps1')
 
 if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
     $ProjectRoot = (Resolve-Path (Join-Path $scriptDirectory '..\..\..')).Path
@@ -197,9 +198,10 @@ try {
         Add-AuditCheck 'generator_fingerprint_current' ($staleFingerprints.Count -eq 0) $(
             if ($staleFingerprints.Count -eq 0) { 'Every active manifest carries its current producer-local generator fingerprint.' }
             else { Format-AuditProblems -Problems @($staleFingerprints) })
-        $ownedDigests = @{}
-        $ownedScopes = @{}
+        $ownedPaths = @{}
         $artifactProblems = [System.Collections.Generic.List[string]]::new()
+        $placementProblems = [System.Collections.Generic.List[string]]::new()
+        $durable = [IO.Path]::GetFullPath($ManifestRoot).TrimEnd('\', '/') -ieq $worldDataRoots.ManifestRoot.TrimEnd('\', '/')
         $totalArtifacts = 0
         $totalBytes = [long]0
         foreach ($scopeId in $activeScopeIds) {
@@ -208,20 +210,23 @@ try {
             $scopeBytes = [long]0
             foreach ($artifact in @($manifest.artifacts)) {
                 $relative = [string]$artifact.path
-                $ownedDigests[$relative] = [string]$artifact.digest
-                $ownedScopes[$relative] = $scopeId
-                $fullPath = Join-Path $ProjectRoot ($relative.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
-                if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+                $fullPath = [IO.Path]::Combine($ProjectRoot, $relative.Replace('/', [IO.Path]::DirectorySeparatorChar))
+                $ownedPaths[$fullPath] = $true
+                $actual = Read-ProjectWorldArtifact $fullPath
+                if ($null -eq $actual) {
                     $artifactProblems.Add("missing artifact ($scopeId): $relative")
                     continue
                 }
-                $actual = Get-ProjectWorldFileSha256 -Path $fullPath
-                if ($actual -ne [string]$artifact.digest) {
+                if ($actual.Digest -ne [string]$artifact.digest) {
                     $artifactProblems.Add("drifted artifact ($scopeId): $relative")
                     continue
                 }
+                if ([IO.File]::GetAttributes($fullPath) -band [IO.FileAttributes]::Hidden) {
+                    $artifactProblems.Add("hidden artifact ($scopeId): $relative")
+                    continue
+                }
                 ++$scopeArtifacts
-                $scopeBytes += (Get-Item -LiteralPath $fullPath).Length
+                $scopeBytes += $actual.Length
             }
             $totalArtifacts += $scopeArtifacts
             $totalBytes += $scopeBytes
@@ -256,10 +261,23 @@ try {
                     [string]$manifest.generator_fingerprint -eq [string]$expectedFingerprint)
             }
             $mapPackage = [string]$manifest.input_identity.map_package
+            if ($durable -and $manifest.owning_layer -ceq 'actor_placement') {
+                $profile = Resolve-ProjectWorldActorPlacementProfile -ProjectRoot $ProjectRoot -Roots $worldDataRoots -MapPackage $mapPackage
+                $currentHash = if ($profile) { Get-ProjectWorldFileSha256 -Path $profile }
+                $summary['current_actor_placement_profile_sha256'] = $currentHash
+                if (-not $currentHash -or $currentHash -cne $inputIdentity.actor_placement_profile_sha256) {
+                    $placementProblems.Add("missing or changed placement profile for $mapPackage")
+                }
+            }
             if ($compatibility.ContainsKey($mapPackage)) {
                 $summary['presentation_compatibility'] = $compatibility[$mapPackage]
             }
             $scopeSummaries += $summary
+        }
+        if ($durable) {
+            Add-AuditCheck 'actor_placement_profiles' ($placementProblems.Count -eq 0) $(
+                if ($placementProblems.Count -eq 0) { 'Enrolled placements match their map-keyed source profiles.' }
+                else { Format-AuditProblems -Problems @($placementProblems) })
         }
         Add-AuditCheck 'artifacts_intact' ($artifactProblems.Count -eq 0) $(
             if ($artifactProblems.Count -eq 0) { "$totalArtifacts artifacts verified byte-identical ($totalBytes bytes)." }
@@ -269,9 +287,8 @@ try {
         foreach ($root in $GeneratedRoots) {
             if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
             foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-                $relative = ConvertTo-AuditRelativePath -Path $file.FullName
-                if (-not $ownedDigests.ContainsKey($relative)) {
-                    $unowned.Add($relative)
+                if (-not $ownedPaths.ContainsKey($file.FullName)) {
+                    $unowned.Add((ConvertTo-AuditRelativePath -Path $file.FullName))
                 }
             }
         }

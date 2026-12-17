@@ -49,49 +49,26 @@ credentials into tracked files or duplicate activation state in another doc.
 An agent that needs a live editor owns routine startup. Do not stop and ask the
 operator merely because `UnrealEditor.exe` or an MCP listener is absent.
 
-1. Check for an existing `UnrealEditor` process. Never terminate an existing
-   interactive editor just to obtain a fresh connection.
-2. If none exists, launch the project in the background through
-   [`run_editor.bat`](../../scripts/ue/run/run_editor.bat). That script resolves
-   the project root and launcher engine from repository-owned paths.
-   Use the offscreen agent invocation in the
-   [run instructions](../../scripts/ue/run/README.md), which retains rendering
-   without activating an editor window. Hiding the launcher shell alone does
-   not prevent the editor's own window from gaining focus.
-3. Wait for `LogInit: Display: Engine is initialized` and the required
-   loopback listener. Pass `-ModelContextProtocolStartServer` at launch, or use
-   `ModelContextProtocol.StartServer` in the open editor. Check the identity
-   returned by the server before dispatching tools.
-4. Retry the connection proof, then perform editor calls sequentially.
-5. If startup fails because editor binaries are stale, use the project build
-   route in [`workflow.md`](../build/workflow.md), relaunch, and inspect
-   `Saved/Logs/Alis.log`. Escalate only an actual build/startup failure or an
-   operation that requires human interaction.
+1. [Plan the editor batch](../testing/automation.md#plan-the-editor-batch).
+   Verify the [editor build](../build/workflow.md) first. Leave the operator's
+   editor and its listener alone.
+2. Run [`scripts/ue/test/unit/persistent_editor_start.ps1`](../../scripts/ue/test/unit/persistent_editor_start.ps1)
+   with `-Mcp`. This starts or reuses the offscreen editor, enables Epic's
+   listener on demand and verifies the configured loopback port, editor PID,
+   project, engine build and toolsets. Repeat the command to verify reuse.
+   A foreign listener blocks activation. Do not select a different port.
+3. Wait for success. Serialize MCP calls with tests, compilation and generation
+   in this editor. Check [session evidence](../testing/automation.md#evidence)
+   if startup or verification fails.
 
-### UE 5.8.1 map-switch and shutdown boundaries
+Ordinary tests leave MCP auto-start disabled. Once enabled, the HTTP port
+can stay reserved even after `ModelContextProtocol.StopServer` removes its
+routes. To return the port to the operator, finish the batch, stop the owned
+session and resume without `-Mcp`. Leave the session running otherwise.
 
-- Do not live-switch from an SM5 preview world to the generated Kazan SM6 map
-  with `MAP LOAD ... FEATURELEVEL=...`. UE 5.8.1 can finish World Partition
-  initialization and then assert in `GetGlobalShaderMap` while releasing the
-  prior render scene. Start a cold editor process with the target map package
-  on its command line instead. A successful cold start is the required control
-  before attributing the live-switch failure to project content.
-- A live editor that has used Sequencer/Details integration can crash during
-  `QUIT_EDITOR` after world and MCP teardown are already complete. The observed
-  UE 5.8.1 stack enters `UBrowseToAssetOverrideSubsystem` from a Details refresh
-  while `FLevelEditorSequencerIntegration` is releasing resources. Preserve the
-  crash context and verify terminal receipts/logs; do not treat this engine
-  shutdown stack as generated-world corruption or add a World-code workaround.
-- End active PIE/SIE and confirm that the play world is gone before issuing a
-  command that exits the Editor. Exiting during a play session can write all
-  captures and then fail in `UExternalDataLayerEngineSubsystem::Get` during
-  `UEditorEngine::TeardownPlaySession`. Preserve the images as diagnostics;
-  file authentication does not turn an abnormal native exit into PASS.
-- The unattended visual-evidence wrapper remains the preferred no-window route
-  when fixed scene-capture vantages are sufficient. A green capture receipt
-  authenticates files, dimensions, hashes, and frame freshness only. The agent
-  must still inspect the images and reject a set that does not frame its stated
-  subject.
+For repeatable World Partition captures, cold-start the editor on the target
+map. End PIE or SIE and verify that the play world has closed before exiting
+the editor. A capture from a process that crashed is diagnostic evidence.
 
 ## Evidence Boundary
 

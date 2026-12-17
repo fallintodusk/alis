@@ -4,6 +4,7 @@
 #include "ProjectWorldBuildingRealization.h"
 #include "ProjectWorldBuildingSelection.h"
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
@@ -98,16 +99,10 @@ bool FProjectWorldBuildingLayerProducer::HashUnitInputs(const FProjectWorldLayer
 {
     ProjectWorldBuildingSelection::FSet Selection;
     if (!ProjectWorldBuildingSelection::Load(Inputs,Selection,OutError)) return false;
-	for (const FProjectWorldCanonicalCell& Cell : Inputs.Bundle.Cells)
+	return ProjectWorldCellBatch::Hash(Inputs.Bundle.Cells, [&](const auto& Cell, FString& Hash, FString& Error)
 	{
-		FString Hash;
-		if (!ProjectWorldBuildingSelection::HashCell(Inputs,Selection,Cell,Hash,OutError))
-		{
-			return false;
-		}
-		OutUnits.HashByUnit.Add(Cell.CellId, Hash);
-	}
-	return true;
+		return ProjectWorldBuildingSelection::HashCell(Inputs, Selection, Cell, Hash, Error);
+	}, OutUnits.HashByUnit, OutError);
 }
 
 bool FProjectWorldBuildingLayerProducer::Apply(const FProjectWorldLayerApplyContext& Context,

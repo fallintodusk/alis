@@ -4,22 +4,16 @@
 #include "ProjectWorldStaticPartitionAuditCommandlet.h"
 
 #include "ProjectWorldRuntimeProfile.h"
+#include "ProjectWorldSavedProjection.h"
 #include "ProjectWorldStaticPartitionAudit.h"
 
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "Dom/JsonObject.h"
-#include "Editor.h"
-#include "Engine/Level.h"
-#include "FileHelpers.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-#include "Modules/ModuleManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
-#include "WorldPartition/WorldPartition.h"
-#include "WorldPartition/WorldPartitionHandle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogProjectWorldStaticPartitionAudit, Log, All);
 
@@ -30,42 +24,6 @@ namespace
 		const FString EvidenceRoot = FPaths::ConvertRelativePathToFull(
 			FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Validation/WorldRealization")));
 		return FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(ResultPath), EvidenceRoot);
-	}
-
-	UWorld* LoadWorld(const FString& MapPackagePath, FString& OutError)
-	{
-		if (!FPackageName::IsValidLongPackageName(MapPackagePath) ||
-			!MapPackagePath.StartsWith(TEXT("/ProjectWorldData/Generated/")))
-		{
-			OutError = TEXT("Static partition audit map must stay under /ProjectWorldData/Generated/.");
-			return nullptr;
-		}
-		const FString MapFilename = FPackageName::LongPackageNameToFilename(
-			MapPackagePath,
-			FPackageName::GetMapPackageExtension());
-		if (!IFileManager::Get().FileExists(*MapFilename))
-		{
-			OutError = FString::Printf(TEXT("Static partition audit map does not exist: %s"), *MapFilename);
-			return nullptr;
-		}
-
-		IAssetRegistry& AssetRegistry =
-			FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-		const FString ExternalActorsPath = ULevel::GetExternalActorsPath(MapPackagePath);
-		TArray<FString> ExternalActorFiles;
-		IFileManager::Get().FindFilesRecursive(
-			ExternalActorFiles,
-			*FPackageName::LongPackageNameToFilename(ExternalActorsPath),
-			TEXT("*.uasset"),
-			true,
-			false);
-		AssetRegistry.ScanFilesSynchronous(ExternalActorFiles, true);
-		if (!FEditorFileUtils::LoadMap(MapFilename, false, false))
-		{
-			OutError = TEXT("Cannot load the generated World Partition map.");
-			return nullptr;
-		}
-		return GEditor->GetEditorWorldContext().World();
 	}
 
 	bool WriteReceipt(const FString& ResultPath, const TSharedPtr<FJsonObject>& Receipt)
@@ -95,107 +53,94 @@ int32 UProjectWorldStaticPartitionAuditCommandlet::Main(const FString& Params)
 	TArray<FString> Switches;
 	TMap<FString, FString> Parameters;
 	ParseCommandLine(*Params, Tokens, Switches, Parameters);
-	const FString* MapPackagePath = Parameters.Find(TEXT("Map"));
-	const FString* RuntimeProfilesValue = Parameters.Find(TEXT("RuntimeProfiles"));
-	const FString* SelectedProfileId = Parameters.Find(TEXT("SelectedProfile"));
-	const FString* ResultValue = Parameters.Find(TEXT("Result"));
-	if (MapPackagePath == nullptr || RuntimeProfilesValue == nullptr ||
-		SelectedProfileId == nullptr || ResultValue == nullptr)
+	struct FAudit
 	{
-		UE_LOG(
-			LogProjectWorldStaticPartitionAudit,
-			Error,
-			TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Usage - require -Map=<package> -RuntimeProfiles=<path|path> -SelectedProfile=<id> -Result=<path>."));
-		return 2;
-	}
-
-	const FString ResultPath = FPaths::ConvertRelativePathToFull(*ResultValue);
-	if (!IsSafeResultPath(ResultPath))
+		FString Map;
+		FString Selected;
+		FString Result;
+		TArray<FProjectWorldRuntimeProfile> Profiles;
+	};
+	int32 Count = 1;
+	if (const FString* Value = Parameters.Find(TEXT("Count")))
 	{
-		UE_LOG(
-			LogProjectWorldStaticPartitionAudit,
-			Error,
-			TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Unsafe result path - %s"),
-			*ResultPath);
-		return 2;
-	}
-	IFileManager::Get().Delete(*ResultPath, false, true);
-
-	TArray<FString> ProfilePaths;
-	RuntimeProfilesValue->ParseIntoArray(ProfilePaths, TEXT("|"), true);
-	TArray<FProjectWorldRuntimeProfile> Profiles;
-	for (const FString& ProfilePath : ProfilePaths)
-	{
-		FProjectWorldRuntimeProfile& Profile = Profiles.AddDefaulted_GetRef();
-		FString ErrorCode;
-		FString Error;
-		if (!ProjectWorldRuntimeProfile::Load(
-			FPaths::ConvertRelativePathToFull(ProfilePath), Profile, ErrorCode, Error))
+		if (!LexTryParseString(Count, **Value) || Count < 1 || Count > Parameters.Num() / 4)
 		{
-			UE_LOG(
-				LogProjectWorldStaticPartitionAudit,
-				Error,
-				TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Runtime profile rejected - code=%s error=%s path=%s"),
-				*ErrorCode,
-				*Error,
-				*ProfilePath);
+			UE_LOG(LogProjectWorldStaticPartitionAudit, Error, TEXT("Invalid partition audit count."));
+			return 2;
+		}
+	}
+
+	TArray<FAudit> Audits;
+	TSet<FString> Maps;
+	TArray<FString> Results;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		const FString Suffix = Index ? FString::FromInt(Index) : FString();
+		FAudit& Audit = Audits.AddDefaulted_GetRef();
+		Audit.Map = Parameters.FindRef(TEXT("Map") + Suffix);
+		Audit.Selected = Parameters.FindRef(TEXT("SelectedProfile") + Suffix);
+		Audit.Result = FPaths::ConvertRelativePathToFull(Parameters.FindRef(TEXT("Result") + Suffix));
+		const bool bOverlap = Results.ContainsByPredicate([&Audit](const FString& Other)
+		{
+			return FPaths::IsSamePath(Other, Audit.Result) || FPaths::IsUnderDirectory(Other, Audit.Result)
+				|| FPaths::IsUnderDirectory(Audit.Result, Other);
+		});
+		if (!FPackageName::IsValidLongPackageName(Audit.Map) ||
+			!Audit.Map.StartsWith(TEXT("/ProjectWorldData/Generated/")) || Maps.Contains(Audit.Map.ToLower()) ||
+			!IsSafeResultPath(Audit.Result) || bOverlap || FPaths::GetCleanFilename(Audit.Result).IsEmpty() ||
+			IFileManager::Get().DirectoryExists(*Audit.Result) ||
+			IFileManager::Get().FileExists(*Audit.Result))
+		{
+			UE_LOG(LogProjectWorldStaticPartitionAudit, Error,
+				TEXT("Expected a distinct generated map and a fresh validation path: %s %s"), *Audit.Map, *Audit.Result);
+			return 2;
+		}
+		Maps.Add(Audit.Map.ToLower());
+		Results.Add(Audit.Result);
+
+		TArray<FString> Paths;
+		Parameters.FindRef(TEXT("RuntimeProfiles") + Suffix).ParseIntoArray(Paths, TEXT("|"), false);
+		TSet<FString> Ids;
+		for (const FString& Path : Paths)
+		{
+			FProjectWorldRuntimeProfile& Profile = Audit.Profiles.AddDefaulted_GetRef();
+			FString Code;
+			FString Error;
+			if (!ProjectWorldRuntimeProfile::Load(FPaths::ConvertRelativePathToFull(Path), Profile, Code, Error) ||
+				Ids.Contains(Profile.ProfileId))
+			{
+				UE_LOG(LogProjectWorldStaticPartitionAudit, Error,
+					TEXT("Invalid or duplicate runtime profile %s: %s %s"), *Path, *Code, *Error);
+				return 3;
+			}
+			Ids.Add(Profile.ProfileId);
+		}
+		if (!Ids.Contains(Audit.Selected))
+		{
+			UE_LOG(LogProjectWorldStaticPartitionAudit, Error, TEXT("Missing selected profile for %s."), *Audit.Map);
 			return 3;
 		}
 	}
 
-	FString Error;
-	UWorld* World = LoadWorld(*MapPackagePath, Error);
-	if (World == nullptr || !World->IsPartitionedWorld())
+	for (const FAudit& Audit : Audits)
 	{
-		UE_LOG(
-			LogProjectWorldStaticPartitionAudit,
-			Error,
-			TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Map load rejected - %s"),
-			*Error);
-		return 4;
+		TArray<FWorldPartitionReference> References;
+		FString Error;
+		UWorld* World = ProjectWorldVerify::LoadSavedMap(Audit.Map, References, Error);
+		if (!World)
+		{
+			UE_LOG(LogProjectWorldStaticPartitionAudit, Error, TEXT("%s"), *Error);
+			return 4;
+		}
+		TSharedPtr<FJsonObject> Receipt;
+		const bool bAccepted = ProjectWorldStaticPartitionAudit::Capture(
+			World, Audit.Profiles, Audit.Selected, Receipt, Error);
+		if (!Receipt || !WriteReceipt(Audit.Result, Receipt) || !bAccepted)
+		{
+			UE_LOG(LogProjectWorldStaticPartitionAudit, Error,
+				TEXT("Partition audit or receipt failed for %s (%s): %s"), *Audit.Map, *Audit.Result, *Error);
+			return 5;
+		}
 	}
-	TArray<FWorldPartitionReference> LoadedActorReferences;
-	World->GetWorldPartition()->LoadAllActors(LoadedActorReferences);
-
-	TSharedPtr<FJsonObject> Receipt;
-	const bool bAccepted = ProjectWorldStaticPartitionAudit::Capture(
-		World, Profiles, *SelectedProfileId, Receipt, Error);
-	if (!Receipt.IsValid())
-	{
-		UE_LOG(
-			LogProjectWorldStaticPartitionAudit,
-			Error,
-			TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Audit failed - %s"),
-			*Error);
-		return 5;
-	}
-	if (!WriteReceipt(ResultPath, Receipt))
-	{
-		UE_LOG(
-			LogProjectWorldStaticPartitionAudit,
-			Error,
-			TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Receipt write failed - %s"),
-			*ResultPath);
-		return 6;
-	}
-
-	if (bAccepted)
-	{
-		UE_LOG(
-			LogProjectWorldStaticPartitionAudit,
-			Display,
-			TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Complete - status=accepted profiles=%d result=%s"),
-			Profiles.Num(),
-			*ResultPath);
-	}
-	else
-	{
-		UE_LOG(
-			LogProjectWorldStaticPartitionAudit,
-			Error,
-			TEXT("[ProjectWorldStaticPartitionAuditCommandlet::Main] Complete - status=rejected profiles=%d result=%s"),
-			Profiles.Num(),
-			*ResultPath);
-	}
-	return bAccepted ? 0 : 1;
+	return 0;
 }

@@ -196,6 +196,13 @@ bool FProjectMaterialAsphaltTest::RunTest(const FString&)
 	TestFalse(TEXT("Known-wrong saved recipe value is refused"),ProjectMaterialPatternBindings::VerifyInstance(InstanceRecipe,Second,Instance,Error));
 	Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("TileMeters")),InstanceRecipe.Scalars.FindChecked(TEXT("TileMeters")));
 	const auto UsageBefore=Instance->BasePropertyOverrides;
+	TestTrue(TEXT("Instanced meshes use the authored aggregate parent and instance"), Instance->Parent &&
+		Instance->Parent->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes) && Instance->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes));
+	Instance->BasePropertyOverrides.bOverride_UsageFlags |= 1u << MATUSAGE_InstancedStaticMeshes;
+	Instance->BasePropertyOverrides.UsageFlags &= ~(1u << MATUSAGE_InstancedStaticMeshes);
+	UMaterialEditingLibrary::UpdateMaterialInstance(Instance);
+	TestFalse(TEXT("Reload validation detects missing instance usage"), ProjectMaterialPatternBindings::VerifyInstance(InstanceRecipe,Second,Instance,Error));
+	Instance->BasePropertyOverrides=UsageBefore;
 	Instance->BasePropertyOverrides.bOverride_UsageFlags |= 1u << MATUSAGE_Nanite;
 	Instance->BasePropertyOverrides.UsageFlags &= ~(1u << MATUSAGE_Nanite);
 	UMaterialEditingLibrary::UpdateMaterialInstance(Instance);

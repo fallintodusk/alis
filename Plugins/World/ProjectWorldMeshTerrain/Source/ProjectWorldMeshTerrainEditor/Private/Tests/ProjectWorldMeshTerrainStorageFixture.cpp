@@ -51,6 +51,13 @@ namespace ProjectWorldTerrainStorageFixture
 		Grid.bIs2D = true;
 		Grid.WorldOriginOffset = GridOrigin;
 		auto Cells = GridHelpers::BuildGridCellMeshes(Native, Grid, ParentToWorld);
+		int32 PartitionedTriangles = 0;
+		for (const auto& Cell : Cells)
+		{
+			PartitionedTriangles += Cell.Value.TriangleCount();
+		}
+		Test.TestEqual(TEXT("Native grid section assignment preserves the input face count before compilation."),
+			PartitionedTriangles, Native.TriangleCount());
 		TArray<FIntVector> Keys; Cells.GetKeys(Keys);
 		Keys.Sort([](const FIntVector& A, const FIntVector& B)
 		{ return A.X != B.X ? A.X < B.X : A.Y != B.Y ? A.Y < B.Y : A.Z < B.Z; });

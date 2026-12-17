@@ -1,6 +1,7 @@
 #include "ProjectWorldWaterLayerProducer.h"
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldContainedStage.h"
 #include "ProjectWorldWaterRealization.h"
 #include "ProjectWorldWaterSourceContext.h"
@@ -166,17 +167,15 @@ bool FProjectWorldWaterLayerProducer::HashUnitInputs(const FProjectWorldLayerInp
 	FProjectWorldLayerUnitInputs& OutUnits, FString& OutError) const
 {
 	const auto Domains=ProjectWorldWaterSourceContext::PreparationBounds(Inputs.Bundle);
-	for (const FProjectWorldCanonicalCell& Cell : Inputs.Bundle.Cells)
+	return ProjectWorldCellBatch::Hash(Inputs.Bundle.Cells, [&](const auto& Cell, FString& Hash, FString& Error)
 	{
-		FString Hash;
 		if (!HashCellInput(Inputs.Bundle, Cell, Domains, Hash))
 		{
-			OutError = FString::Printf(TEXT("Cannot hash water input for cell: %s"), *Cell.CellId);
+			Error = FString::Printf(TEXT("Cannot hash water input for cell: %s"), *Cell.CellId);
 			return false;
 		}
-		OutUnits.HashByUnit.Add(Cell.CellId, Hash);
-	}
-	return true;
+		return true;
+	}, OutUnits.HashByUnit, OutError);
 }
 
 bool FProjectWorldWaterLayerProducer::Apply(const FProjectWorldLayerApplyContext& Context,

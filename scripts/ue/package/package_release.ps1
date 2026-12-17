@@ -190,10 +190,7 @@ if ($RequiredCookMap) {
     if ($CookMaps -notcontains $RequiredCookMap) {
         $CookMaps += $RequiredCookMap
     }
-    # BuildCookRun cook-list parameter, verified against UE 5.8
-    # AutomationTool ProjectParams.cs: -MapsToCook=<A>+<B> is parsed and
-    # split into ProjectParams.MapsToCook; -map is the run-map parameter
-    # and must not carry the cook list.
+    # BuildCookRun takes the cook list in -MapsToCook and the launch map in -map.
     $UatArguments += "-MapsToCook=$($CookMaps -join '+')"
 }
 
@@ -226,33 +223,16 @@ $CheckDir = Join-Path $ProjectRoot "scripts\ue\check"
 
 # 1. Shipping ini audit (pure Python, <1s)
 $IniCheckScript = Join-Path $CheckDir "config\validate_shipping_ini.py"
-if (Test-Path $IniCheckScript) {
-    $pythonExe = $null
-    $EnginePython = Join-Path $EngineRoot "Engine\Binaries\ThirdParty\Python3\Win64\python.exe"
-    if (Test-Path $EnginePython) {
-        $pythonExe = $EnginePython
-    } elseif (Get-Command python -ErrorAction SilentlyContinue) {
-        $pythonExe = "python"
-    }
-    if ($pythonExe) {
-        & $pythonExe $IniCheckScript --config-dir (Join-Path $ProjectRoot "Config")
-        if ($LASTEXITCODE -ne 0) {
-            throw "Pre-package validation failed: shipping ini check found unsafe settings. Fix before packaging."
-        }
-    } else {
-        Write-Host "  [!] Python not found - skipping ini validation" -ForegroundColor Yellow
-    }
+& $Python.Source $IniCheckScript --config-dir (Join-Path $ProjectRoot "Config")
+if ($LASTEXITCODE -ne 0) {
+    throw "Pre-package validation failed: shipping ini check found unsafe settings. Fix before packaging."
 }
 
 # 2. Data cross-reference validation (<5s)
 $DataCheckScript = Join-Path $CheckDir "data\validate_all.py"
-if (Test-Path $DataCheckScript) {
-    if ($pythonExe) {
-        & $pythonExe $DataCheckScript
-        if ($LASTEXITCODE -ne 0) {
-            throw "Pre-package validation failed: data cross-reference errors found. Fix before packaging."
-        }
-    }
+& $Python.Source $DataCheckScript
+if ($LASTEXITCODE -ne 0) {
+    throw "Pre-package validation failed: data cross-reference errors found. Fix before packaging."
 }
 
 # 3. Plugin Data/ staging audit (<1s)
@@ -261,47 +241,13 @@ if (Test-Path $DataCheckScript) {
 # add RuntimeDependencies for Plugins/<X>/Data/ -- file ships only in
 # Editor, Shipping falls back to defaults with a Warning log.
 $StagingCheckScript = Join-Path $CheckDir "governance\validate_plugin_data_staging.py"
-if (Test-Path $StagingCheckScript) {
-    if ($pythonExe) {
-        & $pythonExe $StagingCheckScript
-        if ($LASTEXITCODE -ne 0) {
-            throw "Pre-package validation failed: plugin data staging or config-name gap. Fix before packaging."
-        }
-    }
+& $Python.Source $StagingCheckScript
+if ($LASTEXITCODE -ne 0) {
+    throw "Pre-package validation failed: plugin data staging or config-name gap. Fix before packaging."
 }
 
 Write-Host "Pre-package validation passed." -ForegroundColor Green
 Write-Host ""
-
-$ObjectCookContract = $null
-if ($Platform -eq 'Win64') {
-    $Editor = Join-Path $EngineRoot "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-    $ContractExporter = Join-Path $ProjectRoot `
-        "scripts\ue\check\assets\export_generated_asset_inventory.py"
-    if (-not (Test-Path -LiteralPath $Editor -PathType Leaf) -or
-        -not (Test-Path -LiteralPath $ContractExporter -PathType Leaf)) {
-        throw "Generated ObjectDefinition cook-contract export is unavailable."
-    }
-    $ObjectCookContract = Join-Path $ProjectRoot `
-        "tmp\package\object-definition-cook-contract.json"
-    $PreviousContractOutput = [Environment]::GetEnvironmentVariable(
-        "ALIS_GENERATED_ASSET_INVENTORY_OUTPUT", "Process")
-    try {
-        [Environment]::SetEnvironmentVariable(
-            "ALIS_GENERATED_ASSET_INVENTORY_OUTPUT", $ObjectCookContract, "Process")
-        & $Editor $ProjectFile -run=pythonscript "-script=$ContractExporter" `
-            -unattended -nop4 -NoSound -NullRHI `
-            -DisablePlugins=ModelContextProtocol `
-            *> (Join-Path $LogDir "object_cook_contract.log")
-        if ($LASTEXITCODE -ne 0 -or
-            -not (Test-Path -LiteralPath $ObjectCookContract -PathType Leaf)) {
-            throw "Generated ObjectDefinition cook-contract export failed."
-        }
-    } finally {
-        [Environment]::SetEnvironmentVariable(
-            "ALIS_GENERATED_ASSET_INVENTORY_OUTPUT", $PreviousContractOutput, "Process")
-    }
-}
 
 # UE otherwise ties Common Zen to the cook process, which exits before stage.
 # Scope the supported lifetime override to this UAT process tree only.
@@ -364,10 +310,7 @@ if (-not (Test-Path $PlatformDir)) {
 # archive contains every staged byte before any content-specific checks run.
 $ArchiveIntegrityScript = Join-Path $ScriptDir "verify_staged_archive.py"
 $StagedPlatformDir = Join-Path $ProjectRoot "Saved\StagedBuilds\$PlatformDirName"
-if (-not $pythonExe -or -not (Test-Path $ArchiveIntegrityScript)) {
-    throw "Post-package archive integrity verification is unavailable."
-}
-& $pythonExe $ArchiveIntegrityScript --staged-root $StagedPlatformDir --archive-root $PlatformDir
+& $Python.Source $ArchiveIntegrityScript --staged-root $StagedPlatformDir --archive-root $PlatformDir
 if ($LASTEXITCODE -ne 0) {
     throw "Post-package archive integrity verification failed."
 }
@@ -375,15 +318,11 @@ if ($LASTEXITCODE -ne 0) {
 # Post-package smoke check: confirm runtime-read JSON files survived the cook.
 # Catches the case where staging is declared but the cook quietly dropped them
 # (e.g. plugin disabled in target, glob mismatch, IoStore quirk).
-if (Test-Path $StagingCheckScript) {
-    if ($pythonExe) {
-        Write-Host ""
-        Write-Host "Post-package archive verification..." -ForegroundColor Cyan
-        & $pythonExe $StagingCheckScript --archive-root $OutputDir
-        if ($LASTEXITCODE -ne 0) {
-            throw "Post-package verification failed: a plugin's runtime data is missing from the archive."
-        }
-    }
+Write-Host ""
+Write-Host "Post-package archive verification..." -ForegroundColor Cyan
+& $Python.Source $StagingCheckScript --archive-root $OutputDir
+if ($LASTEXITCODE -ne 0) {
+    throw "Post-package verification failed: a plugin's runtime data is missing from the archive."
 }
 
 if ($Platform -eq 'Win64') {
@@ -391,6 +330,34 @@ if ($Platform -eq 'Win64') {
     $IoStoreInspectionRoot = Join-Path $ProjectRoot (
         'tmp\package\iostore\' + [Guid]::NewGuid().ToString('N'))
     $IoStoreInspectionResult = Join-Path $IoStoreInspectionRoot 'inspection.json'
+
+    # BuildCookRun builds the project editor modules for the selected engine.
+    $Editor = Join-Path $EngineRoot "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+    $ContractExporter = Join-Path $ProjectRoot `
+        "scripts\ue\check\assets\export_generated_asset_inventory.py"
+    if (-not (Test-Path -LiteralPath $Editor -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $ContractExporter -PathType Leaf)) {
+        throw "Generated ObjectDefinition cook-contract export is unavailable."
+    }
+    $ObjectCookContract = Join-Path $IoStoreInspectionRoot 'object-definition-cook-contract.json'
+    $PreviousContractOutput = [Environment]::GetEnvironmentVariable(
+        "ALIS_GENERATED_ASSET_INVENTORY_OUTPUT", "Process")
+    try {
+        [Environment]::SetEnvironmentVariable(
+            "ALIS_GENERATED_ASSET_INVENTORY_OUTPUT", $ObjectCookContract, "Process")
+        & $Editor $ProjectFile -run=pythonscript "-script=$ContractExporter" `
+            -unattended -nop4 -NoSound -NullRHI `
+            -DisablePlugins=ModelContextProtocol `
+            *> (Join-Path $LogDir "object_cook_contract.log")
+        if ($LASTEXITCODE -ne 0 -or
+            -not (Test-Path -LiteralPath $ObjectCookContract -PathType Leaf)) {
+            throw "Generated ObjectDefinition cook-contract export failed."
+        }
+    } finally {
+        [Environment]::SetEnvironmentVariable(
+            "ALIS_GENERATED_ASSET_INVENTORY_OUTPUT", $PreviousContractOutput, "Process")
+    }
+
     if (-not (Test-Path -LiteralPath $IoStoreInspectionScript -PathType Leaf)) {
         throw "Shipping IoStore inspection is unavailable."
     }

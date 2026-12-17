@@ -7,7 +7,7 @@
     "output_revision": 1,
     "pipeline_revision": 1,
     "comparison_contract_version": 2,
-    "engine_identity": "eab58750e84719489f3ee0d42d05a533ceb357eb3ee511777e9408d27a85f43c",
+    "engine_identity": "1965dacf6d9f44b2d72e594db5dbc3441625f7a8a0ec996ffca9ca4e90bae624",
     "fixture_inputs": [
       {"name": "canonical:features:grid_24b9032e5f87005d:x0:y0", "sha256": "288b7e84a1f4b95e8cf95ea1cf429854ad349a921b65a1fa3f9d6d166d969b06"},
       {"name": "canonical:features:grid_24b9032e5f87005d:x1:y0", "sha256": "616adfd766b175e56d1741e071604fa64e009d239cc6ae07d4d456b2d81a7e0a"},
@@ -28,7 +28,7 @@
     ],
     "embedded": []
   },
-  "projection_sha256": "8fa108f6eb2a4f0de34774c0c5c790166feaeef7827159a0cd4595f83d736a49",
+  "projection_sha256": "081f757a8f4337573cf65d9eba80eb4f06165d9de740595fd79df49538726fca",
   "records": [
     {
       "kind": "base",
@@ -99,8 +99,8 @@
       "key": "collision:0.0,-6300.0,0.0:12600.0,0.0,2700.0",
       "fields": {
         "channel_table": "4290a836daf3e3e6b270581cb393060250b2a28ccb5e79c8c0af07d36e9517d1",
-        "channel_texcoord": "6344.53467,6344.53467",
-        "channel_texture_source": "762a9b237685876f50815c3aeb22a2827fd2b67247de01c75539fb158bd039b0",
+        "channel_texcoord": "3806.7207,3806.7207",
+        "channel_texture_source": "678894b14de1a227b298051ca2ff06e234dd3a5903bda6f25af3336f944dd08c",
         "class": "/Script/MeshPartition.CompiledSection",
         "collision.0": "975a92f5b98b98d46c5b36748a8d9b389ce42ac8f6ae3bc26b3d908faa54d33b",
         "material_parameters": "texture:MeshPartitionChannelTexture:2:-1=channel",
@@ -115,8 +115,8 @@
       "key": "collision:0.0,-6300.0,0.0:6300.0,0.0,3050.0",
       "fields": {
         "channel_table": "4290a836daf3e3e6b270581cb393060250b2a28ccb5e79c8c0af07d36e9517d1",
-        "channel_texcoord": "12725.6387,12725.6387",
-        "channel_texture_source": "eb30171f4953b9521dfa74405d00ffd3ac21b81807b571619716ecf5f5bd1ffc",
+        "channel_texcoord": "10180.5117,10180.5117",
+        "channel_texture_source": "5fd763876b2882a5a5d49e2840314616528a7ed80d50e8459865d655f378b29a",
         "class": "/Script/MeshPartition.CompiledSection",
         "collision.0": "78e9e0fed4649952aa28165b34b7880d33ee123925df0797a6faa30fb43175df",
         "material_parameters": "texture:MeshPartitionChannelTexture:2:-1=channel",
@@ -131,8 +131,8 @@
       "key": "fallback:0.0,-6300.0,0.0:12600.0,0.0,2700.0",
       "fields": {
         "channel_table": "4290a836daf3e3e6b270581cb393060250b2a28ccb5e79c8c0af07d36e9517d1",
-        "channel_texcoord": "6344.53467,6344.53467",
-        "channel_texture_source": "762a9b237685876f50815c3aeb22a2827fd2b67247de01c75539fb158bd039b0",
+        "channel_texcoord": "3806.7207,3806.7207",
+        "channel_texture_source": "678894b14de1a227b298051ca2ff06e234dd3a5903bda6f25af3336f944dd08c",
         "class": "/Script/MeshPartition.CompiledSection",
         "material_parameters": "texture:MeshPartitionChannelTexture:2:-1=channel",
         "material_parent": "/ProjectMaterial/Surfaces/Terrain/MI_ProjectTerrain_Default.MI_ProjectTerrain_Default",
@@ -144,7 +144,7 @@
         "mesh.1.overlap_events": "1",
         "mesh.1.override_materials": "",
         "mesh.1.relative_transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000",
-        "mesh.1.render": "a62498e2ab16be5c2c53c38983b1701b0e40eac7e50b937c7cfef1d8f338a5c1",
+        "mesh.1.render": "51a52573e5a9b793d24296605fc89a7c61e28afdb5f7425e31bf5ae6de957339",
         "spatial": "true",
         "tags": "ProjectWorld.Terrain.v1",
         "transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000"
@@ -155,8 +155,8 @@
       "key": "fallback:0.0,-6300.0,0.0:6300.0,0.0,3050.0",
       "fields": {
         "channel_table": "4290a836daf3e3e6b270581cb393060250b2a28ccb5e79c8c0af07d36e9517d1",
-        "channel_texcoord": "12725.6387,12725.6387",
-        "channel_texture_source": "eb30171f4953b9521dfa74405d00ffd3ac21b81807b571619716ecf5f5bd1ffc",
+        "channel_texcoord": "10180.5117,10180.5117",
+        "channel_texture_source": "5fd763876b2882a5a5d49e2840314616528a7ed80d50e8459865d655f378b29a",
         "class": "/Script/MeshPartition.CompiledSection",
         "material_parameters": "texture:MeshPartitionChannelTexture:2:-1=channel",
         "material_parent": "/ProjectMaterial/Surfaces/Terrain/MI_ProjectTerrain_Default.MI_ProjectTerrain_Default",
@@ -168,7 +168,7 @@
         "mesh.1.overlap_events": "1",
         "mesh.1.override_materials": "",
         "mesh.1.relative_transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000",
-        "mesh.1.render": "a46189804ac111abcdb58b1275d355ca3fa86eaba05c5598aba3638b83b3cbf8",
+        "mesh.1.render": "9a2ae657ce488c1f68a7d52e32ad938801e9b5428c358297c8764d54cdab285f",
         "spatial": "true",
         "tags": "ProjectWorld.Terrain.v1",
         "transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000"
@@ -179,8 +179,8 @@
       "key": "nanite:0.0,-6300.0,0.0:12600.0,0.0,2700.0",
       "fields": {
         "channel_table": "4290a836daf3e3e6b270581cb393060250b2a28ccb5e79c8c0af07d36e9517d1",
-        "channel_texcoord": "6344.53467,6344.53467",
-        "channel_texture_source": "762a9b237685876f50815c3aeb22a2827fd2b67247de01c75539fb158bd039b0",
+        "channel_texcoord": "3806.7207,3806.7207",
+        "channel_texture_source": "678894b14de1a227b298051ca2ff06e234dd3a5903bda6f25af3336f944dd08c",
         "class": "/Script/MeshPartition.CompiledSection",
         "material_parameters": "texture:MeshPartitionChannelTexture:2:-1=channel",
         "material_parent": "/ProjectMaterial/Surfaces/Terrain/MI_ProjectTerrain_Default.MI_ProjectTerrain_Default",
@@ -192,7 +192,7 @@
         "mesh.1.overlap_events": "1",
         "mesh.1.override_materials": "",
         "mesh.1.relative_transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000",
-        "mesh.1.render": "a62498e2ab16be5c2c53c38983b1701b0e40eac7e50b937c7cfef1d8f338a5c1",
+        "mesh.1.render": "51a52573e5a9b793d24296605fc89a7c61e28afdb5f7425e31bf5ae6de957339",
         "spatial": "true",
         "tags": "ProjectWorld.Terrain.v1",
         "transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000"
@@ -203,8 +203,8 @@
       "key": "nanite:0.0,-6300.0,0.0:6300.0,0.0,3050.0",
       "fields": {
         "channel_table": "4290a836daf3e3e6b270581cb393060250b2a28ccb5e79c8c0af07d36e9517d1",
-        "channel_texcoord": "12725.6387,12725.6387",
-        "channel_texture_source": "eb30171f4953b9521dfa74405d00ffd3ac21b81807b571619716ecf5f5bd1ffc",
+        "channel_texcoord": "10180.5117,10180.5117",
+        "channel_texture_source": "5fd763876b2882a5a5d49e2840314616528a7ed80d50e8459865d655f378b29a",
         "class": "/Script/MeshPartition.CompiledSection",
         "material_parameters": "texture:MeshPartitionChannelTexture:2:-1=channel",
         "material_parent": "/ProjectMaterial/Surfaces/Terrain/MI_ProjectTerrain_Default.MI_ProjectTerrain_Default",
@@ -216,7 +216,7 @@
         "mesh.1.overlap_events": "1",
         "mesh.1.override_materials": "",
         "mesh.1.relative_transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000",
-        "mesh.1.render": "a46189804ac111abcdb58b1275d355ca3fa86eaba05c5598aba3638b83b3cbf8",
+        "mesh.1.render": "9a2ae657ce488c1f68a7d52e32ad938801e9b5428c358297c8764d54cdab285f",
         "spatial": "true",
         "tags": "ProjectWorld.Terrain.v1",
         "transform": "t=0,0,0;r=0,0,0,1000000;s=100000,100000,100000"

@@ -21,6 +21,7 @@
 		}
 	],
 	"Plugins": [
+		{ "Name": "IKRig", "Enabled": true },
 		{
 			"Name": "ProjectCore",
 			"Enabled": true

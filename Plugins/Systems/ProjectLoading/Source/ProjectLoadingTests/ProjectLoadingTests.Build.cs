@@ -8,6 +8,7 @@ public class ProjectLoadingTests : ModuleRules
 	public ProjectLoadingTests(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		PrivateIncludePaths.Add(System.IO.Path.Combine(GetModuleDirectory("ProjectLoading"), "Private"));
 		// Tier 1 Test Module: Only depend on the plugin being tested
 		PublicDependencyModuleNames.AddRange(new string[]
 		{

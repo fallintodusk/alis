@@ -4,6 +4,7 @@
 #include "ProjectWorldVegetationRealization.h"
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldGeneratedActors.h"
 #include "ProjectWorldRealizationProfile.h"
 #include "ProjectWorldRealizationService.h"
@@ -238,30 +239,35 @@ namespace ProjectWorldVegetationRealization
 			return false;
 		}
 		const bool bWholeDirty = Inventory->FinalDirtyUnits.Contains(TEXT("*"));
-		for (const FProjectWorldCanonicalCell& Cell : Bundle.Cells)
+		const auto Compute = [&](const auto& Cell, FCellPlacement& Placement, FString& Error)
+		{
+			return BuildCellInstances(Bundle, Cell, *Layer, Profile, AuthoredOverlaySet,
+				Placement.Instances, &Placement.Stats, Placement.Semantic, Error);
+		};
+		const auto ApplyCell = [&](const FProjectWorldCanonicalCell& Cell, const auto& Result)
 		{
 			AActor* Actor = FindCellActor(World, Cell.CellId, OutError);
 			if (!OutError.IsEmpty())
 			{
 				return false;
 			}
-			TArray<FProjectWorldVegetationInstance> Instances;
-			FString Semantic;
-			if (!BuildCellInstances(
-				Bundle, Cell, *Layer, Profile, AuthoredOverlaySet, Instances, nullptr, Semantic, OutError))
+			if (!Result.bSucceeded)
 			{
+				OutError = Result.Error;
 				return false;
 			}
+			const auto& Instances = Result.Value.Instances;
+			const FString& Semantic = Result.Value.Semantic;
 			if (!bWholeDirty && !Inventory->FinalDirtyUnits.Contains(Cell.CellId) && !(Actor == nullptr && !Instances.IsEmpty()))
 			{
-				continue;
+				return true;
 			}
 			FString ExistingCell;
 			FString ExistingSemantic;
 			if (!bWholeDirty && !Instances.IsEmpty() &&
 				ReadActorIdentity(Actor, ExistingCell, ExistingSemantic) && ExistingSemantic == Semantic)
 			{
-				continue;
+				return true;
 			}
 			if (Instances.IsEmpty())
 			{
@@ -275,7 +281,7 @@ namespace ProjectWorldVegetationRealization
 					++OutResult.RemovedActorCount;
 					++OutResult.SelfSavedActorMutationCount;
 				}
-				continue;
+				return true;
 			}
 			const FVector ActorOrigin = FProjectWorldCanonicalLoader::CanonicalToUnreal(
 				Bundle, FVector(Cell.Bounds.X, Cell.Bounds.W, Bundle.HeightOriginMeters));
@@ -324,7 +330,8 @@ namespace ProjectWorldVegetationRealization
 			++OutResult.SelfSavedActorMutationCount;
 			if (bUpdating) ++OutResult.UpdatedActorCount;
 			else ++OutResult.CreatedActorCount;
-		}
-		return true;
+			return true;
+		};
+		return ProjectWorldCellBatch::ForEach<FCellPlacement>(Bundle.Cells, Compute, ApplyCell);
 	}
 }

@@ -37,6 +37,7 @@ class MatrixRestorationTests(unittest.TestCase):
             patch.object(execution, "_powershell", return_value="powershell"),
             patch.object(execution, "_content_mutation_lock", return_value=nullcontext()),
             patch.object(execution, "_world_data_roots", return_value=(content, data)),
+            patch.object(execution, "_prepare_profile", return_value={}),
             patch.object(execution, "_run_profile", side_effect=realize),
             patch.object(execution, "validate_against"),
         ):

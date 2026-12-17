@@ -4,7 +4,12 @@
 #include "ProjectWorldConstructedPlan.h"
 #include "ProjectWorldLayerProducerRegistry.h"
 #include "ProjectWorldAuthoredOverlay.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldConstructedLifecycleTest,
@@ -15,8 +20,10 @@ bool FProjectWorldConstructedLifecycleTest::RunTest(const FString&)
 	using namespace ProjectWorldConstructedRealization;
 	FString Error; const auto* Producer=ProjectWorldLayerProducerRegistry::Find(TEXT("project_constructed_surface"),1,Error);
 	if (!Producer) {AddError(Error); return false;}
-	FProjectWorldVerifyWorld Incremental(TEXT("ConstructedIncremental"));
+	FProjectWorldVerifyWorld Incremental(TEXT("ConstructedIncremental"), false);
 	if (!Incremental.IsReady(Error)) {AddError(Error); return false;}
+	if (!TestTrue(TEXT("Initial creation starts in an untitled map."),
+		FPackageName::IsTempPackage(Incremental.GetWorld()->GetPackage()->GetName()))) return false;
 	auto Bundle=ProjectWorldConstructedVerifyFixture::Bundle(); auto Layer=ProjectWorldConstructedVerifyFixture::Layer();
 	Layer.ArtifactRoot=Incremental.GetRoot(); Layer=ProjectWorldVerifyTestFlow::Finalize(MoveTemp(Layer));
 	FProjectWorldRealizationProfile Profile; Profile.ProfileId=TEXT("constructed_lifecycle"); Profile.Layers={Layer};
@@ -27,11 +34,24 @@ bool FProjectWorldConstructedLifecycleTest::RunTest(const FString&)
 	{
 		const FProjectWorldLayerInputs Inputs{Bundle,Profile,Layer,Overlays};
 		const FProjectWorldLayerApplyContext Context{*World.GetWorld(),Inputs,Dirty,Materials};
-		return Producer->Apply(Context,Inventory,Result,Error) && World.SaveOwned(Error) &&
+		if (!Producer->Apply(Context,Inventory,Result,Error)) return false;
+		if (FPackageName::IsTempPackage(World.GetWorld()->GetPackage()->GetName()))
+		{
+			int32 Pending = 0;
+			for (TActorIterator<AStaticMeshActor> It(World.GetWorld()); It; ++It)
+			{
+				if (It->ActorHasTag(TEXT("ProjectWorld.ConstructedSurface.v1")) &&
+					It->GetExternalPackage() && It->GetExternalPackage()->IsDirty()) ++Pending;
+			}
+			if (!TestTrue(TEXT("Created structures await the map's first save."),
+				Pending > 0 && Pending == Result.CreatedActorCount)) return false;
+		}
+		return World.SaveOwned(Error) &&
 			Producer->CaptureArtifacts(Context,Inventory,Result,Error);
 	};
 	FProjectWorldRealizationResult Initial;
 	if (!TestTrue(TEXT("Cold registered realization produces the fixture."),Apply(Incremental,{TEXT("*")},Initial))) {AddError(Error); return false;}
+	TestEqual(TEXT("World performs the first save of all structural actors."), Initial.SelfSavedActorMutationCount, 0);
 	if (!TestTrue(TEXT("Saved initial outputs reload."),Incremental.Reload(Error))) {AddError(Error); return false;}
 	const auto Before=Incremental.PackageDigests(); FPlan InitialPlan;
 	if (!Plan(Bundle,Layer,InitialPlan,Error)) {AddError(Error); return false;}

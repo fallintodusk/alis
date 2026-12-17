@@ -54,19 +54,25 @@ class DependencyOperationTests(unittest.TestCase):
         settings = {"world_data_plugin": "ProjectWorldData", "source_profile": "fixture", "compiler_profile": "fixture",
                     "canonical_authority": True, "presentation_profile": "fixture"}
         forbidden = AssertionError("Upstream producer execution is forbidden")
+        active = self.root / "fixture-active.json"
+        active.write_text("{}", encoding="utf-8")
+
         class ReachedWorld(Exception):
             pass
         with patch.object(execution, "_world_data_roots", return_value=(self.root, self.root)), \
                 patch.object(execution, "_run", side_effect=forbidden), \
-                patch.object(execution, "canonical_active_path", return_value=ROOT / "fixture-active.json"), \
+                patch.object(execution, "canonical_active_path", return_value=active), \
                 patch.object(execution, "validate_canonical_authority", return_value={"authority_id": "fixture", "inputs_hash": "0"*64,
                              "bundle": {"sha256": "1"*64}, "compile_result_sha256": "2"*64}), \
                 patch.object(execution, "materialize_canonical", return_value=self.root / "compile_result.json") as materialize, \
                 patch.object(execution, "file_hash", return_value="3"*64), \
+                patch.object(execution, "validate_profile_input") as check_input, \
                 patch.object(execution, "_realization_evidence_path", return_value=self.root / "evidence/result.json"), \
                 patch.object(execution, "_presentation_profile_contract", side_effect=ReachedWorld):
+            prepared = execution._prepare_profile("city", settings, self.root, self.root, "immutable_canonical")
+            check_input.assert_called_once()
             with self.assertRaises(ReachedWorld):
-                execution._run_profile("city", settings, self.root, self.root, "powershell", "immutable_canonical")
+                execution._run_profile("city", settings, self.root, self.root, "powershell", "immutable_canonical", prepared)
         materialize.assert_called_once()
         self.assertFalse((self.root / "city/source").exists())
         self.assertFalse((self.root / "city/compile_first").exists())

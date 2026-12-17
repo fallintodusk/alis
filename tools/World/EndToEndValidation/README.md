@@ -30,9 +30,16 @@ python -S tools/World/EndToEndValidation/bootstrap.py accept `
   --profile Plugins/World/ProjectWorldData/Data/Profiles/EndToEndValidation/kazan_territory_v1.validation.json
 ```
 
-`plan` reads tracked and untracked changed paths and reports the minimum gate
-layers affected by the static SOT table. It performs no bootstrap, test,
-package, or generated-content mutation. `--base` names the commit before the
+Plain `plan` reads tracked and untracked paths without bootstrapping World.
+During edits, start with the exact owner test and add the affected fixture.
+The [changed-owner rules](../../../docs/testing/world_pipeline_layers.md#changed-owner-selection)
+determine which candidate gates apply at slice exit. A path match alone
+cannot establish a change to generated output.
+
+`plan --from-immutable-canonical` starts the pinned consumer and authenticates
+the selected archives when a Matrix is selected. Reserve it for that boundary.
+Neither plan runs tests, packages or mutates generated content.
+`--base` names the commit before the
 current slice; use `HEAD` only while the slice remains uncommitted.
 Matrix selection follows the transitive inputs of executable validation
 profiles. Unreferenced future profiles and controls select no existing Matrix.
@@ -50,6 +57,29 @@ After operator approval for the exact territory, `enroll --world <name>`
 selects an existing leg by name from the accepted Matrix profile. Omitting
 `--world` uses the required package map. Enrollment validates and applies the
 same runtime profile recorded for that leg, when one is configured.
+
+Single-territory enrollment may advance the selected map and its generated layers.
+An existing actor-placement scope shares the map address and retains its own
+manifest. The durable audit resolves its authored profile through the placement
+owner. Final acceptance checks that profile, the current producer and the link to
+the accepted map. Simultaneous engine drift in other maps, placements or shared
+presentation fails the single-territory pre-audit. [World enrollment contract](../../../Plugins/World/ProjectWorld/docs/territory_contract.md#generated-artifact-manifest-and-drift-validation)
+
+### Requalify enrolled maps together
+
+For an [approved local producer update](../../../docs/agents/canonical.md#checkpoint-scope-and-gate-escalation),
+use the accepted immutable Matrix for the required map's WorldData plugin.
+
+```powershell
+./scripts/ue/world/requalify_generated_world.ps1 -Profile <validation.json> -RunId <run-id>
+```
+
+The Matrix must cover every enrolled map and layer sharing that presentation.
+Only stale producers in this set and its existing actor placements may fail
+the initial audit. The [recovery owner](../../../scripts/ue/generated_content/README.md)
+protects the entire batch while World applies each map and validates placements.
+Both the first Apply and a cold replay must pass the durable audit and match
+the gated inputs. Replay must leave the active set unchanged.
 
 ## Immutable artifact-consumer acceptance
 
@@ -71,6 +101,12 @@ contract records historical producer identities separately from the current
 reader identity. The current two-city profile needs both current World legs;
 old single-city receipts cannot cover it. Changed geographic inputs, authority,
 missing history, altered payloads or stale consuming implementation refuse.
+
+At Matrix completion and independently before and after a coordinated update,
+each phase authenticates the selection once. Before consuming each leg, the
+reader checks current profile, reader, geographic and archive hashes against
+that selection and verifies the extracted inventory. Verification expires at
+the phase boundary.
 
 Acquisition, base compilation and canonical promotion are neither executed nor
 certified by this operation. Current Common Check and the same isolated World
@@ -222,22 +258,58 @@ is not required for this separation.
 `check` bootstraps the pinned environment and refuses stale declared
 producer/baseline revisions before long suites.
 That metadata preflight does not replace native projection comparison or permit
-automatic baseline recording. It runs the common Python, PowerShell lifecycle,
-architecture, failure, and Unreal realization suites once.
+automatic baseline recording.
+
+After the environment, architecture and source tests pass, Check runs the
+compiler, end-to-end and [lifecycle](../../../scripts/ue/world/README.md#fast-lifecycle-tests)
+suites concurrently in separate processes with separate logs. Keep temporary
+fixtures out of the live plugin tree and shared contract inputs. Use the
+[editable profile fixture](tests/profile_fixture.py) for changes to validation
+inputs. It loads a valid private copy before each negative control.
+The [shared unittest runner](../README.md#layout-rule) keeps the two-city
+archive tests in the parent so they can use the compiler's bounded feature
+workers. Up to two workers run the independent validation modules alongside
+them. Keep both selection snapshots and all materialization locks.
+Check waits for all three suites before running
+twin and native verification one at a time. A failure prevents later stages
+and receipt acceptance. Each required suite must pass exactly once.
+Overlapping suite durations cannot be added to measure Check wall time.
+
 The native suite uses the World-owned
 [cold verification host](../../../scripts/ue/world/test/integration/verify_native_realization.ps1):
 Entry map, normal rendering, isolated user-settings INI and queue-only exit.
+It uses the [local automation worker](../../../docs/testing/automation.md)
+with embedded Python disabled. The C++ tests still launch their external
+fixture generators. Tests requiring the editor interpreter need a separate
+host.
 Ambient diagnostic scene inputs refuse before dispatch. Input-dependent scene
 tests register only for explicit inputs; permanent saved-reload regressions
 remain in the common suite.
 The first native receipt is checked against its layer contracts before later
 projections or World legs. A refusal unwinds the existing restoration owner.
 Final cross-leg, reconstruction, locality and manifest comparisons remain required.
+
+When a leg requires both Terrain and saved Map and Building checks, one fresh
+rendered process loads that saved map once. Each owner emits its own receipt.
+Both must pass before the leg can continue. A leg requesting only one check
+runs it alone. Never reuse the writer, the pre-publication inventory or a
+reader from another leg as evidence of the current saved state.
+
 Saved Map and Building projections require their exact registered comparison
 revisions independently. A final validation refusal retains the completed
 execution envelope for diagnosis; its rejected receipt cannot admit a Matrix.
-Expectations describe the effective input, including retained refinements, and the
-producer's exact metric set. Zero-valued diagnostics remain contract values.
+
+`expected_features` pins the base compilation. Before taking the generated-content
+lock and again at completion, Matrix checks that count against the authenticated
+base. The compiler verifies the selected result and every materialized output,
+including Terrain and feature bytes. World counts each feature once
+in its owning cell. References from other cells add no features. `expected_layers`
+describes this effective input and the producer's exact metrics, including zeros.
+
+When a refinement is selected, full replay verifies the incremental compile
+against the same base before sending the selected result to Unreal again.
+Otherwise Unreal receives the incremental compile directly. Every accepted
+realization receipt must identify its exact input by digest.
 
 Each `run` verifies and pins that same accepted check receipt and refuses
 it if any covered code, package/world script, contract, or test changed
@@ -312,11 +384,21 @@ accepted Matrix evidence never leaves candidate UE packages in the worktree.
 `accept` requires one accepted territory Matrix with a current common check receipt, then
 audits the enrolled production tree, packages once, verifies the exact IoStore
 entry, runs the packaged rendered gate, and audits the unchanged tree again.
-Receipts are written under
-`Saved/Validation/WorldPipeline/<operation-id>/result.json`; disposable work
-stays under `tmp/world/end_to_end_validation/`. Each invocation prunes only
-its own evidence kind to five receipts and its own disposable Matrix work to
-two runs. It never sweeps another tool's `tmp/` ownership.
+
+Keep the Matrix and its original Check receipt together through acceptance.
+[Acceptance](app/acceptance.py) verifies the recorded Check path, file
+digest and current contract. A later Check cannot refresh an older Matrix.
+If the original receipt is missing, changed or stale, select the
+[required gates](../../../docs/testing/world_pipeline_layers.md#fresh-agent-route)
+from the commit before the earliest unaccepted change. Run the required
+Matrix with a current Check before claiming that proof again.
+
+Receipts live under `Saved/Validation/WorldPipeline/<operation-id>/result.json`.
+Before each Check or Matrix run, [the CLI](app/cli.py) keeps up to five
+previous run directories of that kind. Check and Matrix histories expire
+independently. A retained Matrix can therefore outlive its Check. This
+does not change enrolled geography or packages. Disposable Matrix work
+under `tmp/world/end_to_end_validation/` retains two runs.
 
 The supported `kazan_territory_v1.validation.json` Matrix binds the Mesh
 Terrain twin to both production cities and their exact generated-layer inventories.
@@ -341,13 +423,12 @@ Apply without propagating a content dirty unit to dependent layers. Enrollment
 cannot publish a current fingerprint over artifacts that the current producer
 did not refresh.
 
-The full territory Matrix also compiles the current production inputs and compares
-their geographic semantic contract with the promoted canonical authority used
-by Unreal. Grid/cell topology, coverage semantic hash, and every terrain and
-feature artifact hash must match exactly. Implementation-only provenance drift
-is recorded but does not force a new immutable authority generation when those
-semantics are unchanged; a real terrain, feature, grid, or population change
-rejects.
+Full replay compares fresh compilation with the promoted base. It checks grid
+and cell geometry, ownership, the coverage semantic hash and every terrain and
+feature artifact digest. A change to compiler or source lineage alone is recorded
+as provenance drift. The incremental report must identify the one terrain cell
+selected by the compiler's halo calculation and list every other cell exactly
+once as reused. Each reused cell must retain its manifest digest.
 
 Layered profiles also run a road-locality leg against one canonical cell that
 actually contains road data. The road layer and its declared dependent-layer
@@ -455,6 +536,7 @@ the planner's full L1, Matrix, promotion or packaged acceptance.
 | `app/refinement_target.py` | Current selected-child saved/cold/recovery acceptance over the immutable-base gate |
 | `app/completion.py` | Retained base/selected-target/actual-rollout handoff for final acceptance |
 | `app/completion_metadata.py` | Closed schema-only successor and exact producing-source equivalence |
+| `app/canonical_evidence.py` | Base replay, selected input identity and effective feature census |
 | `app/execution.py` | Profile matrices and owned map/material backup lifecycle |
 | `app/layered_validation.py` | Layer topology, dirty locality, and exact artifact evidence |
 | `app/enrollment.py` | Authenticated, locked L3 durable enrollment and audit |

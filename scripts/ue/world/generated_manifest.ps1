@@ -145,13 +145,25 @@ function Get-ProjectWorldArtifactKind {
     return 'other'
 }
 
-function Get-ProjectWorldScopeArtifactRecords {
+function Read-ProjectWorldArtifact {
+    param([Parameter(Mandatory = $true)][string]$FullPath)
+    try { $stream = [IO.File]::OpenRead($FullPath) }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $null }
+    try {
+        return @{
+            Length = $stream.Length
+            Digest = (Get-FileHash -InputStream $stream -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+        }
+    }
+    finally { $stream.Dispose() }
+}
+
+function Get-ProjectWorldScopeArtifactPaths {
     param(
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$ScopePaths
     )
     $repoPrefix = [System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
-    $records = [System.Collections.Generic.List[object]]::new()
     foreach ($scopePath in $ScopePaths) {
         if (-not (Test-Path -LiteralPath $scopePath)) { continue }
         $files = if (Test-Path -LiteralPath $scopePath -PathType Leaf) {
@@ -165,13 +177,22 @@ function Get-ProjectWorldScopeArtifactRecords {
             if (-not $full.StartsWith($repoPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
                 throw "Scope artifact escapes the repository: $full"
             }
-            $relative = $full.Substring($repoPrefix.Length).Replace('\', '/')
-            $records.Add([ordered]@{
-                path = $relative
-                kind = Get-ProjectWorldArtifactKind -RelativePath $relative
-                digest_kind = 'sha256'
-                digest = Get-ProjectWorldFileSha256 -Path $full
-            })
+            $full.Substring($repoPrefix.Length).Replace('\', '/')
+        }
+    }
+}
+
+function Get-ProjectWorldScopeArtifactRecords {
+    param(
+        [Parameter(Mandatory = $true)][string]$ProjectRoot,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$ScopePaths
+    )
+    $records = foreach ($relative in Get-ProjectWorldScopeArtifactPaths @PSBoundParameters) {
+        [ordered]@{
+            path = $relative
+            kind = Get-ProjectWorldArtifactKind -RelativePath $relative
+            digest_kind = 'sha256'
+            digest = Get-ProjectWorldFileSha256 -Path ([IO.Path]::Combine($ProjectRoot, $relative))
         }
     }
     return @($records | Sort-Object -Property { $_.path })
@@ -402,30 +423,32 @@ function Test-ProjectWorldScopeDrift {
     }
     $projectPrefix = [System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\', '/') +
         [System.IO.Path]::DirectorySeparatorChar
+    # Map roots include external actors owned by layers. Share reads only within this locked check.
+    $observed = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
     foreach ($scopeId in $ScopePathsById.Keys) {
         if (-not $ActiveSet.Manifests.Contains($scopeId)) { continue }
         $accepted = @{}
         foreach ($artifact in $ActiveSet.Manifests[$scopeId].artifacts) {
             $accepted[$artifact.path] = $artifact.digest
         }
-        foreach ($path in $accepted.Keys) {
-            $fullPath = [System.IO.Path]::GetFullPath((Join-Path $ProjectRoot $path.Replace('/', '\')))
-            if (-not $fullPath.StartsWith($projectPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
-                -not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
-                throw "Unowned or drifted generated content: accepted artifact missing for scope ${scopeId}: $path"
-            }
-            if ((Get-ProjectWorldFileSha256 -Path $fullPath) -ne $accepted[$path]) {
-                throw "Unowned or drifted generated content: artifact drifted in scope ${scopeId}: $path"
-            }
-        }
-        $current = Get-ProjectWorldScopeArtifactRecords `
-            -ProjectRoot $ProjectRoot -ScopePaths $ScopePathsById[$scopeId]
-        foreach ($record in $current) {
-            $path = [string]$record.path
+        $current = @(Get-ProjectWorldScopeArtifactPaths -ProjectRoot $ProjectRoot -ScopePaths $ScopePathsById[$scopeId])
+        foreach ($path in @($accepted.Keys) + $current) {
             if (-not $acceptedGlobally.ContainsKey($path)) {
                 throw "Unowned or drifted generated content: unowned artifact in scope ${scopeId}: $path"
             }
-            if ([string]$record.digest -ne $acceptedGlobally[$path]) {
+            $fullPath = [IO.Path]::GetFullPath([IO.Path]::Combine($projectPrefix, $path))
+            if (-not $fullPath.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Scope artifact escapes the repository: $path"
+            }
+            if (-not $observed.ContainsKey($fullPath)) {
+                $artifact = Read-ProjectWorldArtifact $fullPath
+                if ($null -eq $artifact) {
+                    throw "Unowned or drifted generated content: accepted artifact missing for scope ${scopeId}: $path"
+                }
+                $observed[$fullPath] = $artifact.Digest
+            }
+            if ($observed[$fullPath] -ne $acceptedGlobally[$path] -or
+                ($accepted.ContainsKey($path) -and $observed[$fullPath] -ne $accepted[$path])) {
                 throw "Unowned or drifted generated content: artifact drifted in scope ${scopeId}: $path"
             }
         }

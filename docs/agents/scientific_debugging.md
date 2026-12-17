@@ -1,7 +1,7 @@
 # Scientific Debugging
 
-Standing method for ALIS. Read this BEFORE changing behavior whenever reality contradicts
-a green gate, an acceptance surface turns out to be the wrong surface, or two
+Standing method for ALIS. Read this BEFORE changing behavior whenever a test result
+and observed product behavior disagree, the scope of a failing test is unclear, or two
 implementation hypotheses have been falsified.
 
 Landed 2026-08-17 after the Kazan flat-terrain incident, in which every structural gate
@@ -9,6 +9,22 @@ was green while the shipped terrain was completely flat. The rules below are gen
 from that failure; none of them are terrain-specific.
 
 Router: [docs/agents/canonical.md](canonical.md#evidence-driven-debugging).
+
+## When a test fails
+
+Start with the behavior the project promises. Check which configuration the
+affected consumer actually loads and which settings the test forces. Reproduce
+the reported symptom on the smallest representative input through that consumer.
+For asynchronous results, wait for the consumer's readiness signal within the
+test deadline. If the reported defect is late readiness, measure the delay
+itself. Vary one condition at a time to distinguish timing from a data defect.
+
+| What the evidence shows | What to change |
+|---|---|
+| The supported configuration fails at the consumer | Fix the owning project component and keep the reproduction as a regression. Follow the [engine extension policy](../architecture/principles.md#native-engine-first) if the failure involves Unreal. |
+| The supported configuration passes, and the common test measures a different behavior or runs too early | Correct the test setup or its readiness check. Keep the promised behavior in the common suite and demonstrate that a known-bad input still fails. |
+| Only an optional feature under evaluation fails | Keep its failing check available on explicit request. It blocks adoption of that feature. Once a supported configuration requires it, its regression belongs in common acceptance. |
+| The affected path or property has not been observed | Record what remains unverified and run the smallest check that can distinguish the causes. |
 
 ## 0. Current-engine native tools first
 

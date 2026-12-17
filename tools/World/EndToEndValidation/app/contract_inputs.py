@@ -29,6 +29,8 @@ CONTRACT_TREE_INPUTS = (
     ("Plugins/Systems/ProjectLoading/Source/ProjectLoading", SOURCE_SUFFIXES),
     ("Plugins/UI/ProjectUI/Source/ProjectUI", SOURCE_SUFFIXES),
     ("Plugins/Foundation/ProjectCore/Source", SOURCE_SUFFIXES),
+    ("Plugins/Foundation/ProjectMessaging/Source/ProjectMessaging", SOURCE_SUFFIXES),
+    ("Plugins/Resources/ProjectMesh/Source/ProjectMeshEditor", SOURCE_SUFFIXES),
     ("Plugins/Resources/ProjectObject/Source", SOURCE_SUFFIXES),
     ("Plugins/Gameplay/ProjectObjectCapabilities/Source", SOURCE_SUFFIXES),
 )
@@ -48,10 +50,9 @@ COMMON_TEST_PROFILE_IDS = frozenset({"kazan_territory_v1"})
 
 
 def _under(path: PurePosixPath, root: str) -> tuple[str, ...] | None:
-    try:
-        return path.relative_to(PurePosixPath(root)).parts
-    except ValueError:
-        return None
+    prefix = tuple(root.split("/"))
+    parts = path.parts
+    return parts[len(prefix):] if parts[:len(prefix)] == prefix else None
 
 
 def _is_producer_record(path: PurePosixPath) -> bool:

@@ -221,6 +221,17 @@ Describe "verified external action" {
 }
 
 Describe "native editor MCP probe" {
+    It "passes one startup argument to the native probe for a closed project" {
+        $probeDir = New-Item -ItemType Directory -Force (Join-Path $TestDrive "scripts\ue\update")
+        Set-Content (Join-Path $probeDir.FullName "probe_unreal_mcp.py") @(
+            "import sys"
+            "sys.exit(0 if sys.argv[4:] == ['--start-if-idle'] else 2)"
+        )
+        $phase = Get-UEUpdatePhases -RepoRoot $TestDrive -Plan @{ launcherRoot = $TestDrive } |
+            Where-Object Name -eq "restart-externals"
+        { & $phase.Verify } | Should -Not -Throw
+    }
+
     It "checks loopback configuration, editor identity and native discovery" {
         & python -m unittest discover -s (Join-Path $script:UpdateDir "test") -p test_native_mcp.py
         $LASTEXITCODE | Should -Be 0

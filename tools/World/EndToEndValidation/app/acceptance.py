@@ -11,9 +11,8 @@ and none of them is provable by prose:
    delegated owner token instead of self-acquiring.
 2. Provenance. A run ID typed on the command line is a label, not evidence.
    Each supplied run must actually be an accepted result for the expected
-   profile, and every active manifest's input_identity must be traceable to a
-   realization receipt inside those runs - otherwise the chain can certify
-   manifests built from inputs nobody gated.
+   profile. Geographic scopes bind to their realization receipts. Actor placements
+   bind independently to their audited source profile and the accepted map.
 3. Linkage and durability. The E2E runs, both durable audits, the package,
    the IoStore inspection, and the gate are joined in one schema-validated
    record, written atomically, and a REJECTED receipt is preserved on every
@@ -297,7 +296,7 @@ def verify_manifest_provenance(
 ) -> list[str]:
     """Bind each enrolled scope to the exact accepted leg that produced it.
 
-    A map-owned scope must match its leg's WHOLE identity tuple, selected by
+    A geographic scope must match its leg's whole identity tuple, selected by
     its own map_package - not merely carry hashes that exist somewhere in the
     accepted evidence. Only the existing host's authenticated material-adoption
     bridge permits a presentation-digest difference. The shared presentation scope owns no map, so its
@@ -355,6 +354,19 @@ def verify_manifest_provenance(
         record = leg_records.get(map_package)
         if record is None:
             problems.append(f"{scope_id} declares map package '{map_package}', which no accepted leg produced")
+            continue
+        if layer == "actor_placement":
+            consumers = scope.get("consumer_references") or []
+            owner = by_id.get(consumers[0], {}) if len(consumers) == 1 else {}
+            if owner.get("owning_layer") != "map" or owner.get("input_identity", {}).get("map_package") != map_package:
+                problems.append(f"{scope_id} does not belong to its accepted map")
+            current_profile = _digest_or_none(scope.get("current_actor_placement_profile_sha256"))
+            if current_profile is None or identity.get("actor_placement_profile_sha256") != current_profile:
+                problems.append(f"{scope_id} differs from its current actor placement profile")
+            if scope.get("generator_fingerprint_is_current") is not True:
+                problems.append(f"{scope_id} lacks a current actor placement producer")
+            if any(identity.get(field, "none") != "none" for field in IDENTITY_FIELDS):
+                problems.append(f"{scope_id} carries geographic inputs outside actor placement")
             continue
         if layer != "map" and identity.get("runtime_profile_sha256") != "none":
             problems.append(f"{scope_id}.runtime_profile_sha256 must be none for a generated layer")

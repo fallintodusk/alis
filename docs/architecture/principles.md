@@ -93,6 +93,11 @@ accepted manifest. The publishing contract determines who owns the asset.
 
 ## Native Engine First
 
+ALIS uses stock Unreal Engine for both Launcher and source builds. Use Epic's
+engine source, binaries and bundled plugins as supplied. Implement project fixes
+through configuration or public Unreal extension points in the ALIS component
+that owns the behavior.
+
 Maximum reuse of relevant out-of-box Unreal Engine capabilities is mandatory.
 This includes Beta and Experimental plugins, expressions, functions, toolsets,
 generation, caching, streaming, and profiling facilities. Their maturity label
@@ -107,7 +112,8 @@ Before implementing a custom equivalent or extending one to solve a new gap:
    for tuning over repeated C++ changes and rebuilds.
 3. Reuse the suitable native facility inside the existing owning black box.
    Keep project authority, public contracts, dependency locality, and recovery intact.
-4. If custom work is necessary, record the concrete unmet requirement, native
+4. For a suspected defect, first [check which supported behavior fails](../agents/scientific_debugging.md#when-a-test-fails).
+   If custom work is necessary, record the concrete unmet requirement, native
    candidates considered, evidence of their limitation, and smallest required
    project extension in the change artifact. A preference for familiar custom code
    or an untested performance claim is insufficient.

@@ -34,7 +34,13 @@ struct FProjectWorldBuildingRejection
 
 struct FProjectWorldBuildingMeshBuildResult
 {
-    struct FEmission { FString FeatureId; int32 FirstTriangle = 0; int32 TriangleCount = 0; };
+    struct FEmission
+    {
+        FString FeatureId;
+        int32 FirstTriangle = 0;
+        int32 TriangleCount = 0;
+        double BaseMeters = 0;
+    };
 	FMeshDescription MeshDescription;
 	FVector ActorOrigin = FVector::ZeroVector;
 	FString SemanticDigest;

@@ -51,12 +51,7 @@ namespace ProjectWorldBuildingVerifyProjection
 				Meshes.AddUnique(Component->GetStaticMesh());
 			}
 		}
-		for (const UStaticMesh* Mesh : Meshes)
-		{
-			FProjectWorldProjectionRecord& Record = Projection.Add(
-				TEXT("mesh"), ProjectWorldProjection::RootRelative(Mesh->GetOutermost()->GetName(), Scope.ArtifactRoot));
-			ProjectWorldProjection::AddStaticMesh(Record, *Mesh, Scope.ArtifactRoot);
-		}
+		ProjectWorldProjection::AddStaticMeshes(Projection, Meshes, Scope.ArtifactRoot);
 		return true;
 	}
 

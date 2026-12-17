@@ -12,31 +12,31 @@
 			"pattern_id": "project_road_aggregate",
 			"pattern_object_path": "/ProjectTexture/Patterns/Aggregate/DA_ProjectRoadAggregate.RT_ProjectRoadSignals",
 			"pattern_output_contract": "aggregate_signals_normal_v1",
-			"pattern_semantic_identity": "c0be421c57d3a5d87e43d3b9634048461bc9677977446bf6d344b92d7a6f04e7",
-			"pattern_package_sha256": "9220edfa256559d5ad71928d0e5d1e8e4c00140867cae9cf181964cd2b0ddc12",
+			"pattern_semantic_identity": "9244a6eb62ff820100e750252bc08bd22b3260aa3b1ce72d1177fd21cb088ad1",
+			"pattern_package_sha256": "b34b4ebe7b3ec0e903aef7f36767e66f1cd0d6b42653083041f8ee39ff339182",
 			"output_object_path": "/ProjectMaterial/Surfaces/Aggregate/M_ProjectAggregateSurface.M_ProjectAggregateSurface",
-			"semantic_identity": "45301107a3d2d839d2009a2698aa57675d7a2ad2b15a371b0762f51b4ff92345",
-			"package_sha256": "a51d4c1c29dfbf43219c0ee4fd196bc3dba07e1e9dcbee5ab06fe92ee9ea5187",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "a7471632cc60e395a8abb9ea9999f7f3dbf58a253daaa70dec8da02b9615ef56",
+			"package_sha256": "e2cd5bbb6b89e7faabcbf13160476e2376a26b236016f1ee425568423ca8c6c4",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Aggregate/M_ProjectAggregateTriplanar.surface.json",
-			"recipe_sha256": "8c82950db13e18ccefbb907c79c72723e08f209e4d1bebe3d3a97606e6e60bf9",
-			"recipe_source_sha256": "add850a0afa30097d36378ec052f991341e4c6d076799a7e84d57cac66f2fc0b",
+			"recipe_sha256": "f148ca04621ffbeb75622c6ae370776454e25c8943c596f63750e1bfedc8d513",
+			"recipe_source_sha256": "4a2f3a34bbc08ce8e12548c4f1e227e3abeabe74f49deceeb88c6e97b4df5a24",
 			"family": "surface_substrate",
 			"archetype": "aggregate_metric",
 			"compiler_version": "8",
 			"pattern_id": "project_concrete_aggregate",
 			"pattern_object_path": "/ProjectTexture/Patterns/Aggregate/DA_ProjectConcreteAggregate.RT_ProjectConcreteSignals",
 			"pattern_output_contract": "aggregate_signals_normal_v1",
-			"pattern_semantic_identity": "7fe5f093b722ded69455d80e5c6fa1ef21a461343aabc55a3d6177120e3f2698",
-			"pattern_package_sha256": "b8df2779bb3ef9f1e0c912ffaf549cd42e805cb6b82643b38d260a84d5222afb",
+			"pattern_semantic_identity": "f5a73c9acdc5d7beb06f55d2cd1e25302bb0e13596e69018d5ecc74ed7870dfc",
+			"pattern_package_sha256": "790d414f41906c99c34e470a787b8390463b822f7cdea58917203ec9957df6a8",
 			"output_object_path": "/ProjectMaterial/Surfaces/Aggregate/M_ProjectAggregateTriplanar.M_ProjectAggregateTriplanar",
-			"semantic_identity": "58151e562100b248fad7bff5f30a3e048851572e2df7d8be7f6fddc4c84acd41",
-			"package_sha256": "410baf12e08274dd9c3bf4f8bd50d59c8967bce46993348a61b9c9505be76b97",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "157704b2a713a8f5d000f1f1c784ba1b19c17365ed2291ce80fa394db70c02ca",
+			"package_sha256": "0d2072a49cb2fe167218c48d17df3df76c4d51134a5fb8d45ee4e3a1e391168f",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Aggregate/MI_ProjectAsphalt_Default.surface.json",
@@ -49,15 +49,15 @@
 			"pattern_id": "project_road_aggregate",
 			"pattern_object_path": "/ProjectTexture/Patterns/Aggregate/DA_ProjectRoadAggregate.RT_ProjectRoadSignals",
 			"pattern_output_contract": "aggregate_signals_normal_v1",
-			"pattern_semantic_identity": "c0be421c57d3a5d87e43d3b9634048461bc9677977446bf6d344b92d7a6f04e7",
-			"pattern_package_sha256": "9220edfa256559d5ad71928d0e5d1e8e4c00140867cae9cf181964cd2b0ddc12",
+			"pattern_semantic_identity": "9244a6eb62ff820100e750252bc08bd22b3260aa3b1ce72d1177fd21cb088ad1",
+			"pattern_package_sha256": "b34b4ebe7b3ec0e903aef7f36767e66f1cd0d6b42653083041f8ee39ff339182",
 			"dependency_object_path": "/ProjectMaterial/Surfaces/Aggregate/M_ProjectAggregateSurface.M_ProjectAggregateSurface",
-			"dependency_package_sha256": "a51d4c1c29dfbf43219c0ee4fd196bc3dba07e1e9dcbee5ab06fe92ee9ea5187",
+			"dependency_package_sha256": "e2cd5bbb6b89e7faabcbf13160476e2376a26b236016f1ee425568423ca8c6c4",
 			"output_object_path": "/ProjectMaterial/Surfaces/Aggregate/MI_ProjectAsphalt_Default.MI_ProjectAsphalt_Default",
-			"semantic_identity": "f589a0171652121537520c36347f2856a41518898177184501c69b29d4e98102",
-			"package_sha256": "efdaf9fbe7c3cbd36059b3e3175adda5d1cb519a399d815c43ff68f02ae93f18",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "2b8120e90e21599fe50c55ace7745de6de1c1bf574283bbcfa8372c336f208bf",
+			"package_sha256": "6189277a0a37b02175167a88a045a083e380f002723244a994339533621356eb",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Aggregate/MI_ProjectConcrete_Default.surface.json",
@@ -70,15 +70,15 @@
 			"pattern_id": "project_concrete_aggregate",
 			"pattern_object_path": "/ProjectTexture/Patterns/Aggregate/DA_ProjectConcreteAggregate.RT_ProjectConcreteSignals",
 			"pattern_output_contract": "aggregate_signals_normal_v1",
-			"pattern_semantic_identity": "7fe5f093b722ded69455d80e5c6fa1ef21a461343aabc55a3d6177120e3f2698",
-			"pattern_package_sha256": "b8df2779bb3ef9f1e0c912ffaf549cd42e805cb6b82643b38d260a84d5222afb",
+			"pattern_semantic_identity": "f5a73c9acdc5d7beb06f55d2cd1e25302bb0e13596e69018d5ecc74ed7870dfc",
+			"pattern_package_sha256": "790d414f41906c99c34e470a787b8390463b822f7cdea58917203ec9957df6a8",
 			"dependency_object_path": "/ProjectMaterial/Surfaces/Aggregate/M_ProjectAggregateTriplanar.M_ProjectAggregateTriplanar",
-			"dependency_package_sha256": "410baf12e08274dd9c3bf4f8bd50d59c8967bce46993348a61b9c9505be76b97",
+			"dependency_package_sha256": "0d2072a49cb2fe167218c48d17df3df76c4d51134a5fb8d45ee4e3a1e391168f",
 			"output_object_path": "/ProjectMaterial/Surfaces/Aggregate/MI_ProjectConcrete_Default.MI_ProjectConcrete_Default",
-			"semantic_identity": "7760f6ec6fead90c1e073e132898e88c3dbf48a73d6c909f2d3663bc71a87003",
-			"package_sha256": "61ae632aea3434232f5f7f5dc998c9a9a079eb6066373241c7985bf2c29d1f29",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "2ea9dadd0cd9dbf9f09dd806c2853032e9b5d31babfa148c14f0e12d53da509a",
+			"package_sha256": "0df92bc71ae8ed451fbec29394bae06d1d94be3e77d8f00c35088d74c273cfe3",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Object/M_ProjectMetricSurface.surface.json",
@@ -90,13 +90,13 @@
 			"pattern_id": "project_terrain_structure",
 			"pattern_object_path": "/ProjectTexture/Patterns/Terrain/DA_ProjectTerrainStructureCatalog.RT_ProjectTerrainStructure",
 			"pattern_output_contract": "surface_structure_rgb_v1",
-			"pattern_semantic_identity": "99c82ca2da7a8e6aa34a2680023b8a29b7cfbf4b03c4fdccecd579688f7451d6",
-			"pattern_package_sha256": "b1a188d4303887e062e797ad2c95f2955df49595007c5d2fc2c6772f054cfe91",
+			"pattern_semantic_identity": "63821fa46dec6231074b8d0756ece6e4590d15583266fc0bc8f57a89125d6208",
+			"pattern_package_sha256": "8c1e818c2c2e3d2e9cd96734909c7b033e05771edffb11982d0b0fb7371f253f",
 			"output_object_path": "/ProjectMaterial/Surfaces/Object/M_ProjectMetricSurface.M_ProjectMetricSurface",
-			"semantic_identity": "8101b165606f097f815ceb859d813ad45c473b6d5c57ba30d058b6e7e10e2c4c",
-			"package_sha256": "6d32cfe6a68750310b54dfd82b70b22627a3c6b557f89bec7797e168ea1eae91",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "6e531147fa9420c96c3448fbd18618a47bd8fd80711523c1822ae5ce6df19b95",
+			"package_sha256": "ab106cddc4d72db4eac91ff5cc3aea52e1c567992c9b0c22a3d8e1c0e9c9ed1f",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Object/MI_ProjectMetricCube.surface.json",
@@ -109,15 +109,15 @@
 			"pattern_id": "project_terrain_structure",
 			"pattern_object_path": "/ProjectTexture/Patterns/Terrain/DA_ProjectTerrainStructureCatalog.RT_ProjectTerrainStructure",
 			"pattern_output_contract": "surface_structure_rgb_v1",
-			"pattern_semantic_identity": "99c82ca2da7a8e6aa34a2680023b8a29b7cfbf4b03c4fdccecd579688f7451d6",
-			"pattern_package_sha256": "b1a188d4303887e062e797ad2c95f2955df49595007c5d2fc2c6772f054cfe91",
+			"pattern_semantic_identity": "63821fa46dec6231074b8d0756ece6e4590d15583266fc0bc8f57a89125d6208",
+			"pattern_package_sha256": "8c1e818c2c2e3d2e9cd96734909c7b033e05771edffb11982d0b0fb7371f253f",
 			"dependency_object_path": "/ProjectMaterial/Surfaces/Object/M_ProjectMetricSurface.M_ProjectMetricSurface",
-			"dependency_package_sha256": "6d32cfe6a68750310b54dfd82b70b22627a3c6b557f89bec7797e168ea1eae91",
+			"dependency_package_sha256": "ab106cddc4d72db4eac91ff5cc3aea52e1c567992c9b0c22a3d8e1c0e9c9ed1f",
 			"output_object_path": "/ProjectMaterial/Surfaces/Object/MI_ProjectMetricCube.MI_ProjectMetricCube",
-			"semantic_identity": "ecdad94e567bda06e4ecaf099322a5eddb51fc198db2edecf0b2cfcd38d6adb1",
-			"package_sha256": "df41415d1ed3c3f87af917b98d5141af8abd2cc5360e7301034cb03a88b2c605",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "40ffa10cd7e0616e9cc1c3d251d10496f591773556057ff2c90db8c183331acd",
+			"package_sha256": "8a204bb35d0dc542499ccaee82d5afc2e7ff9cea50f2c10bf5583577336ff3e7",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Terrain/M_ProjectTerrain.surface.json",
@@ -129,14 +129,14 @@
 			"pattern_id": "project_ground_compacted",
 			"pattern_object_path": "/ProjectTexture/Patterns/Ground/DA_ProjectGroundCompacted.RT_ProjectGroundStructure",
 			"pattern_output_contract": "soil_structure_normal_masks_v1",
-			"pattern_semantic_identity": "43c76876aa81d8882002a9468a2ad2e4625da6dd7af1d86ac559f0f68f127d30",
-			"pattern_package_sha256": "5560ae3d0082ade293018ad60a2b3a06f486d4a05437364eb9f208ab22824320",
-			"terrain_layout_receipt_sha256": "124aef29d3b1162a7af77dc0679b91aa9e40594dc8300c79b48871f979c3ac9c",
+			"pattern_semantic_identity": "1ef1b872a81b3712337e5e8f9f033390ab514eb5ef9cedb5260baed6b7247720",
+			"pattern_package_sha256": "9ff8f2160d7450400999c164ce5638a33113e1ad0b8f26204356b7ea440a7a48",
+			"terrain_layout_receipt_sha256": "bebc7d2223d031c5a3db0d47ecfecc03c2ae03fa00364af9839a4db3d692c96b",
 			"output_object_path": "/ProjectMaterial/Surfaces/Terrain/M_ProjectTerrain.M_ProjectTerrain",
-			"semantic_identity": "d80fff21c547bb3606b9c4b8b53135343b0dcf35a3c3d13f5ade9f9be2c89c86",
-			"package_sha256": "698e3af16066df92ef1008516a6c7d69e3df6606168c9706084b77a04bcfbad8",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "8908995dcbc8b7f8c4f741c8fc59f6bdae54f20e0a7dc5818e261e273f539b77",
+			"package_sha256": "c980830a54c8fa39ba67c03ca56db26a3bd1ed505f574d438020139a062e246f",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Terrain/MI_ProjectTerrain_Default.surface.json",
@@ -149,16 +149,16 @@
 			"pattern_id": "project_ground_compacted",
 			"pattern_object_path": "/ProjectTexture/Patterns/Ground/DA_ProjectGroundCompacted.RT_ProjectGroundStructure",
 			"pattern_output_contract": "soil_structure_normal_masks_v1",
-			"pattern_semantic_identity": "43c76876aa81d8882002a9468a2ad2e4625da6dd7af1d86ac559f0f68f127d30",
-			"pattern_package_sha256": "5560ae3d0082ade293018ad60a2b3a06f486d4a05437364eb9f208ab22824320",
+			"pattern_semantic_identity": "1ef1b872a81b3712337e5e8f9f033390ab514eb5ef9cedb5260baed6b7247720",
+			"pattern_package_sha256": "9ff8f2160d7450400999c164ce5638a33113e1ad0b8f26204356b7ea440a7a48",
 			"dependency_object_path": "/ProjectMaterial/Surfaces/Terrain/M_ProjectTerrain.M_ProjectTerrain",
-			"dependency_package_sha256": "698e3af16066df92ef1008516a6c7d69e3df6606168c9706084b77a04bcfbad8",
-			"terrain_layout_receipt_sha256": "124aef29d3b1162a7af77dc0679b91aa9e40594dc8300c79b48871f979c3ac9c",
+			"dependency_package_sha256": "c980830a54c8fa39ba67c03ca56db26a3bd1ed505f574d438020139a062e246f",
+			"terrain_layout_receipt_sha256": "bebc7d2223d031c5a3db0d47ecfecc03c2ae03fa00364af9839a4db3d692c96b",
 			"output_object_path": "/ProjectMaterial/Surfaces/Terrain/MI_ProjectTerrain_Default.MI_ProjectTerrain_Default",
-			"semantic_identity": "0669c332c11117d94bd13b39e6efe42f7bdec58bd1d0bd397563d01eed6664c7",
-			"package_sha256": "eab042e1b5a8d8fd8cc874c4e99056cb654fb0a294fe9ec0f317ef5bcd51e612",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "8e9888e4ec0482cbd1ddca834115bc141a11b9c3e937122af8f0922f3013d1f4",
+			"package_sha256": "87e71e8fce7acc61600b5bcdefb21ebdae35aba489696788b15419ebe2af7b35",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Water/M_ProjectWaterSurface.surface.json",
@@ -175,10 +175,10 @@
 				"/Water/Textures/Normals/T_Water_TilingNormal_With_Height_02_Softened.T_Water_TilingNormal_With_Height_02_Softened": "4365c821a4edbfe40ae596971484bb4481bc3d7c1ec4035bd3756b86d09176db"
 			},
 			"output_object_path": "/ProjectMaterial/Surfaces/Water/M_ProjectWaterSurface.M_ProjectWaterSurface",
-			"semantic_identity": "b79cfd2522eb2c6c031c816ba4adcaea3eadfc90726f77cdc02b55a40aed2637",
-			"package_sha256": "c590900e68381f894172d8eaa8b35e280a5075f8558a371e4d4f26dd69e9f851",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "69801ba7ca860087038be6d8e2f8faaff4c51ea2f48f8252344052347ec6e52b",
+			"package_sha256": "b77b45a5ff71ad57f32b278446bd1bcb8655d6af3491838c8521968f3ef79f61",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Water/MI_ProjectRiverCalm_Default.surface.json",
@@ -196,12 +196,12 @@
 				"/Water/Textures/Normals/T_Water_TilingNormal_With_Height_02_Softened.T_Water_TilingNormal_With_Height_02_Softened": "4365c821a4edbfe40ae596971484bb4481bc3d7c1ec4035bd3756b86d09176db"
 			},
 			"dependency_object_path": "/ProjectMaterial/Surfaces/Water/M_ProjectWaterSurface.M_ProjectWaterSurface",
-			"dependency_package_sha256": "c590900e68381f894172d8eaa8b35e280a5075f8558a371e4d4f26dd69e9f851",
+			"dependency_package_sha256": "b77b45a5ff71ad57f32b278446bd1bcb8655d6af3491838c8521968f3ef79f61",
 			"output_object_path": "/ProjectMaterial/Surfaces/Water/MI_ProjectRiverCalm_Default.MI_ProjectRiverCalm_Default",
-			"semantic_identity": "c67ebe7ec65ff478cce00e999bd06a2d6b9feea1da20e579360de05c52bf5841",
-			"package_sha256": "1405eea9e16adcd90b0691e664f4aed8d615e78ed70d7ed6753d4264e5e8aebb",
-			"compiler_fingerprint": "8c4edf48fa92c3fdaf3592d1f24772c89cbf8bdcbf76c5efb32f5ba2d4eef420",
-			"engine_compatibility": "5.8"
+			"semantic_identity": "12d4571e852bee2dfd3c61b1a943703dc514c358df294bdebf028ddab0fe25f0",
+			"package_sha256": "c827395c0524e94312a6ca18b922dc2135a3b134d5e011b0052192dd6ce76995",
+			"compiler_fingerprint": "64606db42b78e41e8476c752daf640946b1ed4578429d62118c87e1344fb22c9",
+			"engine_compatibility": "5.9"
 		}
 	]
 }

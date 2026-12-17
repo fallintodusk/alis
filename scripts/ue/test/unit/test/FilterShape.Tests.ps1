@@ -39,9 +39,38 @@ Describe 'Dev-loop exact filter recognition' {
         foreach ($filter in @(
             'ProjectIntegrationTests.UI',
             'ProjectIntegrationTests.UI.*',
+            'Project.World.Area.Test+Project.World.Area.Other',
+            '^Project.World.Area.Test$',
             'Project.World.Realization.Runtime.RouteCollision;Project.World.Realization.Runtime.ProfileContract',
             'Group:World')) {
             (Test-ExactFilter -Filter $filter).IsExact | Should -BeFalse
         }
+    }
+}
+
+Describe 'Test source traversal' {
+    BeforeEach {
+        $scratch = Join-Path (Get-TestRepoRoot) ('tmp/test/source/' + [guid]::NewGuid().ToString('N'))
+        $testRoot = Join-Path $scratch 'Plugins/Fixture/Source/ExampleTests'
+        New-Item -ItemType Directory -Force "$testRoot/Hidden", "$testRoot/Private/Tests" | Out-Null
+        $script:TestSourceBlobCache = $null
+        Mock Get-TestRepoRoot { $scratch }
+    }
+
+    It 'reads nested tests once and excludes hidden files, directories and reparse points' {
+        Set-Content "$testRoot/Private/Tests/Test.cpp" 'visible'
+        Set-Content "$testRoot/Hidden/Ignore.cpp" 'hidden'
+        Set-Content "$testRoot/Ignore.h" 'hidden'
+        (Get-Item "$testRoot/Hidden").Attributes = 'Hidden'
+        (Get-Item "$testRoot/Ignore.h").Attributes = 'Hidden'
+        (Get-TestSourceBlob).Trim() | Should -Be 'visible'
+        ($script:ExcludedSourceAttributes -band [IO.FileAttributes]::ReparsePoint) | Should -Be ([IO.FileAttributes]::ReparsePoint)
+    }
+
+    It 'refuses a partial lookup when a test file cannot be read' {
+        $file = [IO.File]::Open("$testRoot/Locked.cpp", 'CreateNew', 'Write', 'None')
+        try { { Get-TestSourceBlob } | Should -Throw }
+        finally { $file.Dispose() }
+        $script:TestSourceBlobCache | Should -BeNullOrEmpty
     }
 }

@@ -41,6 +41,7 @@ $projectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $world
 $wrapper = Join-Path $worldRoot 'realize_canonical_world.ps1'
 . (Join-Path $worldRoot 'generated_content_transaction.ps1')
 . (Join-Path $worldRoot 'generated_manifest.ps1')
+. (Join-Path $PSScriptRoot 'realization_locality.ps1')
 
 function Resolve-ProjectPath {
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -90,25 +91,6 @@ function Get-ProjectWorldIntegrationDigest {
     }
 }
 
-function Get-ProjectWorldLayerSemanticDigest {
-    param([Parameter(Mandatory = $true)][object]$Result)
-
-    $records = [System.Collections.Generic.List[string]]::new()
-    foreach ($inventory in @($Result.layer_inventories | Sort-Object layer_id)) {
-        foreach ($artifact in @($inventory.artifacts | Sort-Object path)) {
-            $records.Add("$($inventory.layer_id)|$($artifact.path)|$($artifact.semantic_sha256)")
-        }
-    }
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes(($records -join "`n"))
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        return ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        $sha.Dispose()
-    }
-}
-
 function Get-ProjectWorldIntegrationLayer {
     param(
         [Parameter(Mandatory = $true)][object]$Result,
@@ -119,53 +101,6 @@ function Get-ProjectWorldIntegrationLayer {
     Assert-ProjectWorldIntegration -Condition ($matches.Count -eq 1) `
         -Message "Expected one layer inventory: $LayerId"
     return $matches[0]
-}
-
-function Get-ProjectWorldIntegrationFileHashes {
-    param([Parameter(Mandatory = $true)][object[]]$Artifacts)
-
-    $hashes = @{}
-    foreach ($artifact in $Artifacts) {
-        $path = Resolve-ProjectPath -Path ([string]$artifact.path)
-        Assert-ProjectWorldIntegration -Condition (
-            $path.StartsWith($projectRoot, [System.StringComparison]::OrdinalIgnoreCase) -and
-            (Test-Path -LiteralPath $path -PathType Leaf)) `
-            -Message "Layer artifact is unavailable: $path"
-        $hashes[[string]$artifact.path] =
-            (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-    }
-    return $hashes
-}
-
-function Get-ProjectWorldChangedHashPaths {
-    param(
-        [Parameter(Mandatory = $true)][hashtable]$Before,
-        [Parameter(Mandatory = $true)][hashtable]$After
-    )
-
-    Assert-ProjectWorldIntegration -Condition (
-        @($Before.Keys | Where-Object { -not $After.ContainsKey($_) }).Count -eq 0 -and
-        @($After.Keys | Where-Object { -not $Before.ContainsKey($_) }).Count -eq 0) `
-        -Message 'Layer artifact paths changed during a package-local update.'
-    return @($Before.Keys | Where-Object { $Before[$_] -cne $After[$_] } | Sort-Object)
-}
-
-function Get-ProjectWorldIntegrationScopeEntry {
-    param(
-        [Parameter(Mandatory = $true)][object]$ActiveSet,
-        [Parameter(Mandatory = $true)][string]$ScopeId
-    )
-
-    $entries = @($ActiveSet.Record.scopes | Where-Object { $_.scope_id -ceq $ScopeId })
-    Assert-ProjectWorldIntegration -Condition (
-        $entries.Count -eq 1 -and $ActiveSet.Manifests.Contains($ScopeId)) `
-        -Message "Expected one active scope: $ScopeId"
-    return [pscustomobject]@{
-        scope_id = [string]$entries[0].scope_id
-        manifest_path = [string]$entries[0].manifest_path
-        manifest_sha256 = [string]$entries[0].manifest_sha256
-        generation = [int]$ActiveSet.Manifests[$ScopeId].generation
-    }
 }
 
 $compileResultPath = Resolve-ProjectPath -Path $CompileResult
@@ -186,6 +121,11 @@ if ($ProvePackageLocality) {
 }
 $mapPackage = [string]$realization.map_package
 $roots = Resolve-ProjectWorldDataRoots -ProjectRoot $projectRoot -PluginName $worldDataPlugin
+$mapPaths = @{
+    ContentRoot = $roots.ContentRoot
+    MapPackage = $mapPackage
+    GeneratedPackageRoot = $roots.GeneratedPackageRoot
+}
 $runId = [System.Guid]::NewGuid().ToString('N')
 $evidenceBucket = if ($isProductionIsolation) { '3a-territory-isolation' } else { '3-core-lifecycle' }
 $evidenceRoot = Join-Path $projectRoot "Saved\Validation\WorldRealization\$evidenceBucket\$runId"
@@ -210,6 +150,7 @@ $contentLock = $null
 $snapshotRecords = @()
 $packageLocality = $null
 $packageLocalityProof = $null
+$elapsed = [ordered]@{}
 
 function Invoke-ProjectWorldIntegrationRun {
     param(
@@ -219,7 +160,7 @@ function Invoke-ProjectWorldIntegrationRun {
         [string[]]$ExtraArguments = @()
     )
 
-    $evidencePath = Join-Path $evidenceRoot "$Name.json"
+    $evidencePath = Join-Path $evidenceRoot "$Name/result.json"
     $arguments = @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $wrapper,
         '-CompileResult', $RunCompileResult,
@@ -240,8 +181,10 @@ function Invoke-ProjectWorldIntegrationRun {
         )
     }
     $arguments += $ExtraArguments
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     & $powerShellExe @arguments | Out-Host
     $exitCode = $LASTEXITCODE
+    $elapsed[$Name] = [Math]::Round($clock.Elapsed.TotalSeconds, 3)
     $result = if (Test-Path -LiteralPath $evidencePath -PathType Leaf) {
         Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
     }
@@ -251,129 +194,72 @@ function Invoke-ProjectWorldIntegrationRun {
     return [pscustomobject]@{ ExitCode = $exitCode; Path = $evidencePath; Result = $result }
 }
 
-function Invoke-ProjectWorldPackageLocalityProof {
-    param(
-        [Parameter(Mandatory = $true)][object]$BaseResult,
-        [Parameter(Mandatory = $true)][object]$BaseActive,
-        [Parameter(Mandatory = $true)][object]$Variants
-    )
-
-    $baseTerrain = Get-ProjectWorldIntegrationLayer -Result $BaseResult -LayerId 'terrain'
-    $baseWater = Get-ProjectWorldIntegrationLayer -Result $BaseResult -LayerId 'water'
-    $mapScopeId = Get-ProjectWorldMapScopeId `
-        -MapPackage $mapPackage -GeneratedPackageRoot $roots.GeneratedPackageRoot
-    $mapRelative = $mapPackage.Substring($roots.MountRoot.Length).Replace(
-        '/', [System.IO.Path]::DirectorySeparatorChar)
-    $mapPath = Join-Path $roots.ContentRoot ($mapRelative + '.umap')
-    $baseTerrainHashes = Get-ProjectWorldIntegrationFileHashes -Artifacts $baseTerrain.artifacts
-
-    $terrainRun = Invoke-ProjectWorldIntegrationRun `
-        -Name '03a-genuine-terrain-change' -Mode Apply `
-        -RunCompileResult ([string]$Variants.terrain_compile_result)
-    Assert-ProjectWorldIntegration -Condition (
-        $terrainRun.ExitCode -eq 0 -and $terrainRun.Result.status -ceq 'accepted') `
-        -Message 'Genuine one-cell terrain Apply did not commit.'
-    $terrainInventory = Get-ProjectWorldIntegrationLayer -Result $terrainRun.Result -LayerId 'terrain'
-    Assert-ProjectWorldIntegration -Condition (
-        @($terrainInventory.final_dirty_units).Count -eq 1 -and
-        [string]$terrainInventory.final_dirty_units[0] -ceq [string]$Variants.terrain_changed_cell_id) `
-        -Message 'Genuine terrain change did not select exactly its canonical cell.'
-
-    $terrainHashes = Get-ProjectWorldIntegrationFileHashes -Artifacts $terrainInventory.artifacts
-    $changedTerrainPaths = @(Get-ProjectWorldChangedHashPaths `
-        -Before $baseTerrainHashes -After $terrainHashes)
-    Assert-ProjectWorldIntegration -Condition ($changedTerrainPaths.Count -ge 1) `
-        -Message 'A genuine terrain change did not rewrite its Mesh Terrain artifacts.'
-
-    $cellId = [string]$Variants.terrain_changed_cell_id
-    $canonicalInput = @($terrainInventory.canonical_inputs | Where-Object { $_.unit_id -ceq $cellId })
-    Assert-ProjectWorldIntegration -Condition ($canonicalInput.Count -eq 1) `
-        -Message 'Changed terrain cell has no canonical input identity.'
-    $baseCanonicalInput = @($baseTerrain.canonical_inputs | Where-Object { $_.unit_id -ceq $cellId })
-    Assert-ProjectWorldIntegration -Condition (
-        $baseCanonicalInput.Count -eq 1 -and
-        [string]$baseCanonicalInput[0].sha256 -cne [string]$canonicalInput[0].sha256) `
-        -Message 'Changed terrain output has no changed canonical cell input.'
-
-    $terrainActive = Read-ProjectWorldActiveSet -ManifestRoot $manifestRoot -ProjectRoot $projectRoot
-    $baseTerrainScope = Get-ProjectWorldIntegrationScopeEntry `
-        -ActiveSet $BaseActive -ScopeId ([string]$baseTerrain.scope_id)
-    $terrainScope = Get-ProjectWorldIntegrationScopeEntry `
-        -ActiveSet $terrainActive -ScopeId ([string]$terrainInventory.scope_id)
-    $baseMapScope = Get-ProjectWorldIntegrationScopeEntry -ActiveSet $BaseActive -ScopeId $mapScopeId
-    $terrainMapScope = Get-ProjectWorldIntegrationScopeEntry -ActiveSet $terrainActive -ScopeId $mapScopeId
-    Assert-ProjectWorldIntegration -Condition (
-        [int]$terrainScope.generation -gt [int]$baseTerrainScope.generation -and
-        [string]$terrainScope.manifest_sha256 -cne [string]$baseTerrainScope.manifest_sha256) `
-        -Message 'Actual terrain semantics did not advance terrain authority.'
-    Assert-ProjectWorldIntegration -Condition (
-        [int]$terrainMapScope.generation -gt [int]$baseMapScope.generation -and
-        [string]$terrainMapScope.manifest_sha256 -cne [string]$baseMapScope.manifest_sha256) `
-        -Message 'Changed compile-result identity did not advance map-scope authority.'
-
-    $waterRun = Invoke-ProjectWorldIntegrationRun `
-        -Name '03b-genuine-water-only-change' -Mode Apply `
-        -RunCompileResult ([string]$Variants.water_compile_result)
-    Assert-ProjectWorldIntegration -Condition (
-        $waterRun.ExitCode -eq 0 -and $waterRun.Result.status -ceq 'accepted') `
-        -Message 'Genuine water-only Apply did not commit.'
-    $waterTerrain = Get-ProjectWorldIntegrationLayer -Result $waterRun.Result -LayerId 'terrain'
-    $waterInventory = Get-ProjectWorldIntegrationLayer -Result $waterRun.Result -LayerId 'water'
-    $sourceChangedWaterCells = @($Variants.water_changed_cell_ids | Sort-Object -Unique)
-    $expectedWaterCells = @($waterInventory.final_dirty_units | Sort-Object -Unique)
-    $actualWaterTerrainCells = @($waterTerrain.final_dirty_units | Sort-Object -Unique)
-    Assert-ProjectWorldIntegration -Condition (
-        ($actualWaterTerrainCells -join '|') -ceq ($expectedWaterCells -join '|') -and
-        $expectedWaterCells.Count -gt 0 -and
-        @($sourceChangedWaterCells | Where-Object { $_ -notin $expectedWaterCells }).Count -eq 0) `
-        -Message 'Water-only change did not select the same hydrologic terrain cells.'
-    $waterMapHash = (Get-FileHash -LiteralPath $mapPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    $waterTerrainHashes = Get-ProjectWorldIntegrationFileHashes -Artifacts $waterTerrain.artifacts
-    $changedWaterTerrainPaths = @(Get-ProjectWorldChangedHashPaths `
-        -Before $terrainHashes -After $waterTerrainHashes)
-    Assert-ProjectWorldIntegration -Condition ($changedWaterTerrainPaths.Count -gt 0) `
-        -Message 'Water-only change did not rewrite hydrologic terrain output.'
-    foreach ($waterCellId in $expectedWaterCells) {
-        $waterCellInput = @($waterTerrain.canonical_inputs | Where-Object {
-            [string]$_.unit_id -ceq $waterCellId
-        })
-        $priorCellInput = @($terrainInventory.canonical_inputs | Where-Object {
-            [string]$_.unit_id -ceq $waterCellId
-        })
-        Assert-ProjectWorldIntegration -Condition (
-            $waterCellInput.Count -eq 1 -and $priorCellInput.Count -eq 1 -and
-            [string]$waterCellInput[0].sha256 -cne [string]$priorCellInput[0].sha256) `
-            -Message "Hydrologic terrain cell input did not change: $waterCellId"
+function Get-ProjectWorldLocalityState($Result, $Active) {
+    $terrain = Get-ProjectWorldIntegrationLayer $Result 'terrain'
+    $water = Get-ProjectWorldIntegrationLayer $Result 'water'
+    $mapId = Get-ProjectWorldMapScopeId -MapPackage $mapPackage -GeneratedPackageRoot $roots.GeneratedPackageRoot
+    $map = $Active.Manifests[$mapId]
+    if ($map.input_identity.compile_result_sha256 -cne $Result.input_sha256) {
+        throw 'Map authority does not identify this geographic input.'
     }
-
-    $waterActive = Read-ProjectWorldActiveSet -ManifestRoot $manifestRoot -ProjectRoot $projectRoot
-    $waterTerrainScope = Get-ProjectWorldIntegrationScopeEntry `
-        -ActiveSet $waterActive -ScopeId ([string]$waterTerrain.scope_id)
-    $terrainWaterScope = Get-ProjectWorldIntegrationScopeEntry `
-        -ActiveSet $terrainActive -ScopeId ([string]$baseWater.scope_id)
-    $waterScope = Get-ProjectWorldIntegrationScopeEntry `
-        -ActiveSet $waterActive -ScopeId ([string]$waterInventory.scope_id)
-    $waterMapScope = Get-ProjectWorldIntegrationScopeEntry -ActiveSet $waterActive -ScopeId $mapScopeId
-    Assert-ProjectWorldIntegration -Condition (
-        [int]$waterTerrainScope.generation -gt [int]$terrainScope.generation -and
-        [string]$waterTerrainScope.manifest_sha256 -cne [string]$terrainScope.manifest_sha256) `
-        -Message 'Water-only change did not advance hydrologic terrain authority.'
-    Assert-ProjectWorldIntegration -Condition (
-        [int]$waterScope.generation -gt [int]$terrainWaterScope.generation -and
-        [string]$waterScope.manifest_sha256 -cne [string]$terrainWaterScope.manifest_sha256) `
-        -Message 'Actual water semantics did not advance water authority.'
-    Assert-ProjectWorldIntegration -Condition (
-        [int]$waterMapScope.generation -gt [int]$terrainMapScope.generation -and
-        [string]$waterMapScope.manifest_sha256 -cne [string]$terrainMapScope.manifest_sha256) `
-        -Message 'Water compile-result identity did not advance map-scope authority.'
-
-    return [pscustomobject]@{
-        TerrainCellId = $cellId
-        TerrainBasePath = [string]$expectedArtifacts[0].path
-        LogicalMapSha256 = $waterMapHash
-        TerrainManifestGeneration = [int]$terrainScope.generation
-        WaterManifestGeneration = [int]$waterScope.generation
+    $scopes = @{}
+    foreach ($id in $Active.Manifests.Keys) { $scopes[$id] = @() }
+    $scopes[$mapId] = @($layerPaths) + @(Get-ProjectWorldGeneratedPaths @mapPaths)
+    Test-ProjectWorldScopeDrift -ProjectRoot $projectRoot -ActiveSet $Active -ScopePathsById $scopes
+    $bytes = @{}
+    $semantics = @{}
+    foreach ($source in (Get-ProjectWorldSourceArtifacts $terrain)) {
+        $bytes.Add($source.path, (Get-ProjectWorldFileSha256 (Resolve-ProjectPath $source.path)))
+        $semantics.Add($source.path, $source.semantic_sha256)
     }
+    return @{
+        Terrain = $terrain
+        Water = $water
+        Bytes = $bytes
+        Semantics = $semantics
+        MapGeneration = $map.generation
+        TerrainGeneration = $Active.Manifests[$terrain.scope_id].generation
+        WaterGeneration = $Active.Manifests[$water.scope_id].generation
+    }
+}
+
+function Invoke-ProjectWorldLocalityEdit($Name, $Before, $InputPath, $TerrainCells, $WaterCells) {
+    $run = Invoke-ProjectWorldIntegrationRun -Name $Name -Mode Apply -RunCompileResult $InputPath
+    if ($run.ExitCode -or $run.Result.status -cne 'accepted' -or
+        $run.Result.input_sha256 -cne (Get-ProjectWorldFileSha256 $InputPath)) {
+        throw "Geographic edit failed: $Name"
+    }
+    $active = Read-ProjectWorldActiveSet -ManifestRoot $manifestRoot -ProjectRoot $projectRoot
+    $after = Get-ProjectWorldLocalityState $run.Result $active
+    Assert-ProjectWorldDirtyCells $after.Terrain $TerrainCells
+    Assert-ProjectWorldDirtyCells $after.Water $WaterCells
+    $changed = @(Compare-ProjectWorldTerrainSources $Before.Bytes $after.Bytes $TerrainCells.Count)
+    $semantic = @(Compare-ProjectWorldTerrainSources $Before.Semantics $after.Semantics $TerrainCells.Count)
+    if (($changed -join '|') -cne ($semantic -join '|') -or
+        $after.MapGeneration -le $Before.MapGeneration -or $after.TerrainGeneration -le $Before.TerrainGeneration) {
+        throw "Terrain package or authority drift: $Name"
+    }
+    $prior = @{}
+    $current = @{}
+    foreach ($row in $Before.Terrain.canonical_inputs) { $prior.Add($row.unit_id, $row.sha256) }
+    foreach ($row in $after.Terrain.canonical_inputs) { $current.Add($row.unit_id, $row.sha256) }
+    $cells = @(Compare-ProjectWorldTerrainSources $prior $current $TerrainCells.Count)
+    if (($cells -join '|') -cne (($TerrainCells | Sort-Object) -join '|')) {
+        throw "Changed Terrain inputs disagree with compiler: $Name"
+    }
+    $after.ChangedPaths = $changed
+    $after.Run = $run
+    return $after
+}
+
+function Get-ProjectWorldSavedTerrainHash($Run) {
+    $directory = Split-Path -Parent $Run.Path
+    $post = Get-Content -LiteralPath (Join-Path $directory 'terrain-postbuild-inventory.json') -Raw | ConvertFrom-Json
+    $projection = Join-Path $directory 'terrain-projection.json'
+    & (Join-Path $PSScriptRoot 'verify_terrain_projection.ps1') -Map $mapPackage -WorldDataPlugin $worldDataPlugin `
+        -CompileResult $compileResultPath -ExpectedCompileHash $Run.Result.input_sha256 -EvidencePath $projection `
+        -ExpectedBaseCount $Run.Result.canonical_cell_count -ExpectedSectionCount @($post.sections).Count | Out-Host
+    return (Get-Content -LiteralPath $projection -Raw | ConvertFrom-Json).terrain_projection_sha256
 }
 
 try {
@@ -388,15 +274,14 @@ try {
     }
     $contentLock = Enter-ProjectWorldContentLock -ProjectRoot $projectRoot
     $priorDelegation = Enable-ProjectGeneratedContentLockDelegation -Lock $contentLock
-    $snapshotRecords = @(New-ProjectWorldGeneratedSnapshot `
-        -ContentRoot $roots.ContentRoot `
-        -MapPackage $mapPackage `
-        -GeneratedPackageRoot $roots.GeneratedPackageRoot `
-        -SnapshotRoot $snapshotRoot `
-        -AdditionalPaths $layerPaths)
+    Assert-ProjectGeneratedContentNoProjectUnrealProcess -ProjectFile (Join-Path $projectRoot 'Alis.uproject') -Purpose 'Isolated layer lifecycle'
+    $initialPaths = @($layerPaths) + @(Get-ProjectWorldGeneratedPaths @mapPaths)
+    $initialDigest = Get-ProjectWorldIntegrationDigest -Paths $initialPaths
+    $snapshotRecords = @(New-ProjectWorldGeneratedSnapshot @mapPaths -SnapshotRoot $snapshotRoot -AdditionalPaths $layerPaths)
     $protectedAuthoredSha256 = Get-ProjectWorldIntegrationDigest `
         -Paths @((Join-Path $roots.ContentRoot 'Authored'))
 
+    $baseCompileHash = Get-ProjectWorldFileSha256 $compileResultPath
     $first = Invoke-ProjectWorldIntegrationRun `
         -Name '01-first-apply' -Mode Apply -ExtraArguments @('-EnrollManifests')
     Assert-ProjectWorldIntegration -Condition ($first.ExitCode -eq 0 -and $first.Result.status -ceq 'accepted') `
@@ -435,7 +320,9 @@ try {
     Assert-ProjectWorldIntegration -Condition (
         (Get-ProjectWorldIntegrationDigest -Paths @((Join-Path $roots.ContentRoot 'Authored'))) -ceq
         $protectedAuthoredSha256) -Message 'First Apply changed protected authored bytes.'
-    $firstLayerSemanticSha256 = Get-ProjectWorldLayerSemanticDigest -Result $first.Result
+    $reconstructionDigest = Get-ProjectWorldLayerSemanticDigest $first.Result
+    $compilePin = $baseCompileHash
+    Assert-ProjectWorldCompileIdentity $first.Result $compilePin (Get-ProjectWorldFileSha256 $compileResultPath)
     $firstActive = Read-ProjectWorldActiveSet -ManifestRoot $manifestRoot -ProjectRoot $projectRoot
     $firstScopeHashes = @{}
     foreach ($entry in @($firstActive.Record.scopes)) {
@@ -509,22 +396,38 @@ try {
         $protectedAuthoredSha256) -Message 'One-cell Apply changed protected authored bytes.'
 
     if ($ProvePackageLocality) {
-        $packageLocalityProof = Invoke-ProjectWorldPackageLocalityProof `
-            -BaseResult $incremental.Result -BaseActive $incrementalActive `
-            -Variants $packageLocality
+        $base = Get-ProjectWorldLocalityState $incremental.Result $incrementalActive
+        $patch = @($packageLocality.terrain_changed_cell_id)
+        $terrainEdit = Invoke-ProjectWorldLocalityEdit '03a-genuine-terrain-change' $base `
+            $packageLocality.terrain_compile_result $patch $patch
+        $hydrology = @($packageLocality.water_changed_terrain_cell_ids)
+        $waterCells = @(($hydrology + $packageLocality.water_changed_cell_ids) | Sort-Object -Unique)
+        $compileResultPath = $packageLocality.water_compile_result
+        $waterEdit = Invoke-ProjectWorldLocalityEdit '03b-genuine-water-only-change' $terrainEdit `
+            $compileResultPath $hydrology $waterCells
+        if ($waterEdit.WaterGeneration -le $terrainEdit.WaterGeneration) {
+            throw 'Water edit did not advance water authority.'
+        }
+        $compilePin = $waterEdit.Run.Result.input_sha256
+        $reconstructionDigest = Get-ProjectWorldLayerSemanticDigest $waterEdit.Run.Result
+        $packageLocalityProof = [ordered]@{
+            TerrainCellId = $patch[0]
+            TerrainBasePath = $terrainEdit.ChangedPaths[0]
+            HydrologicTerrainCells = $hydrology
+            TerrainManifestGeneration = $terrainEdit.TerrainGeneration
+            WaterManifestGeneration = $waterEdit.WaterGeneration
+            SavedTerrainSha256 = Get-ProjectWorldSavedTerrainHash $waterEdit.Run
+        }
     }
 
-    $currentMapPaths = @(Get-ProjectWorldGeneratedPaths `
-        -ContentRoot $roots.ContentRoot -MapPackage $mapPackage `
-        -GeneratedPackageRoot $roots.GeneratedPackageRoot)
-    $beforeRejected = Get-ProjectWorldIntegrationDigest -Paths @($statePaths + $currentMapPaths)
+    $beforeRejected = Get-ProjectWorldIntegrationDigest -Paths @($statePaths + @(Get-ProjectWorldGeneratedPaths @mapPaths))
     $rejected = Invoke-ProjectWorldIntegrationRun `
         -Name '04-rejected-out-of-domain' -Mode Apply `
         -ExtraArguments @('-DirtyUnit', "water=$(([string]$first.Result.grid_id)):x2147483647:y2147483647")
     Assert-ProjectWorldIntegration `
         -Condition ($rejected.ExitCode -ne 0 -and $rejected.Result.status -ceq 'rejected') `
         -Message 'The out-of-domain dirty operation was not rejected.'
-    $afterRejected = Get-ProjectWorldIntegrationDigest -Paths @($statePaths + $currentMapPaths)
+    $afterRejected = Get-ProjectWorldIntegrationDigest -Paths @($statePaths + @(Get-ProjectWorldGeneratedPaths @mapPaths))
     Assert-ProjectWorldIntegration -Condition ($afterRejected -ceq $beforeRejected) `
         -Message 'Rejected mutation did not restore exact content and authority state.'
 
@@ -537,8 +440,7 @@ try {
     }
     $lifecycle.Add('rejected_rollback')
     if ($ProveReconstruction) {
-        Remove-ProjectWorldGeneratedPaths -ContentRoot $roots.ContentRoot `
-            -MapPackage $mapPackage -GeneratedPackageRoot $roots.GeneratedPackageRoot
+        Remove-ProjectWorldGeneratedPaths @mapPaths
         foreach ($path in $layerPaths) {
             $ownedPath = Assert-ProjectWorldOwnedPath -ContentRoot $roots.ContentRoot -Path $path
             if (Test-Path -LiteralPath $ownedPath) {
@@ -546,8 +448,7 @@ try {
             }
         }
         Assert-ProjectWorldIntegration -Condition (
-            @(Get-ProjectWorldGeneratedPaths -ContentRoot $roots.ContentRoot `
-                -MapPackage $mapPackage -GeneratedPackageRoot $roots.GeneratedPackageRoot).Count -eq 0 -and
+            @(Get-ProjectWorldGeneratedPaths @mapPaths).Count -eq 0 -and
             @($layerPaths | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0) `
             -Message 'Clean reconstruction precondition did not remove every generated scope.'
         $reconstructed = Invoke-ProjectWorldIntegrationRun `
@@ -555,12 +456,17 @@ try {
         Assert-ProjectWorldIntegration -Condition (
             $reconstructed.ExitCode -eq 0 -and $reconstructed.Result.status -ceq 'accepted') `
             -Message 'Clean reconstruction did not commit.'
+        Assert-ProjectWorldCompileIdentity $reconstructed.Result $compilePin (Get-ProjectWorldFileSha256 $compileResultPath)
         Assert-ProjectWorldIntegration -Condition (
-            (Get-ProjectWorldLayerSemanticDigest -Result $reconstructed.Result) -ceq $firstLayerSemanticSha256) `
+            (Get-ProjectWorldLayerSemanticDigest $reconstructed.Result) -ceq $reconstructionDigest) `
             -Message 'Clean reconstruction changed generated-layer semantics.'
         Assert-ProjectWorldIntegration -Condition (
             (Get-ProjectWorldIntegrationDigest -Paths @((Join-Path $roots.ContentRoot 'Authored'))) -ceq
             $protectedAuthoredSha256) -Message 'Clean reconstruction changed protected authored bytes.'
+        if ($ProvePackageLocality -and
+            (Get-ProjectWorldSavedTerrainHash $reconstructed) -cne $packageLocalityProof.SavedTerrainSha256) {
+            throw 'Clean reconstruction changed saved Terrain geometry.'
+        }
         $lifecycle.Add('clean_reconstruction')
     }
 
@@ -576,12 +482,15 @@ try {
         $protectedAuthoredSha256) -Message 'Delete changed protected authored bytes.'
     $lifecycle.Add('delete')
 
-    Write-ProjectWorldJson -Path (Join-Path $evidenceRoot 'summary.json') -Document ([ordered]@{
+    if ((Get-ProjectWorldFileSha256 $compileResultPath) -cne $compilePin) { throw 'Final compile input changed.' }
+    $summary = [ordered]@{
         schema_version = 1
         status = 'accepted'
         world_data_plugin = $worldDataPlugin
         realization_profile_id = [string]$realization.profile_id
-        compile_result_sha256 = (Get-FileHash -LiteralPath $compileResultPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        compile_result_sha256 = $baseCompileHash
+        final_compile_result_sha256 = $compilePin
+        host_seconds = $elapsed
         lifecycle = @($lifecycle)
         one_cell_dirty_unit = $cellId
         canonical_cell_count = [int]$first.Result.canonical_cell_count
@@ -594,28 +503,32 @@ try {
         rejected_state_sha256 = $afterRejected
         unchanged_active_set_sha256 = $unchangedActive.Sha256
         protected_authored_sha256 = $protectedAuthoredSha256
-        layer_semantic_reconstruction_sha256 = $(if ($ProveReconstruction) { $firstLayerSemanticSha256 } else { $null })
+        layer_semantic_reconstruction_sha256 = $(if ($ProveReconstruction) { $reconstructionDigest } else { $null })
         package_locality = $packageLocalityProof
         active_scope_count_after_delete = 0
-    })
+    }
 }
 finally {
-    if ($snapshotRecords.Count -gt 0) {
-        Restore-ProjectWorldGeneratedSnapshot `
-            -ContentRoot $roots.ContentRoot `
-            -MapPackage $mapPackage `
-            -GeneratedPackageRoot $roots.GeneratedPackageRoot `
-            -Records $snapshotRecords
+    try {
+        if ($snapshotRecords.Count -gt 0) {
+            Assert-ProjectGeneratedContentNoProjectUnrealProcess -ProjectFile (Join-Path $projectRoot 'Alis.uproject') -Purpose 'Layer fixture restoration'
+            Restore-ProjectWorldGeneratedSnapshot @mapPaths -Records $snapshotRecords
+            $paths = @($layerPaths) + @(Get-ProjectWorldGeneratedPaths @mapPaths)
+            if ((Get-ProjectWorldIntegrationDigest -Paths $paths) -cne $initialDigest) {
+                throw "Restoration mismatch. Snapshot retained at $snapshotRoot"
+            }
+        }
+        if (Test-Path -LiteralPath $workRoot) {
+            Remove-ProjectWorldGeneratedSnapshot -TransactionParent $workParent -TransactionRoot $workRoot
+        }
     }
-    if (Test-Path -LiteralPath $workRoot) {
-        Remove-ProjectWorldGeneratedSnapshot `
-            -TransactionParent $workParent `
-            -TransactionRoot $workRoot
-    }
-    if ($null -ne $contentLock) {
-        Disable-ProjectGeneratedContentLockDelegation -Prior $priorDelegation
-        $contentLock.Dispose()
+    finally {
+        if ($null -ne $contentLock) {
+            Disable-ProjectGeneratedContentLockDelegation -Prior $priorDelegation
+            $contentLock.Dispose()
+        }
     }
 }
 
+Write-ProjectWorldJson -Path (Join-Path $evidenceRoot 'summary.json') -Document $summary
 Write-Host "[ProjectWorldLayerLifecycle] accepted: $(Join-Path $evidenceRoot 'summary.json')"

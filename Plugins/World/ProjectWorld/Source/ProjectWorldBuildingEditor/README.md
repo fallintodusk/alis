@@ -1,13 +1,13 @@
 # Building realization
 
-Owns the registered building projection: unselected massing and admitted modular assemblies.
+Owns the registered building projection for unselected massing and admitted runtime sites.
 
 | Concern | Owner |
 |---|---|
 | Classification and selected post-classification emission | [Massing contract](Private/ProjectWorldBuildingMeshBuilder.h) and [builder](Private/ProjectWorldBuildingMeshBuilder.cpp) |
 | Qualified prototype rectangle, complete physical support and remaining massing | [Assembly projection](Private/ProjectWorldBuildingAssembly.h) and [implementation](Private/ProjectWorldBuildingAssembly.cpp) |
 | Production massing lifecycle | [Realization](Private/ProjectWorldBuildingRealization.cpp) |
-| Selection admission, per-cell inputs and persistent assemblies | [Selection contract](Private/ProjectWorldBuildingSelection.h), [qualification](Private/ProjectWorldBuildingSelection.cpp) and [persistence](Private/ProjectWorldBuildingSelectionPersistence.cpp) |
+| Enrollment, site fallback and persistence | [Selection](Private/ProjectWorldBuildingSelection.cpp), [far prism and fitted inputs](Private/ProjectWorldBuildingSiteProjection.cpp) and [transaction](Private/ProjectWorldBuildingSelectionPersistence.cpp) |
 | Accepted geometry authority split | [World contract](../../docs/territory_contract.md#building-geometry-authority-split) |
 
 The editor adapter constructs inputs for the separate

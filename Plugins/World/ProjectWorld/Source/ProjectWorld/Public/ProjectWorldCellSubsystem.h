@@ -22,6 +22,10 @@ protected:
 
 private:
     friend class UProjectWorldBuildingSitesComponent;
+    friend class UProjectWorldBuildingFallback;
+
+    bool SetDetailHost(class UProjectWorldBuildingFallback& Host, bool bRegister);
+    EProjectMessagePublishResult PublishChange(FName CellId, bool bAvailable);
 
     bool RegisterBuildingSites(UProjectWorldBuildingSitesComponent& Owner, const FProjectWorldBuildingCellSites& Sites);
     void UnregisterBuildingSites(UProjectWorldBuildingSitesComponent& Owner, FName CellId);

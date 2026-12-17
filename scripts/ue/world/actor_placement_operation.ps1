@@ -8,7 +8,7 @@ function Assert-ProjectWorldActorPlacementArguments {
     foreach ($key in @('CompileResult', 'MaterialReferencesOnly', 'CanonicalRefinementSelection', 'ExecuteLayer',
         'DirtyUnit', 'PresentationProfile', 'PriorPresentationProfile', 'AuthoredOverlayProfile',
         'RuntimeProfile', 'RealizationProfile', 'TransientRealizationProfileRoot', 'MaxRoads', 'MaxBuildings',
-        'RestoringCanonicalBaseOperationId', 'TestRejectAcceptedChild')) {
+        'RestoringCanonicalBaseOperationId', 'TestRejectAcceptedChild', 'TestTwinComparison')) {
         if ($Arguments.Keys -contains $key) { throw "-$key is a geometry input. Use the actor placement profile." }
     }
     if ($Arguments.Keys -contains 'WorldDataPlugin' -and
@@ -21,15 +21,18 @@ function Resolve-ProjectWorldActorPlacementProfile {
     param([string]$ProjectRoot, [object]$Roots, [string]$MapPackage, [string]$ProfilePath)
 
     $placementRoot = Join-Path $Roots.DataRoot 'ActorPlacement'
+    if (-not $MapPackage.StartsWith($Roots.GeneratedPackageRoot, [StringComparison]::Ordinal)) {
+        throw "Placement map is outside its generated world-data root: $MapPackage"
+    }
     $relative = $MapPackage.Substring($Roots.GeneratedPackageRoot.Length)
     $profile = if ($ProfilePath) { [IO.Path]::GetFullPath($ProfilePath) } else {
-        Join-Path $placementRoot "$relative.json"
+        [IO.Path]::GetFullPath((Join-Path $placementRoot "$relative.json"))
     }
     $prefix = [IO.Path]::GetFullPath($placementRoot).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     $scratch = [IO.Path]::GetFullPath((Join-Path $ProjectRoot 'tmp/world')).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     if ([IO.Path]::GetExtension($profile) -ine '.json' -or
         (-not $profile.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -and
-         -not $profile.StartsWith($scratch, [StringComparison]::OrdinalIgnoreCase))) {
+         (-not $ProfilePath -or -not $profile.StartsWith($scratch, [StringComparison]::OrdinalIgnoreCase)))) {
         throw "Actor placement profile must be a JSON file under the World Data placement root or tmp/world: $profile"
     }
     if (Test-Path -LiteralPath $profile -PathType Leaf) { return $profile }

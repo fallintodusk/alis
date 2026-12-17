@@ -39,9 +39,10 @@ namespace
         int32 Fitted = 0;
         int32 Admitted = 0;
         int32 ClassifiedCells = 0;
+        bool bMeasureAccess = false;
         double PrepareSeconds = 0;
         double ClassifierSeconds = 0;
-        FString Rows = TEXT("feature_id\tcell\tcorners\toutcome\tfloors\tinstances\twidth_m\tdepth_m\tsupport_span_m\trelated_classifier_records\n");
+        FString Rows = TEXT("feature_id\tcell\tcorners\toutcome\tfloors\tinstances\twidth_m\tdepth_m\tsupport_span_m\trelated_classifier_records\tentrance_access\taccess_reason\n");
     };
 
     bool MeasureCell(const FProjectWorldCanonicalBundle& Bundle, const FProjectWorldCanonicalCell& Cell,
@@ -74,10 +75,10 @@ namespace
                 continue;
             }
             ++Census.Sites;
-            FString Outcome, RelatedRecords;
+            FString Outcome, RelatedRecords, Access, AccessReason;
             ProjectWorldBuildingAssembly::FPrepared Plan;
             const double PlanStart = FPlatformTime::Seconds();
-            const bool bFits = ProjectWorldBuildingAssembly::Prepare(Bundle, Cell, Overlays, Id, Kit, Plan, Outcome, false);
+            const bool bFits = ProjectWorldBuildingAssembly::PrepareShell(Bundle, Cell, Overlays, Id, Kit, Plan, Outcome);
             Census.PrepareSeconds += FPlatformTime::Seconds() - PlanStart;
             if (bFits)
             {
@@ -86,6 +87,18 @@ namespace
                 {
                     Outcome = TEXT("accepted");
                     ++Census.Admitted;
+                    if (Census.bMeasureAccess)
+                    {
+                        using namespace ProjectWorldBuildingAssembly;
+                        switch (FitEntranceAccess(Bundle, Cell, Overlays, Plan, AccessReason))
+                        {
+                        case EAccessResult::Admitted:
+                            Access = Plan.Plan.EntranceAccess == ProjectBuildingAssembly::EEntranceAccess::Steps ? TEXT("steps") : TEXT("direct");
+                            break;
+                        case EAccessResult::KeepMassing: Access = TEXT("massing"); break;
+                        default: Error = Id + TEXT(": ") + AccessReason; return false;
+                        }
+                    }
                 }
                 else
                 {
@@ -110,8 +123,8 @@ namespace
                 ? FString::Printf(TEXT("%d\t%d\t%.6f\t%.6f\t%.6f"), Plan.Plan.Floors,
                     int32(Plan.Plan.Instances.size()), Plan.Input.Width, Plan.Input.Depth, Plan.Input.SupportSpan)
                 : TEXT("\t\t\t\t");
-            Census.Rows += FString::Printf(TEXT("%s\t%s\t%s\t%s\t%s\t%s\n"),
-                *Id, *Cell.CellId, *SingleRingCorners(Feature), *Outcome, *Metrics, *RelatedRecords);
+            Census.Rows += FString::Printf(TEXT("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n"),
+                *Id, *Cell.CellId, *SingleRingCorners(Feature), *Outcome, *Metrics, *RelatedRecords, *Access, *AccessReason);
         }
         return true;
     }
@@ -175,6 +188,7 @@ bool FProjectWorldBuildingFitBaselineTest::RunTest(const FString&)
         }
     }
     FFitCensus Census;
+    Census.bMeasureAccess = BaselineInput(TEXT("MEASURE_ACCESS")) == TEXT("1");
     for (const auto& Cell : Bundle.Cells)
     {
         if (!SelectedCells.IsEmpty() && !SelectedCells.Contains(Cell.CellId)) continue;

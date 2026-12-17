@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import tempfile
 import threading
 import sys
@@ -126,7 +125,8 @@ class CanonicalPromotionTests(unittest.TestCase):
             )
             self.assertEqual(first["bundle"]["sha256"], second["bundle"]["sha256"])
             self.assertEqual(first, validate_canonical_authority(REPO_ROOT, active_path, self.PROFILE_PATH))
-            materialized = materialize_canonical(REPO_ROOT, active_path, self.PROFILE_PATH)
+            with patch("World.CanonicalCompilation.app.promotion._materialization_root", return_value=root / "cache"):
+                materialized = materialize_canonical(REPO_ROOT, active_path, self.PROFILE_PATH)
             _, result = accepted_base(materialized)
             self.assertEqual("kazan_territory_v1", result["profile_id"])
 
@@ -171,12 +171,9 @@ class CanonicalPromotionTests(unittest.TestCase):
             authority, active_path = promote_canonical(
                 REPO_ROOT, self.PROFILE_PATH, result_path, root / "authority"
             )
-            output_root = (
-                REPO_ROOT / "tmp" / "world" / "canonical_compilation" / "materialized"
-                / authority["profile_id"] / authority["bundle"]["sha256"]
-            )
-            if output_root.exists():
-                shutil.rmtree(output_root)
+            self.enterContext(patch("World.CanonicalCompilation.app.promotion._materialization_root",
+                                    return_value=root / "cache"))
+            output_root = root / "cache" / authority["profile_id"] / authority["bundle"]["sha256"]
             outputs: list[Path] = []
             errors: list[Exception] = []
 

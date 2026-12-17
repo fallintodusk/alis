@@ -2,6 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCanonicalCellDocuments.h"
 
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
@@ -107,7 +108,7 @@ namespace ProjectWorldCanonicalContractTests
 			*Features.Hash);
 	}
 
-	bool WriteFixture(EConflict Conflict, FString& OutReceiptPath)
+	bool WriteFixture(EConflict Conflict, FString& OutReceiptPath, bool bMalformedSecond = false)
 	{
 		const FString Root = FPaths::Combine(
 			FPaths::ProjectDir(),
@@ -125,7 +126,8 @@ namespace ProjectWorldCanonicalContractTests
 			const FString TerrainPath = FString::Printf(TEXT("canonical/terrain/cell_x%d_y0.json"), CellX);
 			const FString FeaturePath = FString::Printf(TEXT("canonical/features/cell_x%d_y0.json"), CellX);
 			if (!WriteDocument(Root, TerrainPath, TerrainDocument(CellId, CellX, Conflict), Terrains) ||
-				!WriteDocument(Root, FeaturePath, FeatureDocument(CellId), Features))
+				!WriteDocument(Root, FeaturePath,
+					bMalformedSecond && CellX == 1 ? FString(TEXT("{")) : FeatureDocument(CellId), Features))
 			{
 				return false;
 			}
@@ -210,6 +212,7 @@ bool FProjectWorldCanonicalContractsFailClosedTest::RunTest(const FString& Param
 	TestTrue(TEXT("Compatible v1 fixture loads."), FProjectWorldCanonicalLoader::Load(ReceiptPath, Bundle, Validation));
 	TestEqual(TEXT("Grid-owned vertical origin is loaded."), Bundle.HeightOriginMeters, 0.0);
 	TestEqual(TEXT("World-data owner is loaded."), Bundle.WorldDataPluginName, FString(TEXT("ProjectWorldTestData")));
+	TestEqual(TEXT("Coverage order is preserved."), Bundle.Cells.Last().CellX, 1);
 	TestEqual(TEXT("Lattice origin remains grid-owned."), Bundle.LatticeOriginMeters, FVector2D::ZeroVector);
 	TestEqual(
 		TEXT("Engine origin is independent from lattice identity."),
@@ -218,6 +221,28 @@ bool FProjectWorldCanonicalContractsFailClosedTest::RunTest(const FString& Param
 	TestTrue(TEXT("An explicit unknown-accuracy fixture remains receipt-consistent."), WriteFixture(EConflict::UnknownAccuracy, ReceiptPath));
 	TestTrue(TEXT("Known heights do not require invented source accuracy."), FProjectWorldCanonicalLoader::Load(ReceiptPath, Bundle, Validation));
 	TestFalse(TEXT("Unknown source accuracy is distinct from measured zero."), Bundle.Cells[0].Terrain.bHasVerticalSourceAccuracy);
+
+	const FString FirstPath = TEXT("canonical/terrain/cell_x0_y0.json");
+	const FString File = FPaths::Combine(FPaths::GetPath(ReceiptPath), FirstPath);
+	TArray<uint8> Bytes;
+	if (!TestTrue(TEXT("Read sealed terrain."), FFileHelper::LoadFileToArray(Bytes, *File) && !Bytes.IsEmpty()))
+	{
+		return false;
+	}
+	Bytes[0] ^= 1;
+	TestTrue(TEXT("Change terrain without changing size."), FFileHelper::SaveArrayToFile(Bytes, *File));
+	FString Receipt;
+	TestTrue(TEXT("Read sealed receipt."), FFileHelper::LoadFileToString(Receipt, *ReceiptPath));
+	TestEqual(TEXT("Invalidate a later descriptor."), Receipt.ReplaceInline(
+		TEXT("canonical/features/cell_x1_y0.json"), TEXT("")), 1);
+	TestTrue(TEXT("Save competing errors."), FFileHelper::SaveStringToFile(Receipt, *ReceiptPath));
+	TestFalse(TEXT("Refuse conflicting output inventory."), FProjectWorldCanonicalLoader::Load(ReceiptPath, Bundle, Validation));
+	TestEqual(TEXT("Earlier digest failure wins."), Validation.ErrorCode, FString(TEXT("output-integrity")));
+	TestEqual(TEXT("Report the damaged file."), Validation.Detail, FirstPath);
+	Bytes[0] ^= 1;
+	TestTrue(TEXT("Restore sealed terrain."), FFileHelper::SaveArrayToFile(Bytes, *File));
+	TestFalse(TEXT("Refuse missing path."), FProjectWorldCanonicalLoader::Load(ReceiptPath, Bundle, Validation));
+	TestEqual(TEXT("Report the remaining descriptor failure."), Validation.ErrorCode, FString(TEXT("contract-field")));
 
 	const TArray<TPair<EConflict, FString>> Cases = {
 		{EConflict::CoverageVersion, TEXT("document-contract")},
@@ -235,6 +260,56 @@ bool FProjectWorldCanonicalContractsFailClosedTest::RunTest(const FString& Param
 		Validation = FProjectWorldCanonicalValidation();
 		TestFalse(TEXT("Semantic contract conflict fails before mutation."), FProjectWorldCanonicalLoader::Load(ReceiptPath, Bundle, Validation));
 		TestEqual(TEXT("Conflict reports the stable boundary error."), Validation.ErrorCode, Case.Value);
+	}
+	for (const EConflict First : {EConflict::None, EConflict::TerrainBounds})
+	{
+		TestTrue(TEXT("Seal malformed second cell."), WriteFixture(First, ReceiptPath, true));
+		TestFalse(TEXT("Reject a malformed batch."), FProjectWorldCanonicalLoader::Load(ReceiptPath, Bundle, Validation));
+		TestEqual(TEXT("First failure follows coverage order."), Validation.ErrorCode,
+			First == EConflict::None ? FString(TEXT("invalid-json")) : FString(TEXT("terrain-contract")));
+	}
+
+	// Reuse a sealed file to exercise the reader across its eight-entry limit.
+	using namespace ProjectWorldCanonical;
+	FOutputDescriptor Document;
+	Document.Path = FirstPath;
+	Document.ByteSize = IFileManager::Get().FileSize(*File);
+	if (!TestTrue(TEXT("Seal the input for ordered reads."), FProjectWorldCanonicalLoader::ComputeFileSha256(File, Document.Sha256)))
+	{
+		return false;
+	}
+	FOutputDescriptor Corrupt = Document;
+	Corrupt.Sha256 = FString::ChrN(64, '0');
+	TArray<TSharedPtr<FJsonValue>> Entries;
+	Entries.SetNum(12);
+	for (const bool bCorrupt : {false, true})
+	{
+		int32 Prepared = 0;
+		int32 Consumed = 0;
+		Validation = {};
+		auto Prepare = [&](const TSharedPtr<FJsonValue>&, FCellDocuments& Data, FProjectWorldCanonicalValidation& Error)
+		{
+			const int32 Index = Prepared++;
+			if (Index == 10)
+			{
+				Reject(Error, TEXT("bad-manifest"), TEXT("Later preparation error."));
+				return false;
+			}
+			Data.Cell.CellX = Index;
+			Data.TerrainPath = Data.FeaturePath = File;
+			Data.Terrain = &Document;
+			Data.Features = bCorrupt && Index == 8 ? &Corrupt : &Document;
+			return true;
+		};
+		auto Consume = [&](FCellDocuments& Data)
+		{
+			TestEqual(TEXT("Cells arrive in order."), Data.Cell.CellX, Consumed++);
+			return true;
+		};
+		TestFalse(TEXT("Reject competing cell errors."), ReadCells(Entries, Prepare, Consume, Validation));
+		TestEqual(TEXT("Earliest cell failure wins."), Validation.ErrorCode,
+			bCorrupt ? FString(TEXT("output-integrity")) : FString(TEXT("bad-manifest")));
+		TestEqual(TEXT("No later cell is consumed."), Consumed, bCorrupt ? 8 : 10);
 	}
 	return true;
 }

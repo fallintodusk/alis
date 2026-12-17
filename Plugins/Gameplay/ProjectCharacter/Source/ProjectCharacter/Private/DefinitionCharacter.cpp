@@ -2,8 +2,12 @@
 // License terms: see repository root LICENSE.
 
 #include "DefinitionCharacter.h"
+#include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/LatentActionManager.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "EnhancedInputComponent.h"
@@ -254,6 +258,11 @@ void ADefinitionCharacter::UnPossessed()
 
 void ADefinitionCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// Blueprint delays belong to the animation instance and can outlive its character mesh.
+	if (UAnimInstance* Animation = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
+	{
+		GetWorld()->GetLatentActionManager().RemoveActionsForObject(Animation);
+	}
 	ApplyFlightBoost(false);
 	// Unbind assembly state delegate
 	if (CachedAssemblyComponent.IsValid() && AssemblyStateHandle.IsValid())

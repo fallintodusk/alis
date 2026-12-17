@@ -329,16 +329,15 @@ namespace ProjectWorldVerifyBaselineDetail
 		return true;
 	}
 
-	FString ThreeCauses(const FProjectWorldVerifyIdentity& Identity)
+	FString ThreeCauses(const FProjectWorldVerifyIdentity& Identity, const FString& Target)
 	{
-		const FString Short = ShortVerifyName(Identity.Verify);
 		return FString::Printf(
 			TEXT("%s: output differs from %s at the same verification identity.\n")
 			TEXT("Cause is one of:\n")
 			TEXT(" 1. fixture or comparison change: bump the fixture input or comparison_contract_version, then re-record;\n")
 			TEXT(" 2. producer output change: bump output_revision in %s and re-record in the same diff;\n")
 			TEXT(" 3. nondeterminism: two fresh runs differ (%s -Verify %s -Probe); fix the producer."),
-			*Identity.Verify, *RepoRelative(Identity.BaselinePath), *Identity.DescriptorPath, RecordScript, *Short);
+			*Identity.Verify, *RepoRelative(Identity.BaselinePath), *Identity.DescriptorPath, RecordScript, *Target);
 	}
 
 	ProjectWorldVerify::FResult Pass(const FString& Message)
@@ -383,11 +382,12 @@ namespace ProjectWorldVerify
 	FResult CompareOrRecord(
 		const FProjectWorldVerifyIdentity& Identity,
 		const FProjectWorldProjection& Projection,
-		EMode Mode)
+		EMode Mode,
+		const TCHAR* RecorderTarget)
 	{
 		using namespace ProjectWorldVerifyBaselineDetail;
 		const bool bRecord = Mode == EMode::Record;
-		const FString Short = ShortVerifyName(Identity.Verify);
+		const FString Target = RecorderTarget ? FString(RecorderTarget) : ShortVerifyName(Identity.Verify);
 		UE_LOG(LogProjectWorldVerify, Display, TEXT("[ProjectWorldVerify] Mode - verify=%s mode=%s baseline=%s"),
 			*Identity.Verify, bRecord ? TEXT("record") : TEXT("compare"), *RepoRelative(Identity.BaselinePath));
 		FString Error;
@@ -408,7 +408,7 @@ namespace ProjectWorldVerify
 			return bRecord
 				? Record(Identity, Projection, TEXT("no baseline"))
 				: Fail(FString::Printf(TEXT("%s: no baseline at %s; record it with %s -Verify %s in a reviewed diff."),
-					*Identity.Verify, *RepoRelative(Identity.BaselinePath), RecordScript, *Short));
+					*Identity.Verify, *RepoRelative(Identity.BaselinePath), RecordScript, *Target));
 		}
 		FStoredBaseline Stored;
 		if (!LoadStored(Identity.BaselinePath, Stored, Error))
@@ -428,7 +428,7 @@ namespace ProjectWorldVerify
 			}
 			return Fail(FString::Printf(
 				TEXT("%s: verification identity differs from %s:%s\nRe-record with %s -Verify %s in a reviewed diff."),
-				*Identity.Verify, *RepoRelative(Identity.BaselinePath), *ListFirst(IdentityDifferences), RecordScript, *Short));
+				*Identity.Verify, *RepoRelative(Identity.BaselinePath), *ListFirst(IdentityDifferences), RecordScript, *Target));
 		}
 		if (RecordDifferences.IsEmpty())
 		{
@@ -438,7 +438,7 @@ namespace ProjectWorldVerify
 				: Pass(FString::Printf(TEXT("%s matches %s (projection_sha256 %s)."),
 					*Identity.Verify, *RepoRelative(Identity.BaselinePath), *Projection.Sha256()));
 		}
-		return Fail((bRecord ? TEXT("record refused (baseline untouched): ") : TEXT("")) + ThreeCauses(Identity) +
+		return Fail((bRecord ? TEXT("record refused (baseline untouched): ") : TEXT("")) + ThreeCauses(Identity, Target) +
 			FString::Printf(TEXT("\nDifferences (%d):"), RecordDifferences.Num()) + ListFirst(RecordDifferences));
 	}
 

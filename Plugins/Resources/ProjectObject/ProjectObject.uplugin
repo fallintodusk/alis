@@ -24,6 +24,13 @@
 		{ "Name": "ProjectCore", "Enabled": true },
 		{ "Name": "ProjectWorld", "Enabled": true },
 		{ "Name": "ProjectObjectCapabilities", "Enabled": true },
+		{ "Name": "ProjectMesh", "Enabled": true },
+		{ "Name": "ProjectMaterial", "Enabled": true },
+		{ "Name": "ProjectTexture", "Enabled": true },
+		{ "Name": "ProjectElement", "Enabled": true },
+		{ "Name": "ProjectAudio", "Enabled": true },
+		{ "Name": "ProjectAnimation", "Enabled": true },
+		{ "Name": "MotionMatching", "Enabled": true, "Optional": true },
 		{ "Name": "HairStrands", "Enabled": true }
 	]
 }

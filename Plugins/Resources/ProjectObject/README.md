@@ -231,6 +231,12 @@ LockComponent->GetLockTag();
 **Schema:** Every object JSON file declares `$schema` as its first field and
 points to `Data/Schemas/object.schema.json` by a relative path.
 
+Site-fitted buildings use the `building` section for floor and entrance intent.
+Their mesh entries reference the shared kit. ProjectObject exposes the design by
+its primary asset ID through the [building design provider](../../Foundation/ProjectCore/Source/ProjectCore/Public/Interfaces/ProjectBuildingDesignProvider.h).
+Assembly uses the facade width and kit to decide whether that entrance fits the site. Direct object placement and reapplication require an
+ordinary object definition.
+
 **Architecture:** See [Layer Contract](docs/layer_contract.md) for the 3-layer separation (Capabilities / Item Data / GAS Profiles).
 
 ### Structure

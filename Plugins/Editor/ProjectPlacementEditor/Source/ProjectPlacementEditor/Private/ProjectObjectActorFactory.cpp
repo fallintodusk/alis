@@ -19,8 +19,14 @@ UProjectObjectActorFactory::UProjectObjectActorFactory()
 
 bool UProjectObjectActorFactory::CanCreateActorFrom(const FAssetData& AssetData, FText& OutErrorMsg)
 {
-	if (AssetData.IsValid() && AssetData.GetClass()->IsChildOf(UObjectDefinition::StaticClass()))
+	if (AssetData.IsValid() && AssetData.GetClass() && AssetData.GetClass()->IsChildOf(UObjectDefinition::StaticClass()))
 	{
+		const FName BuildingTag(*FString::Printf(TEXT("ALIS.Section.%s"), *ObjectSectionIds::Building.ToString()));
+		if (AssetData.TagsAndValues.Contains(BuildingTag))
+		{
+			OutErrorMsg = NSLOCTEXT("ProjectPlacement", "RequiresBuildingSite", "This building definition requires a fitted site.");
+			return false;
+		}
 		return true;
 	}
 

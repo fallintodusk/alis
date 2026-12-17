@@ -16,6 +16,7 @@ ENVIRONMENT_ROOT = REPO_ROOT / "tools" / "World" / "ExecutionEnvironment"
 sys.path.insert(0, str(TOOLS_ROOT))
 
 from World.ExecutionEnvironment.app.contracts import ExecutionEnvironmentError, validate_document
+from World.ExecutionEnvironment.app import contracts
 from World.ExecutionEnvironment.app.dependencies import dependency_lock
 from World.ExecutionEnvironment.app.identity import execution_identity
 from World.ExecutionEnvironment.app.file_lock import exclusive_file_lock
@@ -32,6 +33,39 @@ import World.ExecutionEnvironment.app.toolchain as toolchain
 
 
 class ExecutionEnvironmentTests(unittest.TestCase):
+    def test_only_unchanged_schema_checks_are_reused(self) -> None:
+        parent = REPO_ROOT / "tmp/world/execution_environment/tests"
+        parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as directory:
+            root = Path(directory)
+            path = root / "input.json"
+            schema = root / "input.schema.json"
+            identity = "https://example.invalid/" + root.name
+            validator = contracts.jsonschema.Draft202012Validator
+            with patch.object(contracts, "CONTRACT_ROOT", root), \
+                    patch.object(validator, "check_schema", wraps=validator.check_schema) as check:
+                for reference in (schema.name, identity):
+                    document = {"$schema": reference, "value": 1}
+                    rule = {"$id": identity, "properties": {"value": {"const": 1}}}
+                    schema.write_text(json.dumps(rule))
+                    validate_document(document, path)
+                    with self.assertRaises(ExecutionEnvironmentError) as failure:
+                        validate_document({**document, "value": 2}, path)
+                    self.assertEqual("contract_violation", failure.exception.code)
+                self.assertEqual(1, check.call_count)
+                for reference in (schema.name, identity):
+                    document = {"$schema": reference, "value": 1}
+                    for replacement, code in (({"type": "string"}, "contract_violation"),
+                                              ({"type": "invalid"}, "schema_invalid"),
+                                              (None, "schema_missing")):
+                        if replacement:
+                            schema.write_text(json.dumps({"$id": identity, **replacement}))
+                        else:
+                            schema.unlink()
+                        with self.subTest(reference=reference, code=code), self.assertRaises(ExecutionEnvironmentError) as failure:
+                            validate_document(document, path)
+                        self.assertEqual(code, failure.exception.code)
+
     def test_exclusive_file_lock_serializes_writers(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             lock_path = Path(directory) / "shared.lock"

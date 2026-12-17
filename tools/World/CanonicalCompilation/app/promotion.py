@@ -12,6 +12,7 @@ from World.ExecutionEnvironment.api import ExecutionEnvironmentError, exclusive_
 from World.SourceIngestion.api import validate_document as validate_source_document
 
 from .artifacts import accepted_base
+from .feature_validation import feature_batch, validate_base, worker_count
 from .contracts import CompilerError, canonical_hash, file_hash, read_json, resolve_owned_path, validate_document, write_json
 from .pipeline import compiler_implementation_hash, compiler_run_inputs_hash, load_profile
 from .territory_admission import (
@@ -317,12 +318,15 @@ def _validate_authority_document(repo_root: Path, authority: dict[str, Any], act
         }
         if set(names) != expected or len(result["outputs"]) != authority["output_count"]:
             raise CompilerError("canonical_bundle_invalid", "Canonical bundle inventory differs from compile receipt")
-        for entry in result["outputs"]:
-            payload = bundle.read(entry["path"])
-            if len(payload) != entry["byte_size"] or file_hash_bytes(payload) != entry["sha256"]:
-                raise CompilerError("canonical_bundle_changed", "Bundled output differs from compile receipt", path=entry["path"])
-            if entry["path"].endswith(".json"):
-                validate_document(json.loads(payload), Path(entry["path"]))
+        with feature_batch(validate_base, worker_count(result["outputs"])) as submit:
+            for entry in result["outputs"]:
+                payload = bundle.read(entry["path"])
+                if len(payload) != entry["byte_size"] or file_hash_bytes(payload) != entry["sha256"]:
+                    raise CompilerError("canonical_bundle_changed", "Bundled output differs from compile receipt", path=entry["path"])
+                if entry["path"].startswith("canonical/features/") and entry["path"].endswith(".json"):
+                    submit(payload, entry["path"])
+                elif entry["path"].endswith(".json"):
+                    validate_document(json.loads(payload), Path(entry["path"]))
         admission_receipt = None
         for entry in authority["admission_artifacts"]:
             payload = bundle.read(entry["path"])
@@ -376,10 +380,14 @@ def file_hash_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
+def _materialization_root(repo_root: Path) -> Path:
+    return repo_root / "tmp" / "world" / "canonical_compilation" / "materialized"
+
+
 def materialize_canonical(repo_root: Path, active_path: Path, profile_path: Path) -> Path:
     authority = validate_canonical_authority(repo_root, active_path, profile_path)
     lock_path = (
-        repo_root / "tmp" / "world" / "canonical_compilation" / "materialized"
+        _materialization_root(repo_root)
         / "locks" / f"{authority.get('selected_refinement', {}).get('effective_identity', authority['bundle']['sha256'])}.lock"
     )
     try:
@@ -389,29 +397,32 @@ def materialize_canonical(repo_root: Path, active_path: Path, profile_path: Path
         raise CompilerError(error.code, str(error)) from error
 
 
+def validate_materialized(result_path: Path, authority: dict[str, Any]) -> dict[str, Any]:
+    """Verify the exact selected result and its inventory without extracting missing files."""
+    selected = authority.get("selected_refinement")
+    expected_hash = selected["result_sha256"] if selected else authority["compile_result_sha256"]
+    expected_name = "refinement_result.json" if selected else "compile_result.json"
+    if result_path.name != expected_name or not result_path.is_file() or file_hash(result_path) != expected_hash:
+        raise CompilerError("canonical_materialization_changed", "Materialized result differs from accepted authority")
+    if selected:
+        from ..refinement.app.contracts import existing_result
+        result = existing_result(result_path.parent, selected["inputs_hash"])
+        if result is None:
+            raise CompilerError("canonical_materialization_changed", "Selected refinement disappeared")
+        return result
+    return accepted_base(result_path)[1]
+
+
 def _materialize_canonical_locked(repo_root: Path, active_path: Path, authority: dict[str, Any]) -> Path:
     selected = authority.get("selected_refinement")
     descriptor = selected["bundle"] if selected else authority["bundle"]
     identity = selected["effective_identity"] if selected else descriptor["sha256"]
     bundle_path = resolve_owned_path(active_path.parent, descriptor["path"])
-    output_root = (
-        repo_root / "tmp" / "world" / "canonical_compilation" / "materialized"
-        / authority["profile_id"] / identity
-    )
+    output_root = _materialization_root(repo_root) / authority["profile_id"] / identity
     result_path = output_root / ("refinement_result.json" if selected else "compile_result.json")
-    expected_hash = selected["result_sha256"] if selected else authority["compile_result_sha256"]
-
-    def validate_materialized() -> None:
-        if file_hash(result_path) != expected_hash:
-            raise CompilerError("canonical_materialization_changed", "Materialized result differs from accepted authority")
-        if selected:
-            from ..refinement.app.contracts import existing_result
-            existing_result(output_root, selected["inputs_hash"])
-        else:
-            accepted_base(result_path)
 
     if result_path.is_file():
-        validate_materialized()
+        validate_materialized(result_path, authority)
         return result_path
     staging = output_root.with_name(output_root.name + ".staging")
     if staging.exists():
@@ -426,5 +437,5 @@ def _materialize_canonical_locked(repo_root: Path, active_path: Path, authority:
             target.write_bytes(bundle.read(name))
     output_root.parent.mkdir(parents=True, exist_ok=True)
     os.replace(staging, output_root)
-    validate_materialized()
+    validate_materialized(result_path, authority)
     return result_path

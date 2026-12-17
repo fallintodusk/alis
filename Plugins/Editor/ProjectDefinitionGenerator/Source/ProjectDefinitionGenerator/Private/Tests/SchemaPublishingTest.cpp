@@ -7,7 +7,6 @@
 #include "DefinitionGeneratorSubsystem.h"
 #include "DefinitionEvents.h"
 #include "DefinitionSourceScope.h"
-#include "DefinitionSourceReader.h"
 #include "GenerateDefinitionsCommandlet.h"
 #include "Editor.h"
 #include "Interfaces/IPluginManager.h"
@@ -18,23 +17,6 @@
 #include "ObjectTools.h"
 #include "UObject/Package.h"
 
-#if PLATFORM_WINDOWS
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefinitionPythonBootstrapTest,
-	"Project.DefinitionGenerator.Discovery.PythonBootstrapFallback",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
-
-bool FDefinitionPythonBootstrapTest::RunTest(const FString& Parameters)
-{
-	const FString Missing = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / FGuid::NewGuid().ToString());
-	const FString Installed = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Win64/python.exe"));
-	FString Python, Error;
-	TestFalse(TEXT("Missing bootstrap fails closed"), FDefinitionSourceReader::SelectPython({Missing}, Python, Error));
-	TestTrue(TEXT("Diagnostic identifies the missing launcher"), Error.Contains(Missing));
-	TestTrue(TEXT("Next launcher can run the shared selector"), FDefinitionSourceReader::SelectPython({Missing, Installed}, Python, Error));
-	return TestTrue(TEXT("Selector returned an available interpreter"), FPaths::FileExists(Python));
-}
-#endif
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefinitionSchemaDismissTest,
 	"Project.DefinitionGenerator.SharedSchema.DismissAndPublish",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -43,6 +25,8 @@ bool FDefinitionSchemaDismissTest::RunTest(const FString& Parameters)
 {
 	auto* Generator = UDefinitionGeneratorSubsystem::Get();
 	auto* Editor = GEditor->GetEditorSubsystem<UDefinitionGeneratorEditorSubsystem>();
+	if (!TestNotNull(TEXT("Definition editor is available"), Editor) ||
+		!TestFalse(TEXT("Interactive startup registered directory watchers"), Editor->DirectoryWatcherHandles.IsEmpty())) return false;
 	const FString Suffix = FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	const FString Type = TEXT("TestType") + Suffix;
 	const TArray<FString> Owners = {TEXT("TestDesign") + Suffix, TEXT("TestResource") + Suffix};

@@ -30,8 +30,8 @@ try {
         # Cold startup and the complete saved-reload suite share one process deadline.
         & (Join-Path $projectRoot 'scripts/ue/test/unit/run_cpp_tests_safe.ps1') `
             -TestFilter 'Project.World.Realization' -Mode Gate -Map '/Engine/Maps/Entry' `
-            -TimeoutSeconds 360 -UseTestExitOnly -LogDirectory (Join-Path $evidence 'runner') `
-            -ExtraArgs "-ProjectSkipFrontEnd -SCCProvider=None -nop4 -EditorPerProjectUserSettingsINI=`"$ini`"" | Out-Host
+            -TimeoutSeconds 360 -UseTestExitOnly -LocalWorker -LogDirectory (Join-Path $evidence 'runner') `
+            -ExtraArgs "-ProjectSkipFrontEnd -SCCProvider=None -nop4 -DisablePython -EditorPerProjectUserSettingsINI=`"$ini`"" | Out-Host
         $code = $LASTEXITCODE
     }
 }

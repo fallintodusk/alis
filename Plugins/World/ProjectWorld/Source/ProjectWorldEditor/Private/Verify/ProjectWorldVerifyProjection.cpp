@@ -12,17 +12,89 @@
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshCompiler.h"
 #include "StaticMeshResources.h"
+#include "String/BytesToHex.h"
+#include "Tasks/Task.h"
 #include "Utilities/ProjectSha256.h"
 #include "WorldPartition/HLOD/HLODLayer.h"
 
+#include <charconv>
+
 namespace ProjectWorldProjection::ProjectionDetail
 {
-	class FDigest
+	// Positions are centimetres. Contract v1 keeps 0.1 mm.
+	constexpr double PositionScale = 100.0;
+	constexpr double UnitScale = 1.0e4;
+	constexpr double QuaternionScale = 1.0e6;
+	constexpr double ScaleScale = 1.0e5;
+	constexpr double UvScale = 1.0e5;
+	constexpr double ColorScale = 1.0e4;
+
+	class FProjectionText
 	{
 	public:
+		FProjectionText& Append(FAnsiStringView Text)
+		{
+			Bytes.Append(reinterpret_cast<const uint8*>(Text.GetData()), Text.Len());
+			return *this;
+		}
+
+		FProjectionText& Integer(int64 Value)
+		{
+			// A signed 64-bit decimal needs at most 20 characters, including the sign.
+			char Buffer[20];
+			const auto Result = std::to_chars(Buffer, Buffer + sizeof(Buffer), Value);
+			check(Result.ec == std::errc{});
+			return Append(FAnsiStringView(Buffer, static_cast<int32>(Result.ptr - Buffer)));
+		}
+
+		FProjectionText& Quantized(double Value, double Scale)
+		{
+			return FMath::IsFinite(Value) ? Integer(FMath::RoundToInt64(Value * Scale)) : Append("nan");
+		}
+
+		template <typename VectorType>
+		FProjectionText& Triple(const VectorType& Value, double Scale)
+		{
+			return Quantized(Value.X, Scale).Append(",").Quantized(Value.Y, Scale).Append(",").Quantized(Value.Z, Scale);
+		}
+
+		void Uv(int32 Channel, const FVector2f& Value)
+		{
+			Append(";uv").Integer(Channel).Append("=").Quantized(Value.X, UvScale).Append(",").Quantized(Value.Y, UvScale);
+		}
+
+		void Color(uint32 Value)
+		{
+			Append(";c=");
+			const uint8 Channels[] = { uint8(Value >> 24), uint8(Value >> 16), uint8(Value >> 8), uint8(Value) };
+			const int32 Start = Bytes.AddUninitialized(8);
+			UE::String::BytesToHexLower(Channels, reinterpret_cast<ANSICHAR*>(Bytes.GetData() + Start));
+		}
+
+		template <typename IndexRange>
+		void IndexLines(const IndexRange& Indices)
+		{
+			for (int32 Index = 0; Index < Indices.Num(); ++Index)
+			{
+				Integer(Indices[Index]).Append(",");
+				if ((Index + 1) % 96 == 0)
+				{
+					Append("\n");
+				}
+			}
+			// The v1 projection includes the tail even when the last line was full.
+			Append("\n");
+		}
+
+		FString ToString() const
+		{
+			return FString(Bytes.Num(), reinterpret_cast<const UTF8CHAR*>(Bytes.GetData()));
+		}
+
 		void Line(const FString& Text)
 		{
 			const FTCHARToUTF8 Utf8(*Text);
@@ -41,30 +113,10 @@ namespace ProjectWorldProjection::ProjectionDetail
 		TArray<uint8> Bytes;
 	};
 
-	FString Quantized(double Value, double Scale)
-	{
-		return FMath::IsFinite(Value)
-			? FString::Printf(TEXT("%lld"), FMath::RoundToInt64(Value * Scale))
-			: FString(TEXT("nan"));
-	}
-
-	FString Triple(double X, double Y, double Z, double Scale)
-	{
-		return Quantized(X, Scale) + TEXT(",") + Quantized(Y, Scale) + TEXT(",") + Quantized(Z, Scale);
-	}
-
 	FString Flag(bool bValue)
 	{
 		return bValue ? TEXT("1") : TEXT("0");
 	}
-
-	// Positions are centimetres; contract v1 keeps 0.1 mm.
-	constexpr double PositionScale = 100.0;
-	constexpr double UnitScale = 1.0e4;
-	constexpr double QuaternionScale = 1.0e6;
-	constexpr double ScaleScale = 1.0e5;
-	constexpr double UvScale = 1.0e5;
-	constexpr double ColorScale = 1.0e4;
 }
 
 FProjectWorldProjectionRecord& FProjectWorldProjection::Add(const FString& Kind, const FString& Key)
@@ -159,10 +211,12 @@ namespace ProjectWorldProjection
 		}
 		const FVector Translation = Value.GetTranslation();
 		const FVector Scale = Value.GetScale3D();
-		return TEXT("t=") + ProjectionDetail::Triple(Translation.X, Translation.Y, Translation.Z, ProjectionDetail::PositionScale) +
-			TEXT(";r=") + ProjectionDetail::Triple(Rotation.X, Rotation.Y, Rotation.Z, ProjectionDetail::QuaternionScale) + TEXT(",") +
-			ProjectionDetail::Quantized(Rotation.W, ProjectionDetail::QuaternionScale) +
-			TEXT(";s=") + ProjectionDetail::Triple(Scale.X, Scale.Y, Scale.Z, ProjectionDetail::ScaleScale);
+		ProjectionDetail::FProjectionText Text;
+		Text.Append("t=").Triple(Translation, ProjectionDetail::PositionScale);
+		Text.Append(";r=").Triple(Rotation, ProjectionDetail::QuaternionScale).Append(",")
+			.Quantized(Rotation.W, ProjectionDetail::QuaternionScale);
+		Text.Append(";s=").Triple(Scale, ProjectionDetail::ScaleScale);
+		return Text.ToString();
 	}
 
 	FString Tags(const TArray<FName>& ActorTags, TConstArrayView<FString> ExcludedPrefixes)
@@ -200,13 +254,9 @@ namespace ProjectWorldProjection
 		return Enum != nullptr ? Enum->GetNameStringByValue(Value) : FString::Printf(TEXT("%lld"), Value);
 	}
 
-	FString MeshDescription(const UStaticMesh& Mesh)
+	static FString DescribeGeometry(const FMeshDescription* Description)
 	{
-		if (Mesh.GetNumSourceModels() == 0 || !Mesh.IsMeshDescriptionValid(0))
-		{
-			return TEXT("none");
-		}
-		const FMeshDescription* Description = Mesh.GetMeshDescription(0);
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_ProjectMeshDescription);
 		if (Description == nullptr)
 		{
 			return TEXT("none");
@@ -219,45 +269,46 @@ namespace ProjectWorldProjection
 		const TVertexInstanceAttributesConstRef<FVector4f> Colors = Attributes.GetVertexInstanceColors();
 		const TVertexInstanceAttributesConstRef<FVector2f> Uvs = Attributes.GetVertexInstanceUVs();
 		const TPolygonGroupAttributesConstRef<FName> Slots = Attributes.GetPolygonGroupMaterialSlotNames();
-		ProjectionDetail::FDigest Digest;
+		ProjectionDetail::FProjectionText Digest;
 		Digest.Line(FString::Printf(TEXT("vertices=%d"), Description->Vertices().Num()));
 		for (const FVertexID Vertex : Description->Vertices().GetElementIDs())
 		{
 			const FVector3f Position = Positions.IsValid() ? Positions[Vertex] : FVector3f::ZeroVector;
-			Digest.Line(FString::Printf(TEXT("v%d=%s"), Vertex.GetValue(),
-				*ProjectionDetail::Triple(Position.X, Position.Y, Position.Z, ProjectionDetail::PositionScale)));
+			Digest.Append("v").Integer(Vertex.GetValue()).Append("=")
+				.Triple(Position, ProjectionDetail::PositionScale).Append("\n");
 		}
 		const int32 UvChannels = Uvs.IsValid() ? Uvs.GetNumChannels() : 0;
 		Digest.Line(FString::Printf(TEXT("instances=%d uv_channels=%d"), Description->VertexInstances().Num(), UvChannels));
 		for (const FVertexInstanceID Instance : Description->VertexInstances().GetElementIDs())
 		{
-			FString Line = FString::Printf(TEXT("i%d=%d"), Instance.GetValue(),
-				Description->GetVertexInstanceVertex(Instance).GetValue());
+			Digest.Append("i").Integer(Instance.GetValue()).Append("=")
+				.Integer(Description->GetVertexInstanceVertex(Instance).GetValue());
 			if (Normals.IsValid())
 			{
 				const FVector3f Normal = Normals[Instance];
-				Line += TEXT(";n=") + ProjectionDetail::Triple(Normal.X, Normal.Y, Normal.Z, ProjectionDetail::UnitScale);
+				Digest.Append(";n=").Triple(Normal, ProjectionDetail::UnitScale);
 			}
 			if (Tangents.IsValid())
 			{
 				const FVector3f Tangent = Tangents[Instance];
-				Line += TEXT(";t=") + ProjectionDetail::Triple(Tangent.X, Tangent.Y, Tangent.Z, ProjectionDetail::UnitScale);
+				Digest.Append(";t=").Triple(Tangent, ProjectionDetail::UnitScale);
 			}
 			if (Signs.IsValid())
 			{
-				Line += TEXT(";b=") + ProjectionDetail::Quantized(Signs[Instance], 1.0);
+				Digest.Append(";b=").Quantized(Signs[Instance], 1.0);
 			}
 			if (Colors.IsValid())
 			{
 				const FVector4f Color = Colors[Instance];
-				Line += TEXT(";c=") + ProjectionDetail::Triple(Color.X, Color.Y, Color.Z, ProjectionDetail::ColorScale) + TEXT(",") + ProjectionDetail::Quantized(Color.W, ProjectionDetail::ColorScale);
+				Digest.Append(";c=").Triple(Color, ProjectionDetail::ColorScale).Append(",")
+					.Quantized(Color.W, ProjectionDetail::ColorScale);
 			}
 			for (int32 Channel = 0; Channel < UvChannels; ++Channel)
 			{
 				const FVector2f Uv = Uvs.Get(Instance, Channel);
-				Line += FString::Printf(TEXT(";uv%d=%s,%s"), Channel, *ProjectionDetail::Quantized(Uv.X, ProjectionDetail::UvScale), *ProjectionDetail::Quantized(Uv.Y, ProjectionDetail::UvScale));
+				Digest.Uv(Channel, Uv);
 			}
-			Digest.Line(Line);
+			Digest.Append("\n");
 		}
 		Digest.Line(FString::Printf(TEXT("groups=%d"), Description->PolygonGroups().Num()));
 		for (const FPolygonGroupID Group : Description->PolygonGroups().GetElementIDs())
@@ -266,21 +317,29 @@ namespace ProjectWorldProjection
 				Slots.IsValid() ? *Slots[Group].ToString() : TEXT("")));
 		}
 		Digest.Line(FString::Printf(TEXT("polygons=%d"), Description->Polygons().Num()));
+		TArray<FVertexInstanceID> Perimeter;
 		for (const FPolygonID Polygon : Description->Polygons().GetElementIDs())
 		{
-			FString Line = FString::Printf(TEXT("p%d=%d:"), Polygon.GetValue(),
-				Description->GetPolygonPolygonGroup(Polygon).GetValue());
-			for (const FVertexInstanceID Instance : Description->GetPolygonVertexInstances(Polygon))
+			Digest.Append("p").Integer(Polygon.GetValue()).Append("=")
+				.Integer(Description->GetPolygonPolygonGroup(Polygon).GetValue()).Append(":");
+			Description->GetPolygonPerimeterVertexInstances(Polygon, Perimeter);
+			for (const FVertexInstanceID Instance : Perimeter)
 			{
-				Line += FString::Printf(TEXT("%d,"), Instance.GetValue());
+				Digest.Integer(Instance.GetValue()).Append(",");
 			}
-			Digest.Line(Line);
+			Digest.Append("\n");
 		}
 		return Digest.Finish();
 	}
 
+	FString MeshDescription(const UStaticMesh& Mesh)
+	{
+		return DescribeGeometry(Mesh.IsMeshDescriptionValid(0) ? Mesh.GetMeshDescription(0) : nullptr);
+	}
+
 	FString RenderLod0(const UStaticMesh& Mesh)
 	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_ProjectRenderLod0);
 		if (Mesh.IsCompiling())
 		{
 			UStaticMesh* Compiling = const_cast<UStaticMesh*>(&Mesh);
@@ -295,7 +354,7 @@ namespace ProjectWorldProjection
 		const FPositionVertexBuffer& Positions = Lod.VertexBuffers.PositionVertexBuffer;
 		const FStaticMeshVertexBuffer& Vertices = Lod.VertexBuffers.StaticMeshVertexBuffer;
 		const FColorVertexBuffer& Colors = Lod.VertexBuffers.ColorVertexBuffer;
-		ProjectionDetail::FDigest Digest;
+		ProjectionDetail::FProjectionText Digest;
 		const uint32 VertexCount = Positions.GetNumVertices();
 		const uint32 UvChannels = Vertices.GetNumVertices() == VertexCount ? Vertices.GetNumTexCoords() : 0;
 		Digest.Line(FString::Printf(TEXT("vertices=%u tangent_vertices=%u uv_channels=%u colors=%u"),
@@ -303,39 +362,28 @@ namespace ProjectWorldProjection
 		for (uint32 Index = 0; Index < VertexCount; ++Index)
 		{
 			const FVector3f Position = Positions.VertexPosition(Index);
-			FString Line = TEXT("p=") + ProjectionDetail::Triple(Position.X, Position.Y, Position.Z, ProjectionDetail::PositionScale);
+			Digest.Append("p=").Triple(Position, ProjectionDetail::PositionScale);
 			if (Vertices.GetNumVertices() == VertexCount)
 			{
 				const FVector4f TangentX = Vertices.VertexTangentX(Index);
 				const FVector4f TangentZ = Vertices.VertexTangentZ(Index);
-				Line += TEXT(";x=") + ProjectionDetail::Triple(TangentX.X, TangentX.Y, TangentX.Z, ProjectionDetail::UnitScale);
-				Line += TEXT(";z=") + ProjectionDetail::Triple(TangentZ.X, TangentZ.Y, TangentZ.Z, ProjectionDetail::UnitScale) + TEXT(",") +
-					ProjectionDetail::Quantized(TangentZ.W, 1.0);
+				Digest.Append(";x=").Triple(TangentX, ProjectionDetail::UnitScale);
+				Digest.Append(";z=").Triple(TangentZ, ProjectionDetail::UnitScale).Append(",").Quantized(TangentZ.W, 1.0);
 			}
 			for (uint32 Channel = 0; Channel < UvChannels; ++Channel)
 			{
 				const FVector2f Uv = Vertices.GetVertexUV(Index, Channel);
-				Line += FString::Printf(TEXT(";uv%u=%s,%s"), Channel, *ProjectionDetail::Quantized(Uv.X, ProjectionDetail::UvScale), *ProjectionDetail::Quantized(Uv.Y, ProjectionDetail::UvScale));
+				Digest.Uv(Channel, Uv);
 			}
 			if (Colors.GetNumVertices() == VertexCount)
 			{
-				Line += FString::Printf(TEXT(";c=%08x"), Colors.VertexColor(Index).DWColor());
+				Digest.Color(Colors.VertexColor(Index).DWColor());
 			}
-			Digest.Line(Line);
+			Digest.Append("\n");
 		}
 		const FIndexArrayView Indices = Lod.IndexBuffer.GetArrayView();
 		Digest.Line(FString::Printf(TEXT("indices=%d view=%d"), Lod.IndexBuffer.GetNumIndices(), Indices.Num()));
-		FString IndexLine;
-		for (int32 Index = 0; Index < Indices.Num(); ++Index)
-		{
-			IndexLine += FString::Printf(TEXT("%u,"), Indices[Index]);
-			if ((Index + 1) % 96 == 0)
-			{
-				Digest.Line(IndexLine);
-				IndexLine.Reset();
-			}
-		}
-		Digest.Line(IndexLine);
+		Digest.IndexLines(Indices);
 		for (const FStaticMeshSection& Section : Lod.Sections)
 		{
 			Digest.Line(FString::Printf(TEXT("section=%d,%u,%u,%u,%u,%d,%d"), Section.MaterialIndex,
@@ -357,7 +405,7 @@ namespace ProjectWorldProjection
 			}
 		}
 		Lines.Sort([](const FString& Left, const FString& Right) { return ProjectWorldVerifyJson::Less(Left, Right); });
-		ProjectionDetail::FDigest Digest;
+		ProjectionDetail::FProjectionText Digest;
 		Digest.Line(FString::Printf(TEXT("instances=%d"), Lines.Num()));
 		for (const FString& Line : Lines)
 		{
@@ -368,23 +416,13 @@ namespace ProjectWorldProjection
 
 	FString TriMesh(const TArray<FVector3f>& Vertices, const TArray<int32>& Indices)
 	{
-		ProjectionDetail::FDigest Digest;
+		ProjectionDetail::FProjectionText Digest;
 		Digest.Line(FString::Printf(TEXT("vertices=%d indices=%d"), Vertices.Num(), Indices.Num()));
 		for (const FVector3f& Vertex : Vertices)
 		{
-			Digest.Line(ProjectionDetail::Triple(Vertex.X, Vertex.Y, Vertex.Z, ProjectionDetail::PositionScale));
+			Digest.Triple(Vertex, ProjectionDetail::PositionScale).Append("\n");
 		}
-		FString IndexLine;
-		for (int32 Index = 0; Index < Indices.Num(); ++Index)
-		{
-			IndexLine += FString::Printf(TEXT("%d,"), Indices[Index]);
-			if ((Index + 1) % 96 == 0)
-			{
-				Digest.Line(IndexLine);
-				IndexLine.Reset();
-			}
-		}
-		Digest.Line(IndexLine);
+		Digest.IndexLines(Indices);
 		return Digest.Finish();
 	}
 
@@ -448,7 +486,7 @@ namespace ProjectWorldProjection
 		Record.Fields.Add(TEXT("body_simple_elements"), FString::FromInt(BodySetup->AggGeom.GetElementCount()));
 	}
 
-	void AddStaticMesh(
+	static void AddStaticMeshProperties(
 		FProjectWorldProjectionRecord& Record,
 		const UStaticMesh& Mesh,
 		const FString& ArtifactRoot)
@@ -458,7 +496,6 @@ namespace ProjectWorldProjection
 		{
 			Materials.Add(Material.MaterialSlotName.ToString() + TEXT("=") + ObjectPath(Material.MaterialInterface, ArtifactRoot));
 		}
-		Record.Fields.Add(TEXT("mesh_description"), MeshDescription(Mesh));
 		Record.Fields.Add(TEXT("render_lod0"), RenderLod0(Mesh));
 		Record.Fields.Add(TEXT("static_materials"), FString::Join(Materials, TEXT(",")));
 		Record.Fields.Add(TEXT("nanite"), ProjectionDetail::Flag(Mesh.GetNaniteSettings().bEnabled));
@@ -469,6 +506,53 @@ namespace ProjectWorldProjection
 			? FString::Printf(TEXT("%.9g"), Mesh.GetSourceModel(0).BuildSettings.DistanceFieldResolutionScale)
 			: FString(TEXT("none")));
 		AddBodySetup(Record, Mesh.GetBodySetup());
+	}
+
+	void AddStaticMesh(FProjectWorldProjectionRecord& Record, const UStaticMesh& Mesh, const FString& ArtifactRoot)
+	{
+		Record.Fields.Add(TEXT("mesh_description"), MeshDescription(Mesh));
+		AddStaticMeshProperties(Record, Mesh, ArtifactRoot);
+	}
+
+	void AddStaticMeshes(
+		FProjectWorldProjection& Projection,
+		TConstArrayView<const UStaticMesh*> Meshes,
+		const FString& ArtifactRoot)
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_ProjectStaticMeshes);
+		check(IsInGameThread());
+		// Only the private geometry travels to workers. Projection records have stable addresses.
+		struct FPending
+		{
+			FProjectWorldProjectionRecord* Record = nullptr;
+			UE::Tasks::TTask<FString> Digest;
+
+			void Finish()
+			{
+				if (Record)
+				{
+					Record->Fields.Add(TEXT("mesh_description"), Digest.GetResult());
+				}
+			}
+		};
+		// Bound live copies without waiting for a whole batch behind one large mesh.
+		FPending Pending[4];
+		for (int32 Index = 0; Index < Meshes.Num(); ++Index)
+		{
+			FPending& Slot = Pending[Index % UE_ARRAY_COUNT(Pending)];
+			Slot.Finish();
+			const UStaticMesh& Mesh = *Meshes[Index];
+			FMeshDescription Geometry;
+			const bool bValid = Mesh.CloneMeshDescription(0, Geometry);
+			Slot.Digest = UE::Tasks::Launch(TEXT("ProjectWorld_MeshDigest"),
+				[bValid, Geometry = MoveTemp(Geometry)] { return DescribeGeometry(bValid ? &Geometry : nullptr); });
+			Slot.Record = &Projection.Add(TEXT("mesh"), RootRelative(Mesh.GetOutermost()->GetName(), ArtifactRoot));
+			AddStaticMeshProperties(*Slot.Record, Mesh, ArtifactRoot);
+		}
+		for (FPending& Slot : Pending)
+		{
+			Slot.Finish();
+		}
 	}
 }
 

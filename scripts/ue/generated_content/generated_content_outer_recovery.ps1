@@ -267,6 +267,7 @@ function ConvertTo-ProjectGeneratedContentMarkerDocument {
         } } else { $null })
     }
     if (Test-ProjectGeneratedContentCanonicalParticipant $Marker) { $document.canonical_selection = $Marker.canonical_selection }
+    if ($Marker.PSObject.Properties['world_inventory_sha256']) { $document.world_inventory_sha256 = $Marker.world_inventory_sha256 }
     return $document
 }
 
@@ -360,6 +361,14 @@ function Read-ProjectGeneratedContentOuterMarker {
         $rootKeys += 'canonical_selection'
         Assert-ProjectGeneratedContentCanonicalParticipant $marker.canonical_selection
     }
+    $worldOnly = $null -ne $marker.PSObject.Properties['world_inventory_sha256']
+    if ($worldOnly) {
+        $rootKeys += 'world_inventory_sha256'
+        if ($null -ne $marker.material -or (Test-ProjectGeneratedContentCanonicalParticipant $marker) -or
+            -not (Test-ProjectGeneratedContentOuterHash $marker.world_inventory_sha256)) {
+            throw 'Invalid World-only recovery inventory.'
+        }
+    }
     Assert-ProjectGeneratedContentOuterKeys -Value $marker -Label 'document' -Keys $rootKeys
     Assert-ProjectGeneratedContentOuterKeys -Value $marker.world -Label 'world' -Keys @(
         'world_data_plugin', 'snapshot_root', 'snapshot_records_sha256', 'pre')
@@ -370,7 +379,7 @@ function Read-ProjectGeneratedContentOuterMarker {
         'operation_id', 'state', 'layout_receipt_sha256', 'pre')
     Assert-ProjectGeneratedContentOuterKeys -Value $marker.material.pre -Label 'material.pre' -Keys @(
         'manifest_tree_sha256', 'output_tree_sha256', 'validate_status', 'validate_verdict_sha256')
-    } elseif (-not (Test-ProjectGeneratedContentCanonicalParticipant $marker)) { throw 'Outer operation has no second owner.' }
+    } elseif (-not $worldOnly -and -not (Test-ProjectGeneratedContentCanonicalParticipant $marker)) { throw 'Missing outer operation participant.' }
     if ($marker.schema_version -isnot [int] -or $marker.schema_version -ne 1) {
         throw 'Outer-recovery marker schema_version is unsupported.'
     }
@@ -435,6 +444,22 @@ function Read-ProjectGeneratedContentOuterMarker {
     return $marker
 }
 
+function Get-ProjectGeneratedContentWorldInventory {
+    param([string]$ProjectRoot, [object]$Marker, [switch]$Current)
+    Get-ProjectWorldOuterSnapshotInventorySha256 -ProjectRoot $ProjectRoot `
+        -WorldDataPlugin $Marker.world.world_data_plugin -SnapshotRoot (Join-Path $ProjectRoot $Marker.world.snapshot_root) `
+        -RecordsSha256 $Marker.world.snapshot_records_sha256 -Current:$Current
+}
+
+function Get-ProjectGeneratedContentVerifiedSnapshot {
+    param([string]$ProjectRoot, [object]$Marker)
+    $inventory = Get-ProjectGeneratedContentWorldInventory $ProjectRoot $Marker
+    if ($inventory -cne (Get-ProjectGeneratedContentWorldInventory $ProjectRoot $Marker -Current)) {
+        throw 'Initial outer snapshot inventory does not match current source bytes.'
+    }
+    return $inventory
+}
+
 function New-ProjectGeneratedContentOuterOperation {
     # Opens an outer operation under the live owner lock with delegation
     # enabled: input copy, pre-operation identities, World outer snapshot, and
@@ -446,6 +471,7 @@ function New-ProjectGeneratedContentOuterOperation {
         [Parameter(Mandatory = $true)][ValidatePattern('^[a-z0-9_]{1,64}$')][string]$Label,
         [string]$LayoutReceipt = '',
         [object]$CanonicalTransition,
+        [switch]$WorldOnly,
         [switch]$PrepareCanonicalBase,
         [AllowEmptyCollection()][object[]]$CanonicalBaseInputs = @()
     )
@@ -460,13 +486,16 @@ function New-ProjectGeneratedContentOuterOperation {
     if ([Environment]::GetEnvironmentVariable($variable) -cne [System.Text.Encoding]::ASCII.GetString($buffer, 0, $count).Trim()) {
         throw 'An outer operation requires Enable-ProjectGeneratedContentLockDelegation for its owner checks.'
     }
+    if ($WorldOnly -and ($LayoutReceipt -or $CanonicalTransition -or $PrepareCanonicalBase -or $CanonicalBaseInputs.Count)) {
+        throw 'A World-only operation cannot change Material or canonical selection.'
+    }
     $operationId = [System.Guid]::NewGuid().ToString('N')
     $outerRoot = Get-ProjectGeneratedContentOuterRoot -ProjectRoot $ProjectRoot -OperationId $operationId
     $evidenceRoot = Get-ProjectGeneratedContentOuterEvidenceRoot -ProjectRoot $ProjectRoot -OperationId $operationId
     $layoutCopy = Join-Path $outerRoot 'inputs\material-layout-receipt.json'
     New-Item -ItemType Directory -Path (Split-Path -Parent $layoutCopy) -Force | Out-Null
     if ($LayoutReceipt) { Copy-Item -LiteralPath $LayoutReceipt -Destination $layoutCopy }
-    elseif ($null -eq $CanonicalTransition) { throw 'An outer operation requires a Material or Canonical participant.' }
+    elseif (-not $WorldOnly -and $null -eq $CanonicalTransition) { throw 'Specify WorldOnly or a Material or Canonical participant.' }
     $pre = Get-ProjectGeneratedContentOwnerIdentity -ProjectRoot $ProjectRoot -WorldDataPlugin $WorldDataPlugin `
         -LayoutReceipt $(if ($LayoutReceipt) { $layoutCopy } else { '' }) -EvidenceRoot (Join-Path $evidenceRoot 'pre')
     $recordsSha = New-ProjectWorldOuterSnapshot -ProjectRoot $ProjectRoot -WorldDataPlugin $WorldDataPlugin `
@@ -495,6 +524,9 @@ function New-ProjectGeneratedContentOuterOperation {
     if ($null -ne $CanonicalTransition) {
         $participant = New-ProjectGeneratedContentCanonicalParticipant -ProjectRoot $ProjectRoot -Marker $marker -Transition $CanonicalTransition -PreparingBase:$PrepareCanonicalBase -BaseInputs $CanonicalBaseInputs
         $marker | Add-Member -NotePropertyName canonical_selection -NotePropertyValue $participant
+    }
+    if ($WorldOnly) {
+        $marker | Add-Member -NotePropertyName world_inventory_sha256 -NotePropertyValue (Get-ProjectGeneratedContentVerifiedSnapshot $ProjectRoot $marker)
     }
     Write-ProjectGeneratedContentOuterMarker -Lock $Lock -ProjectRoot $ProjectRoot -Marker $marker -Create
     Write-ProjectGeneratedContentOuterLog -Message "marker_written operation=$operationId"
@@ -545,6 +577,10 @@ function Invoke-ProjectGeneratedContentOuterRestore {
     $plugin = [string]$Marker.world.world_data_plugin
     $outerRoot = Get-ProjectGeneratedContentOuterRoot -ProjectRoot $ProjectRoot -OperationId ([string]$Marker.operation_id)
     $roots = Resolve-ProjectWorldDataRoots -ProjectRoot $ProjectRoot -PluginName $plugin
+    if ($Marker.PSObject.Properties['world_inventory_sha256'] -and
+        $Marker.world_inventory_sha256 -cne (Get-ProjectGeneratedContentWorldInventory $ProjectRoot $Marker)) {
+        throw 'World snapshot inventory is damaged.'
+    }
     Assert-ProjectGeneratedContentCanonicalRestore -ProjectRoot $ProjectRoot -Marker $Marker
     if (Test-Path -LiteralPath (Join-Path $roots.ManifestRoot 'journal.json')) {
         Write-ProjectGeneratedContentOuterLog -Message 'world_transaction_recovery'
@@ -576,6 +612,10 @@ function Invoke-ProjectGeneratedContentOuterRestore {
         }
     }
     Assert-ProjectGeneratedContentCanonicalRestore -ProjectRoot $ProjectRoot -Marker $Marker -Current
+    if ($Marker.PSObject.Properties['world_inventory_sha256'] -and
+        $Marker.world_inventory_sha256 -cne (Get-ProjectGeneratedContentWorldInventory $ProjectRoot $Marker -Current)) {
+        throw 'Restored World differs from the original snapshot inventory.'
+    }
     if ($mismatches.Count -gt 0) {
         throw "Restored owners do not match their pre-operation identity: $($mismatches -join ', ')"
     }

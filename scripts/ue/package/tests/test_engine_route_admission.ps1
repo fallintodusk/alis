@@ -73,12 +73,52 @@ try {
         throw "Linux ZIP transport rejection happened after UAT was launched."
     }
 
-    $WrapperText = Get-Content -LiteralPath $SourceWrapper -Raw
-    if ($WrapperText -notmatch '(?i)package_release\.ps1" -EngineRoot "%UE_SOURCE_PATH%" -SourceRelease') {
-        throw "Source release wrapper does not supply -SourceRelease."
+    Import-Module (Join-Path $ProjectRoot 'scripts\ue\update\UpdateEnginePhases.psm1') -Force
+    $FixturePackageDir = New-Item -ItemType Directory -Force (Join-Path $TestRoot 'scripts\ue\package')
+    $Forwarder = Join-Path $FixturePackageDir.FullName 'package_release.ps1'
+    $FixtureWrapper = Join-Path $FixturePackageDir.FullName 'package_release_source.bat'
+    Copy-Item -LiteralPath $SourceWrapper -Destination $FixtureWrapper
+    $Config = New-Item -ItemType Directory -Force (Join-Path $TestRoot 'scripts\config')
+    $Governance = New-Item -ItemType Directory -Force (Join-Path $TestRoot 'scripts\ue\check\governance')
+    $Launcher = Join-Path $TestRoot 'launcher engine'
+    $Selectors = New-Item -ItemType Directory -Force (Join-Path $Launcher 'Engine\Source\ThirdParty\Python3')
+    @("set `"UE_PATH=$Launcher`"", "set `"UE_SOURCE_PATH=$FakeEngine`"", 'exit /b 0') |
+        Set-Content (Join-Path $Config.FullName 'resolve_ue_path.bat') -Encoding Ascii
+    @('if not "%~1"=="Win64" exit /b 1', "set `"PYTHON_EXE=$((Get-Command python).Source)`"", 'exit /b 0') |
+        Set-Content (Join-Path $Selectors.FullName 'PythonVersions.bat') -Encoding Ascii
+    @('import sys', 'assert "--require-source-identity" in sys.argv', 'print("IDENTITY_CHECK_REACHED")') |
+        Set-Content (Join-Path $Governance.FullName 'validate_engine_env.py') -Encoding Ascii
+    @('param($EngineRoot, [switch]$SourceRelease, [switch]$CreateReleaseArchive)',
+      "if (`$EngineRoot -ne '$($FakeEngine.Replace("'", "''"))' -or !`$SourceRelease -or !`$CreateReleaseArchive) { exit 1 }",
+      'exit 37') | Set-Content -LiteralPath $Forwarder -Encoding Ascii
+    $WrapperOutput = & $FixtureWrapper | Out-String
+    if ($LASTEXITCODE -ne 37 -or $WrapperOutput -notmatch 'IDENTITY_CHECK_REACHED') {
+        throw "The public wrapper must verify source identity with the launcher-selected Python before packaging."
     }
 
-    Write-Host "[OK] Candidate packaging rejects source-engine cache switching before UAT."
+    Set-Content -LiteralPath $Forwarder -Value @(
+        ("& '{0}' @args" -f $PackageScript.Replace("'", "''")),
+        'exit $LASTEXITCODE'
+    )
+    $Plan = @{
+        sourceRoot = $FakeEngine
+        sourcePackageOutput = Join-Path $TestRoot 'Saved\PackageRelease\EngineUpdateSource\candidate'
+    }
+    $Phase = Get-UESourceCompletionPhases -RepoRoot $TestRoot -Plan $Plan |
+        Where-Object Name -eq 'source-shipping-package'
+    $PreviousErrorAction = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $SourceOutput = & $Phase.Run 2>&1 | Out-String
+        $SourceExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $PreviousErrorAction
+    }
+    if ($SourceExit -ne 37 -or $SourceOutput -notmatch 'FAKE_UAT_REACHED') {
+        throw "The updater must reach the selected source engine's build before exporting its inventory. Exit $SourceExit. $SourceOutput"
+    }
+
+    Write-Host "[OK] Candidate packaging rejected the source engine and the source updater reached UAT."
 }
 finally {
     if (Test-Path -LiteralPath $TestRoot) {

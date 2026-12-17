@@ -54,6 +54,7 @@ class FirstNativePreflightTests(unittest.TestCase):
                 'validate_canonical_authority':lambda *a:{'authority_id':'fixture','inputs_hash':'a'*64,
                     'bundle':{'sha256':'b'*64},'compile_result_sha256':'c'*64},
                 'materialize_canonical':lambda *a:root/'compile.json',
+                'validate_profile_input':lambda *a:None,
                 '_presentation_profile_contract':lambda *a:{'path':'presentation.json'},
                 '_authored_overlay_profile_contract':lambda *a:{'path':'authored.json'},
                 '_authored_package_hashes':lambda *a:{},

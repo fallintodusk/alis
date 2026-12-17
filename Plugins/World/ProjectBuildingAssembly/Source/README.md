@@ -2,4 +2,5 @@
 
 | Owner | Responsibility |
 |---|---|
-| [Editor module](ProjectBuildingAssemblyEditor/README.md) | Portable layout and native modular realization |
+| [Runtime module](ProjectBuildingAssembly/) | World-scoped site consumer, portable planner and PCG proximity lifecycle |
+| [Editor module](ProjectBuildingAssemblyEditor/README.md) | Kit qualification and isolated ISM preview |

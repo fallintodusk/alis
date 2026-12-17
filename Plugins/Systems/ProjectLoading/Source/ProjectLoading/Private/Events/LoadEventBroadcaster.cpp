@@ -41,16 +41,17 @@ void FLoadEventBroadcaster::BroadcastLoadStarted(const FLoadRequest& Request)
 
 void FLoadEventBroadcaster::BroadcastProgress(float NormalizedProgress)
 {
-	// Only log significant progress changes to avoid spam (10% intervals)
-	if (FMath::Abs(NormalizedProgress - LastLoggedProgress) >= 0.1f)
-	{
-		UE_LOG(LogProjectLoading, Verbose, TEXT("LoadEventBroadcaster: Progress %.1f%%"),
-			NormalizedProgress * 100.0f);
-		LastLoggedProgress = NormalizedProgress;
-	}
-
 	EnsureGameThread([this, NormalizedProgress]()
 	{
+		if (!bAcceptProgress)
+		{
+			return;
+		}
+		if (FMath::Abs(NormalizedProgress - LastLoggedProgress) >= 0.1f)
+		{
+			UE_LOG(LogProjectLoading, Verbose, TEXT("LoadEventBroadcaster: Progress %.1f%%"), NormalizedProgress * 100.0f);
+			LastLoggedProgress = NormalizedProgress;
+		}
 		if (OnProgress)
 		{
 			auto* Delegate = static_cast<FProjectLoadProgressSignature*>(OnProgress);
@@ -72,7 +73,7 @@ void FLoadEventBroadcaster::BroadcastPhaseChanged(const FLoadPhaseState& PhaseSt
 
 	EnsureGameThread([this, PhaseState, OverallProgress]()
 	{
-		if (OnPhaseChanged)
+		if (bAcceptProgress && OnPhaseChanged)
 		{
 			auto* Delegate = static_cast<FProjectLoadPhaseChangedSignature*>(OnPhaseChanged);
 			if (Delegate->IsBound())
@@ -124,6 +125,7 @@ void FLoadEventBroadcaster::BroadcastFailed(const FLoadRequest& Request, const F
 
 void FLoadEventBroadcaster::Reset()
 {
+	bAcceptProgress = true;
 	LastLoggedProgress = -1.0f;
 	UE_LOG(LogProjectLoading, Verbose, TEXT("LoadEventBroadcaster: Reset for new load"));
 }

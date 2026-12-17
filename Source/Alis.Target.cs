@@ -9,8 +9,7 @@ public class AlisTarget : TargetRules
     {
         Type = TargetType.Game;
 
-        // UE 5.8 settings
-        DefaultBuildSettings = BuildSettingsVersion.V7;
+        DefaultBuildSettings = BuildSettingsVersion.V8;
         IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
         ExtraModuleNames.AddRange(new string[] { "Alis" });
 

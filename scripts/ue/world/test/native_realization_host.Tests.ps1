@@ -10,9 +10,9 @@ $env:HOST_BUILD_CALLED='1'
 $global:LASTEXITCODE=0
 '@ | Set-Content (Join-Path $scratch 'scripts/ue/standalone/build.ps1')
     @'
-param($TestFilter,$Mode,$Map,$TimeoutSeconds,[switch]$UseTestExitOnly,$LogDirectory,$ExtraArgs)
+param($TestFilter,$Mode,$Map,$TimeoutSeconds,[switch]$UseTestExitOnly,$LogDirectory,$ExtraArgs,[switch]$LocalWorker)
 @{filter=$TestFilter;mode=$Mode;map=$Map;timeout=$TimeoutSeconds;exitOnly=[bool]$UseTestExitOnly;
-  logs=$LogDirectory;extra=$ExtraArgs;cold=$env:ALIS_NO_PERSISTENT_EDITOR} |
+  logs=$LogDirectory;extra=$ExtraArgs;cold=$env:ALIS_NO_PERSISTENT_EDITOR;local=[bool]$LocalWorker} |
     ConvertTo-Json | Set-Content (Join-Path (Split-Path $LogDirectory) 'dispatch.json')
 $global:LASTEXITCODE=7
 '@ | Set-Content (Join-Path $scratch 'scripts/ue/test/unit/run_cpp_tests_safe.ps1')
@@ -29,6 +29,8 @@ Describe 'Fixed native World suite cold envelope' {
         $dispatch.map | Should -Be '/Engine/Maps/Entry'
         $dispatch.timeout | Should -Be 360
         $dispatch.exitOnly | Should -BeTrue
+        $dispatch.local | Should -BeTrue
+        ($dispatch.extra -split ' ') | Should -Contain '-DisablePython'
         $dispatch.cold | Should -Be '1'
         $dispatch.extra | Should -Match 'ProjectSkipFrontEnd'
         $dispatch.extra | Should -Match 'EditorPerProjectUserSettingsINI='

@@ -3,19 +3,20 @@
 
 #Requires -Version 5.1
 
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Single')]
 param(
-    [string]$Map = "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
+    [Parameter(ParameterSetName='Batch',Mandatory)][ValidateNotNullOrEmpty()][hashtable[]]$Batch,
+    [Parameter(ParameterSetName='Single')][string]$Map = "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
 
-    [Parameter(Mandatory = $true)]
+    [Parameter(ParameterSetName='Single',Mandatory)]
     [ValidateNotNullOrEmpty()]
     [string[]]$RuntimeProfiles,
 
-    [Parameter(Mandatory = $true)]
+    [Parameter(ParameterSetName='Single',Mandatory)]
     [ValidateNotNullOrEmpty()]
     [string]$SelectedProfile,
 
-    [Parameter(Mandatory = $true)]
+    [Parameter(ParameterSetName='Single',Mandatory)]
     [ValidateNotNullOrEmpty()]
     [string]$EvidencePath
 )
@@ -33,62 +34,62 @@ if (-not (Test-Path -LiteralPath $editorCommand -PathType Leaf)) {
     throw "Launcher UnrealEditor-Cmd does not exist: $editorCommand"
 }
 
-$profilePaths = @($RuntimeProfiles | ForEach-Object {
-    $path = [System.IO.Path]::GetFullPath($_)
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        throw "Runtime profile does not exist: $path"
+. (Join-Path $scriptDirectory 'execution_envelope.ps1')
+if ($PSCmdlet.ParameterSetName -eq 'Single') {
+    $Batch = @(@{ Map=$Map; RuntimeProfiles=$RuntimeProfiles; SelectedProfile=$SelectedProfile; EvidencePath=$EvidencePath })
+}
+$root = [IO.Path]::GetFullPath((Join-Path $projectRoot 'Saved/Validation/WorldRealization')) + '\'
+$arguments = @($projectFile, '-run=ProjectWorldStaticPartitionAudit', "-Count=$($Batch.Count)",
+    '-unattended', '-nop4', '-nosplash') + $script:ProjectWorldNativeCommandletFlags
+$arguments += Get-ProjectWorldExecutionEnvelopeArguments -Rendering Disabled
+Assert-ProjectWorldExecutionEnvelope -Rendering Disabled -Arguments $arguments
+
+$maps = @{}
+$results = @{}
+$inputs = @{}
+$jobs = foreach ($job in $Batch) {
+    $target = [IO.Path]::GetFullPath($job.EvidencePath)
+    if (!$target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "Evidence must stay under $root" }
+    if ($target.EndsWith('\') -or [IO.Directory]::Exists($target)) { throw "Expected a receipt file path: $target" }
+    foreach ($other in $results.Keys) {
+        if ($target.StartsWith("$other\", [StringComparison]::OrdinalIgnoreCase) -or
+            $other.StartsWith("$target\", [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Overlapping partition results: $target and $other"
+        }
     }
-    $path
-})
-if ($profilePaths.Count -eq 0) {
-    throw "At least one runtime profile is required."
+    if ($maps.ContainsKey($job.Map)) { throw "Duplicate partition map: $($job.Map)" }
+    if ($results.ContainsKey($target)) { throw "Duplicate partition result: $target" }
+    $paths = foreach ($file in $job.RuntimeProfiles) {
+        $path = [IO.Path]::GetFullPath($file)
+        if (![IO.File]::Exists($path)) { throw "Runtime profile does not exist: $path" }
+        $inputs[$path] = $true
+        $path
+    }
+    if (!$paths -or !$job.SelectedProfile) { throw 'A runtime profile and selection are required for every map.' }
+    $suffix = if ($maps.Count) { [string]$maps.Count } else { '' }
+    $maps[$job.Map] = $true
+    $results[$target] = $true
+    $fresh = Join-Path (Split-Path -Parent $target) ([guid]::NewGuid().ToString('N')+'.json')
+    $arguments += @("-Map$suffix=$($job.Map)", "-RuntimeProfiles$suffix=$($paths -join '|')",
+        "-SelectedProfile$suffix=$($job.SelectedProfile)", "-Result$suffix=$fresh")
+    @{ Map=$job.Map; Selected=$job.SelectedProfile; Target=$target; Fresh=$fresh }
 }
-
-$resultPath = [System.IO.Path]::GetFullPath($EvidencePath)
-$evidenceRoot = [System.IO.Path]::GetFullPath(
-    (Join-Path $projectRoot "Saved\Validation\WorldRealization"))
-if (-not $resultPath.StartsWith(
-    $evidenceRoot + [System.IO.Path]::DirectorySeparatorChar,
-    [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Evidence must stay under $evidenceRoot"
+foreach ($target in $results.Keys) {
+    if ($inputs.ContainsKey($target)) { throw "Partition receipt overlaps a runtime input: $target" }
 }
-
-$resultDirectory = Split-Path -Parent $resultPath
-[System.IO.Directory]::CreateDirectory($resultDirectory) | Out-Null
-if (Test-Path -LiteralPath $resultPath -PathType Leaf) {
-    Remove-Item -LiteralPath $resultPath -Force
-}
-
-$joinedProfiles = $profilePaths -join "|"
-$arguments = @(
-    $projectFile,
-    "-run=ProjectWorldStaticPartitionAudit",
-    "-Map=$Map",
-    "-RuntimeProfiles=$joinedProfiles",
-    "-SelectedProfile=$SelectedProfile",
-    "-Result=$resultPath",
-    "-unattended",
-    "-nop4",
-    "-nosplash",
-    "-NullRHI"
-)
-
-Write-Host "World static partition audit"
-Write-Host "ENGINE           = $($config.UE_PATH)"
-Write-Host "MAP              = $Map"
-Write-Host "PROFILES         = $($profilePaths.Count)"
-Write-Host "SELECTED_PROFILE = $SelectedProfile"
-Write-Host "EVIDENCE         = $resultPath"
-
 & $editorCommand @arguments
-$exitCode = $LASTEXITCODE
-if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
-    throw "Static partition audit emitted no receipt (exit=$exitCode)."
+if ($LASTEXITCODE -ne 0) { throw "Static partition audit failed (exit=$LASTEXITCODE). See $($jobs.Fresh -join ', ')" }
+foreach ($job in $jobs) {
+    $receipt = Get-Content -LiteralPath $job.Fresh -Raw | ConvertFrom-Json
+    $selected = @($receipt.profiles | Where-Object profile_id -CEQ $job.Selected)
+    if ($receipt.schema_version -ne 3 -or $receipt.status -cne 'accepted' -or
+        $receipt.map_package -cne $job.Map -or $receipt.selected_profile_id -cne $job.Selected -or
+        $selected.Count -ne 1 -or $selected[0].status -cne 'accepted') {
+        throw "Static partition audit rejected: $($job.Fresh)"
+    }
 }
-$receipt = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
-if ($exitCode -ne 0 -or [string]$receipt.status -ne "accepted") {
-    throw "Static partition audit rejected (exit=$exitCode status=$($receipt.status)). See $resultPath"
+foreach ($job in $jobs) {
+    if ([IO.File]::Exists($job.Target)) { [IO.File]::Replace($job.Fresh, $job.Target, [NullString]::Value) }
+    else { [IO.File]::Move($job.Fresh, $job.Target) }
+    Write-Host "[OK] $($job.Map) partition audit: $($job.Target)"
 }
-
-Write-Host "[OK] Static partition audit accepted the selected profile."
-Write-Host "Receipt: $resultPath"

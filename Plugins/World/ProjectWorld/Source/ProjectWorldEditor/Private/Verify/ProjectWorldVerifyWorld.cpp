@@ -4,6 +4,7 @@
 #include "ProjectWorldVerify.h"
 
 #include "ProjectWorldVerifyInternal.h"
+#include "ProjectWorldSavedProjection.h"
 
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -26,6 +27,54 @@
 #include "WorldPartition/WorldPartition.h"
 #include "WorldPartition/WorldPartitionHandle.h"
 #include "WorldPartition/WorldPartitionMiniMap.h"
+
+namespace
+{
+	UWorld* OpenSavedMap(const FString& Map, const FString& Filename,
+		TArray<FWorldPartitionReference>& References, FString& OutError)
+	{
+		if (!FEditorFileUtils::LoadMap(Filename, false, false))
+		{
+			OutError = FString::Printf(TEXT("Cannot open saved map %s."), *Map);
+			return nullptr;
+		}
+		UWorld* World = GEditor->GetEditorWorldContext().World();
+		UWorldPartition* Partition = World ? World->GetWorldPartition() : nullptr;
+		if (!Partition || !Partition->IsInitialized() || World->GetPackage()->GetName() != Map)
+		{
+			OutError = FString::Printf(TEXT("Expected an initialized World Partition for %s."), *Map);
+			return nullptr;
+		}
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_LoadSavedActors);
+		Partition->LoadAllActors(References);
+		if (References.ContainsByPredicate([](const FWorldPartitionReference& Ref) { return !Ref.IsLoaded(); }))
+		{
+			OutError = FString::Printf(TEXT("An external actor failed to load for %s."), *Map);
+			References.Reset();
+			return nullptr;
+		}
+		return World;
+	}
+}
+
+UWorld* ProjectWorldVerify::LoadSavedMap(const FString& Map, TArray<FWorldPartitionReference>& References,
+	FString& OutError)
+{
+	FString Filename;
+	if (!References.IsEmpty() || !FPackageName::IsValidLongPackageName(Map) ||
+		!FPackageName::TryConvertLongPackageNameToFilename(Map, Filename, FPackageName::GetMapPackageExtension()) ||
+		!IFileManager::Get().FileExists(*Filename))
+	{
+		OutError = FString::Printf(TEXT("Expected a saved map and an empty reference set: %s"), *Map);
+		return nullptr;
+	}
+
+	TArray<FString> Files;
+	IFileManager::Get().FindFilesRecursive(Files,
+		*FPackageName::LongPackageNameToFilename(ULevel::GetExternalActorsPath(Map)), TEXT("*.uasset"), true, false);
+	FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().ScanFilesSynchronous(Files, true);
+	return OpenSavedMap(Map, Filename, References, OutError);
+}
 
 namespace ProjectWorldVerifyWorldDetail
 {
@@ -110,7 +159,7 @@ struct FProjectWorldVerifyWorld::FImpl
 	TArray<FWorldPartitionReference> References;
 };
 
-FProjectWorldVerifyWorld::FProjectWorldVerifyWorld(const FString& Producer)
+FProjectWorldVerifyWorld::FProjectWorldVerifyWorld(const FString& Producer, bool bSaveInitialMap)
 	: Impl(MakeUnique<FImpl>())
 {
 	using namespace ProjectWorldVerifyWorldDetail;
@@ -159,8 +208,8 @@ FProjectWorldVerifyWorld::FProjectWorldVerifyWorld(const FString& Producer)
 	Impl->MapFilename = FPackageName::LongPackageNameToFilename(Impl->MapPackage, FPackageName::GetMapPackageExtension());
 	Impl->World = GEditor->NewMap(true);
 	if (Impl->World == nullptr || !Impl->World->IsPartitionedWorld() || !DestroyMiniMaps(Impl->World) ||
-		!FEditorFileUtils::SaveLevel(Impl->World->PersistentLevel, Impl->MapFilename) ||
-		Impl->World->GetPackage()->GetName() != Impl->MapPackage)
+		(bSaveInitialMap && (!FEditorFileUtils::SaveLevel(Impl->World->PersistentLevel, Impl->MapFilename) ||
+			Impl->World->GetPackage()->GetName() != Impl->MapPackage)))
 	{
 		Impl->Error = FString::Printf(TEXT("Cannot create the verify World Partition map %s."), *Impl->MapPackage);
 		Impl->World = nullptr;
@@ -220,6 +269,13 @@ bool FProjectWorldVerifyWorld::SaveOwned(FString& OutError)
 		return false;
 	}
 	FAssetCompilingManager::Get().FinishAllCompilation();
+	if (FPackageName::IsTempPackage(Impl->World->GetPackage()->GetName()) &&
+		(!FEditorFileUtils::SaveLevel(Impl->World->PersistentLevel, Impl->MapFilename) ||
+			Impl->World->GetPackage()->GetName() != Impl->MapPackage))
+	{
+		OutError = TEXT("Cannot save the new verify map to its final package.");
+		return false;
+	}
 	TArray<UPackage*> Dirty;
 	for (UPackage* Package : LoadedPackagesUnder(Impl->PackageRoots))
 	{
@@ -263,28 +319,41 @@ bool FProjectWorldVerifyWorld::Reload(FString& OutError)
 	}
 	IAssetRegistry& AssetRegistry =
 		FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	// A scan of surviving files alone leaves deleted actor descriptors in a reused editor.
+	TArray<FName> Roots;
+	for (const FString& Root : Impl->PackageRoots)
+	{
+		Roots.Emplace(*Root.LeftChop(1));
+	}
+	TArray<FAssetData> Known;
+	AssetRegistry.GetAssetsByPaths(MoveTemp(Roots), Known, true, true);
+	TArray<FString> Missing;
+	for (const FAssetData& Asset : Known)
+	{
+		if (Asset.PackageName != FName(*Impl->MapPackage))
+		{
+			const FString File = FPackageName::LongPackageNameToFilename(
+				Asset.PackageName.ToString(), FPackageName::GetAssetPackageExtension());
+			// DoesPackageExist can answer from the same registry we are refreshing.
+			if (!IFileManager::Get().FileExists(*File))
+			{
+				Missing.Add(File);
+			}
+		}
+	}
+	AssetRegistry.ScanModifiedAssetFiles(Missing);
 	TArray<FString> Files;
 	for (const FString& Directory : Impl->Directories)
 	{
 		IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*.uasset"), true, false, false);
 	}
 	AssetRegistry.ScanFilesSynchronous(Files, true);
-	if (!FEditorFileUtils::LoadMap(Impl->MapFilename, false, false))
+	Impl->World = OpenSavedMap(Impl->MapPackage, Impl->MapFilename, Impl->References, OutError);
+	if (!Impl->World)
 	{
-		OutError = FString::Printf(TEXT("Cannot reload the verify map %s."), *Impl->MapPackage);
 		return false;
 	}
-	UWorld* World = GEditor->GetEditorWorldContext().World();
-	UWorldPartition* WorldPartition = World != nullptr ? World->GetWorldPartition() : nullptr;
-	if (World == nullptr || World->GetPackage()->GetName() != Impl->MapPackage ||
-		WorldPartition == nullptr || !WorldPartition->IsInitialized())
-	{
-		OutError = FString::Printf(TEXT("The reloaded editor world is not the verify map %s."), *Impl->MapPackage);
-		return false;
-	}
-	WorldPartition->LoadAllActors(Impl->References);
 	FAssetCompilingManager::Get().FinishAllCompilation();
-	Impl->World = World;
 	UE_LOG(LogProjectWorldVerify, Display, TEXT("[ProjectWorldVerify] Reloaded verify world - map=%s actors=%d"),
 		*Impl->MapPackage, Impl->References.Num());
 	return true;

@@ -404,6 +404,11 @@ AActor* SpawnFromDefinition(
 	}
 
 	const FPrimaryAssetId DefinitionId = Def->GetPrimaryAssetId();
+	if (Def->HasSection(ObjectSectionIds::Building))
+	{
+		SetError(OutError, NSLOCTEXT("ObjectSpawn", "SiteFittedBuilding", "This building definition requires a fitted site."));
+		return nullptr;
+	}
 	if (!DefinitionId.IsValid())
 	{
 		SetError(OutError, FText::Format(
@@ -885,12 +890,6 @@ AActor* SpawnFromDefinition(
 			MeshComp->SetLinearDamping(Entry.Physics.LinearDamping);
 			MeshComp->SetAngularDamping(Entry.Physics.AngularDamping);
 			MeshComp->SetEnableGravity(Entry.Physics.EnableGravity);
-		}
-
-		// Retarget tag -- must be first so ABP_WorldBodyRetarget reads ComponentTags[0]
-		if (!Entry.RetargetTag.IsNone())
-		{
-			MeshComp->ComponentTags.Insert(Entry.RetargetTag, 0);
 		}
 
 		const FName DefMeshTag = MakeDefinitionMeshTag(Entry.Id);

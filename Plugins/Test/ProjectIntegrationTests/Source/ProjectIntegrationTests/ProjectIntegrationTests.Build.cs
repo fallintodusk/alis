@@ -48,6 +48,7 @@ public class ProjectIntegrationTests : ModuleRules
 			"ProjectWorld",         // ObjectDefinition host helper integration tests
 			"ProjectWorldEditor",   // Accepted canonical fixture admission in the site-feed test
 			"ProjectBuildingAssembly",
+			"PCG",
 			"ProjectMessaging",
 			"ProjectVFXSystem",
 			"ProjectTime",

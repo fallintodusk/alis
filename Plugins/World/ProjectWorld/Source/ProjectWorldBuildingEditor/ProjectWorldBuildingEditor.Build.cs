@@ -9,7 +9,8 @@ public class ProjectWorldBuildingEditor : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "Json", "MeshDescription",
 			"StaticMeshDescription", "GeometryCore", "GeometryAlgorithms",
-			"AssetRegistry", "ProjectCore", "ProjectWorldEditor", "UnrealEd", "ProjectBuildingAssemblyEditor", "RenderCore"
+			"AssetRegistry", "ProjectCore", "ProjectCoreEditor", "ProjectWorld", "ProjectWorldEditor", "UnrealEd",
+			"ProjectBuildingAssembly", "ProjectBuildingAssemblyEditor", "RenderCore"
 		});
 	}
 }

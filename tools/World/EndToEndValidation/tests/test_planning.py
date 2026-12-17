@@ -47,6 +47,8 @@ class WorldVerifySelectionTests(unittest.TestCase):
             plan["verify_rules"],
         )
         text = format_plan(plan, "HEAD")
+        self.assertIn("During edits: L0", text)
+        self.assertIn("At slice exit", text)
         self.assertIn(f"Verifies: {proof_fixture.VERIFY}MeshTerrain", text)
         self.assertIn(f"{proof_fixture.ADAPTER_SOURCE}: producer module ProjectWorldMeshTerrainEditor", text)
 

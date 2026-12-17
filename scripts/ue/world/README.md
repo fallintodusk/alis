@@ -108,16 +108,46 @@ remove computed work or dependency closure. The commandlet emits exact
 per-layer inventories; the wrapper rejects missing, extra, overlapping, or
 out-of-owner artifacts before publishing anything.
 
-`-ExecuteLayer <layer-id>` bounds a geometric incremental Apply to explicitly
-selected generated owners. The selection must include every generated consumer
-of each selected owner, recursively, and execute in the full profile topology.
-Dependencies inside that set may be dirty; all transitive dependencies outside
-it must be authenticated and clean. Existing leaf selection is the smallest set.
-The route requires an accepted map and unchanged canonical, presentation, runtime,
-authored-overlay and complete realization profile identities. First-time enrollment,
-reconstruction, Delete, changed shared inputs and incomplete consumer closure refuse.
-Keep the complete profile and inventories: unselected dirty units remain pending
-work, not certified clean output. Selection is not a way to retire a layer.
+### Choose the smallest World operation
+
+| What needs proof? | Route |
+|---|---|
+| An isolated producer change on fixture data | Run its exact verification test in the [offscreen editor](../../../docs/testing/automation.md#plan-the-editor-batch), e.g. `Project.World.Realization.Verify.BuildingMassing` |
+| Accepted packages still match their manifests | [Durable authority audit](#durable-authority-audit), no editor required |
+| An authored Level Instance placement changed | [Actor placement](#actor-placement) |
+| Only supported surface references changed | [Material references](#material-references-without-geometric-realization) |
+| A local geometric owner needs reevaluation | Selected Apply below |
+| Full repeatability, reconstruction or a shared input change | Full owner workflow and the [required gates](../../../docs/testing/world_pipeline_layers.md#fresh-agent-route) |
+
+For an accepted map, keep the complete request and add `-ExecuteLayer`.
+Start with the affected owner and recursively include every generated layer
+that depends on it in the realization profile. External prerequisites must
+be authenticated and clean. The host rejects incomplete selections.
+
+If buildings have no consumers, use `-ExecuteLayer buildings`. If vegetation
+is the only consumer of roads, use the example below. Bind the array inside
+PowerShell. Passing a comma-separated string through `powershell.exe -File`
+supplies a single layer ID.
+
+```powershell
+# $request holds the approved incremental Apply arguments, including
+# Mode, CompileResult, Map, profiles and ManifestRoot.
+& ./scripts/ue/world/realize_canonical_world.ps1 @request -ExecuteLayer @('roads','vegetation')
+```
+
+To force one known cell, add `-DirtyUnit "roads=$cellId"`. Using this flag
+alone still runs the full profile. Selecting roads and vegetation avoids
+the Mesh Terrain builder and its fresh inventory. Keep full execution for
+Matrix locality evidence, which compares every sibling inventory.
+
+Check the host exit, committed transaction and matching manifest sidecar.
+The result must name the requested `execution_layer_ids`. Unselected owners
+still report dirty units but must emit no accepted artifacts.
+
+Plain geometric selection requires unchanged canonical, presentation, runtime,
+authored-overlay and complete realization profile identities. It cannot enroll,
+reconstruct, delete or retire layers. Unselected dirty units remain pending.
+Keep the accepted effective result when a refinement is active.
 
 `-CanonicalRefinementSelection <repo-tmp-selection.json>` is the explicit initial
 base-to-child route for a selected Apply. The input comes from EndToEndValidation's
@@ -289,8 +319,19 @@ Modes:
 - `Validate` verifies the full receipt and runs the real GeoReferencing probe
   for EPSG inputs without saving a map.
 - `Apply` creates or regenerates owned actors and assets through the profile's
-  selected terrain producer. Mesh Terrain profiles invoke the adapter builder
-  only for Apply.
+  selected terrain producer. A participating builder receives the layer's
+  prior package paths from the saved actor inventory. An empty array means
+  no prior packages. Missing or foreign paths fail before builder dispatch.
+  The host runs the builder even on unchanged input. Only a fresh accepted
+  audit matching the map, admitted input, geometry receipt and current file
+  can replace those packages in the inventory. Missing authoring files fail.
+  When profiling, measure `ProjectWorld_LoadCanonical` separately in Apply
+  and in the fresh audit. The [reader](../../../Plugins/World/ProjectWorld/Source/ProjectWorldEditor/Private/ProjectWorldCanonicalCellDocuments.cpp)
+  verifies inputs in both processes. Worker times overlap within each pass.
+  The [commandlet host](execution_envelope.ps1) skips Unreal's embedded Python
+  startup for rendered native World commands and post-apply jobs. Keep the
+  external Python tools and interactive editor independent. A new job that
+  needs embedded scripting must declare that requirement before using this route.
 - `Delete` removes owned feature, presentation, and GeoReferencing actors,
   removes Mesh Terrain authoring and compiled artifacts, and leaves protected
   authored roots untouched. It does not load or require the former presentation
@@ -325,6 +366,23 @@ weight, canonical-cell identity, Mesh Terrain partition/authoring/compiled owner
 loading-range coverage, and HLOD without calling realization Apply or saving
 the map.
 
+For several distinct maps at the same saved state, use one static audit.
+Pass `-Batch` an array of hashtables, each with `Map`, `RuntimeProfiles`,
+`SelectedProfile` and `EvidencePath`. The commandlet releases actor references
+between maps. Each map keeps its own profile list and receipt. Require a
+successful batch before consuming any result. [Selected refinement](selected_refinement_consumers.ps1)
+uses this route for both cities.
+
+Keep rendered Terrain work separate. Epic's World Partition builder accepts
+a comma-separated map list for one builder and one set of options. Use it
+only for distinct maps ready together in a disposable experiment. Revisiting
+a map after a write can rebuild the same section twice because the second
+visit can still see the earlier actor list. Check the package census and
+reopen the saved map independently after generation. An Apply
+must pass its own host checks before the builder runs. Its inventory and
+the [post-commit checks](../../../tools/World/EndToEndValidation/README.md)
+observe different saved states and each needs a fresh process.
+
 For a production terrain identity migration, run
 `test/integration/verify_terrain_projection.ps1` before and after Apply with
 the same map, materialized canonical compile result, and expected base/section
@@ -334,8 +392,23 @@ section's output projection into the audit receipt. Compare
 producer identity tag and package path churn. Check package paths separately
 against the migration contract. This probe saves no map.
 
-Every run removes its previous result before launching Unreal, requires a
-newly emitted accepted result, and propagates any nonzero Unreal process exit.
+For Terrain and Map/Building checks of the same saved state, pass
+`-RealizationProfile` and `-SavedWorldEvidencePath` together to that probe.
+Use distinct, unused JSON paths under `Saved/Validation/WorldRealization`
+for `-EvidencePath` and `-SavedWorldEvidencePath`. Supply `-ExpectedCompileHash`
+when the caller has an admitted digest. Accept both receipts together only
+after a successful exit. Use `test/integration/verify_saved_world_projection.ps1`
+for Map/Building alone or for building samples.
+
+Building verification clones source geometry on the game thread and hashes
+up to four private copies concurrently. Render data and projection records
+stay on the game thread. Compare `ProjectWorld_ProjectStaticMeshes` elapsed
+time in Insights. Per-mesh digest spans overlap. The exact test
+`Project.World.Realization.Verify.MeshProjection` compares the batched fields
+with individual reads, including pending edits.
+
+Realization runs remove the previous result before launching Unreal, require a
+newly emitted accepted result, and propagate any nonzero Unreal process exit.
 Apply and Delete also snapshot only the target map, its World Partition
 external actor/object roots, and every participating layer root. Acceptance
 discards that temporary snapshot; any rejected result, engine failure, or
@@ -531,7 +604,7 @@ the selected load, the allowance, the base target, and the effective threshold.
 This is an approximate busy-host release comparison, not proof that an idle
 player receives 60 FPS. The native in-game threshold remains the base target;
 its separate evidence contract is owned by
-[World Partition](../../../Plugins/World/ProjectWorld/docs/world_partition.md#automated-design-and-performance-gate).
+[World Partition](../../../Plugins/World/ProjectWorld/docs/world_partition.md#runtime-and-performance-acceptance).
 An unavailable, incomplete, or invalid load measurement fails closed. Child p95 values are
 reported, never averaged or selected. The measured release benchmark uses a
 fixed count of three per city, separate from the runtime-profile tournament.
@@ -638,8 +711,11 @@ second authority store.
 
 ## Durable authority audit
 
-`audit_generated_authority.ps1` verifies the tracked generated tree against
-the accepted manifest authority and writes ONE receipt:
+Use `audit_generated_authority.ps1` to check whether the saved files still
+match their accepted manifests. It runs without Unreal and writes one receipt.
+For changes to source geography or generation logic, use the affected owner
+checks. A Terrain Apply still requires its native builder and fresh inventory
+even when the dirty set is empty.
 
 ```powershell
 .\scripts\ue\world\audit_generated_authority.ps1 `
@@ -653,8 +729,13 @@ every referenced manifest validate, no artifact path has two owners, every
 recorded artifact is present and byte-identical, no file under the generated
 roots is unowned, every consumer reference resolves to an active scope, and
 every active manifest carries the CURRENT fingerprint of its owning producer.
-Any failure
-exits nonzero with the receipt still written.
+Verification failures exit nonzero with the receipt still written.
+
+The audit reads each artifact's length and SHA-256 from the same open stream.
+The separate pre-write drift check inspects both declared paths and files
+discovered under participating roots. When a map and a layer expose the same
+external actor, that check hashes its exact path once. Each invocation reads
+the files again, including when sizes and timestamps are unchanged.
 
 It is a verifier, never a repair tool: it does not mutate content, manifests,
 or the active set. Each producer descriptor under `Data/Producers/` declares
@@ -678,7 +759,34 @@ formula migration is allowed only under the
 This runs the manifest, transaction, recovery, and operator-control Pester
 tests, the generated-content lock and outer-recovery tests, and the
 ProjectMaterial host recovery tests. The end-to-end shared Check runs this
-entrypoint once before its Matrix legs; individual matrices do not repeat it.
+entrypoint once before its Matrix legs. It discovers World and shared tests
+recursively and includes only the material host recovery suite from Material.
+
+Run one lifecycle suite per checkout, including the invocation inside Check.
+The [water stability fixture](test/water_temporal_stability.Tests.ps1) clears
+the same scratch directory at setup and teardown. A second Check, standalone
+suite or simultaneous run of that fixture can delete the first run's inputs.
+
+The [lifecycle runner](test/run_all.ps1) groups canonical tests from both
+roots in one worker so they can run alongside material and recovery tests.
+Each group runs Pester 5 in a separate hidden Windows PowerShell process.
+Keep tests independent of other files and keep Unreal work outside this
+suite. Use disposable project roots for writes and source identity checks.
+The [source fixture](test/source_state_fixture.ps1) gives the real release
+verifier a private Git worktree so concurrent tests cannot change its inputs.
+Check waits for all processes before the twin and native stages.
+
+The [synthetic twin](test/integration/verify_twin_realization.ps1) compares
+saved Map, Mesh Terrain and Pipeline projections. Only its isolated Apply
+and fresh Verify request UE's shader job cache. This can defer material
+compilation on load, so a match establishes saved state only. Use the
+rendered appearance checks for shader and visual acceptance. Keep rendering,
+compilation waits and the independent reload. Record, Probe, the partition
+builder, final inventory and production runs use their normal shader policy.
+
+Each batch must return a successful exit and positive count after every
+assigned file ran and every discovered test passed. Skipped tests fail the
+gate. File lists, output and errors are under `tmp/world/lifecycle/<run>/`.
 For a focused direct Pester invocation, select the exact test file and put any
 enabled `TestResult.OutputPath` under an absolute repository `tmp/` run directory.
 Pester's default `testResults.xml` is generated evidence, never source content.
@@ -702,14 +810,24 @@ receipt and all child evidence remain for review; the outer snapshot restores
 the TestData content tree even on failure. This is L1 and is not part of the
 fast Pester suite or the common Check.
 
-Add `-ProveReconstruction -ProvePackageLocality` for the intentional TestData
-package-persistence proof. The runner compiles a genuine one-cell terrain
-variant and a genuine water-only variant, applies both through the real
-wrapper/commandlet path, and hashes the `.umap` plus every terrain proxy before
-and after. It requires exactly the changed cell's proxy to move, keeps the map
-and unrelated terrain bytes stable, and verifies the corresponding layer
-manifest advancement. This mode is TestData-only L1 evidence and is not part
-of common Check.
+Add `-ProveReconstruction -ProvePackageLocality` for changed geography on
+the TestData twin. The runner compiles a base, a one-cell height edit and
+a river-width edit on top of that height edit. Each leg retains its own
+native report and builder audit. The compiler identifies which terrain
+cells changed. The river can affect terrain beyond its source feature cell.
+
+Check source actor changes against those cells and verify committed packages
+through the active manifests. The map can change with the input identity.
+Unreal may replace several compiled sections for one source actor. Compare
+the final incremental result with clean reconstruction of the same input
+using layer semantics and the independently reloaded Terrain projection.
+Fresh Mesh Terrain actor names can differ.
+
+The summary records host wall seconds per operation after restoration.
+These include Unreal startup, the builder and its inventory when required.
+Fixture compilation and separate saved projection checks are outside those
+timings. Use comparable inputs and cache conditions. This isolated L1 check
+does not measure city-scale performance.
 
 For the generic authored-overlay external-package and rollback proof, run:
 
@@ -772,8 +890,12 @@ artifact byte remain identical. Its owner scratch is removed in `finally`.
 ## Reconstruction and enrollment
 
 Matrix restores the tracked generated content to its pre-run accepted state.
-Enrollment of newly gated bytes therefore goes through explicit clean
-reconstruction from accepted Matrix compile evidence:
+For producer drift across intact maps and their shared presentation, use
+[coordinated requalification](../../../tools/World/EndToEndValidation/README.md#requalify-enrolled-maps-together).
+Keep the accepted packages in place for the initial audit.
+
+For an explicitly authorized clean reconstruction from Matrix evidence,
+follow these steps.
 
 1. Enumerate the owned paths for the scope with
    `Get-ProjectWorldGeneratedPaths` - never list them by hand.
@@ -782,6 +904,12 @@ reconstruction from accepted Matrix compile evidence:
 3. Run `-Mode Apply -Reconstruct -Map <package>` per map, from that gate
    run's accepted compile result. Each touched scope republishes at
    generation+1.
+
+`-Reconstruct` verifies each participating scope against its accepted inventory,
+including external actor packages. A wholly missing, previously populated
+layer replays its own producer. Its accepted input hashes remain available
+for dependency comparison. A partially present or modified scope refuses
+before generation.
 
 `-Reconstruct` is the named flag that authorizes regeneration from absence;
 absence alone never does. `-EnrollManifests` is a different route - it

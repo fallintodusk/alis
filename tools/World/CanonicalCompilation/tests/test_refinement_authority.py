@@ -2,7 +2,6 @@
 from copy import deepcopy
 from pathlib import Path
 import os
-import shutil
 import sys
 import threading
 import unittest
@@ -60,23 +59,10 @@ class RefinementAuthorityTests(unittest.TestCase):
         }
         write_json(self.active, authority)
         self.base_authority = promotion.validate_canonical_authority(ROOT, self.active, self.profile_path)
-        self.cache_roots = []
-        self.addCleanup(self.cleanup_cache)
-
-    def cleanup_cache(self):
-        scratch = (ROOT / 'tmp/world/canonical_compilation/materialized').resolve()
-        for root in self.cache_roots:
-            if not root.resolve().is_relative_to(scratch):
-                raise AssertionError('Fixture cleanup escaped its materializer cache')
-            if root.exists():
-                shutil.rmtree(root)
+        self.enterContext(patch.object(promotion, '_materialization_root', return_value=self.root / 'cache'))
 
     def materialize(self, active=None):
-        active = active or self.active
-        authority = read_json(active)
-        identity = authority.get('selected_refinement', {}).get('effective_identity', authority['bundle']['sha256'])
-        self.cache_roots.append(ROOT / 'tmp/world/canonical_compilation/materialized' / authority['profile_id'] / identity)
-        return promotion.materialize_canonical(ROOT, active, self.profile_path)
+        return promotion.materialize_canonical(ROOT, active or self.active, self.profile_path)
 
     def prepare(self, output='selected'):
         from World.CanonicalCompilation.refinement.api import prepare_surface_authority
@@ -170,8 +156,6 @@ class RefinementAuthorityTests(unittest.TestCase):
 
     def test_concurrent_child_materialization_and_cached_payload_refusal(self):
         selected, active = self.prepare()
-        self.cache_roots.append(ROOT / 'tmp/world/canonical_compilation/materialized' /
-            selected['profile_id'] / selected['selected_refinement']['effective_identity'])
         outputs, errors = [], []
 
         def consume():
@@ -188,6 +172,7 @@ class RefinementAuthorityTests(unittest.TestCase):
         self.assertFalse(errors)
         self.assertEqual(2, len(outputs))
         self.assertEqual(outputs[0], outputs[1])
+        self.assertTrue(outputs[0].is_relative_to(self.root / 'cache'))
         payload = outputs[0].parent / 'refinement/context.json'
         payload.write_bytes(payload.read_bytes() + b' ')
         with self.assertRaises(CompilerError):

@@ -7,23 +7,23 @@
     "output_revision": 1,
     "pipeline_revision": 1,
     "comparison_contract_version": 1,
-    "engine_identity": "eab58750e84719489f3ee0d42d05a533ceb357eb3ee511777e9408d27a85f43c",
+    "engine_identity": "1965dacf6d9f44b2d72e594db5dbc3441625f7a8a0ec996ffca9ca4e90bae624",
     "fixture_inputs": [
-      {"name": "definition:ObjectDefinition:WaterBottle", "sha256": "1c8d9507ba6b84c9261e25c1f91edd3eb53bfe834e2fb58ed7d1e96fb7cca863"},
-      {"name": "definition:ObjectDefinition:WaterBottleSmall", "sha256": "0a08e6cff943f4631a3f6c0b804324b944f6a2bbe0a3664801382a70fdfe04d3"},
+      {"name": "definition:ObjectDefinition:WaterBottle", "sha256": "2e8bd6f6417c6d75bdef11693fba8a61320d01263df248ad044ff6266154eecb"},
+      {"name": "definition:ObjectDefinition:WaterBottleSmall", "sha256": "f68f04dacb584eb8aedb88a0eff19effa91c0c3546580b18e78bc9552299829d"},
       {"name": "file:Plugins/World/ProjectWorldTestData/Data/GameplayPlacement/synthetic_territory_twin.json", "sha256": "6735be13f9e13ddce975e1f0b45df1ba93082b2b4b38ff911bf96d3a53692f9e"},
       {"name": "memory:bundle", "sha256": "2d6e39372cfe2839a64bbd693aa863a22ac987826ad1534b20feaa9b162c8cc2"},
       {"name": "memory:profile", "sha256": "ebdd292fc58749877e87511d76c221eb10d1842953a18e64b5727de7a988abce"}
     ],
     "embedded": []
   },
-  "projection_sha256": "09f485e871d1cd609d1e9c3da85aca072981c57986185177db4f9cb3a867af82",
+  "projection_sha256": "cf1164fbde58d4c5666b6e446135016783d2ae5c84a4bb57b613216476019da3",
   "records": [
     {
       "kind": "actor",
       "key": "gameplay:synthetic_water_01",
       "fields": {
-        "applied_content_hash": "59E06FAE8A7418906887164B98174BF4",
+        "applied_content_hash": "FF1A8342B3438BD20551FBE01F08898C",
         "applied_structure_hash": "25de7d41e0cc0931da2f71e9a15320c0",
         "auto_lod": "0",
         "class": "/Script/ProjectObject.InteractableActor",
@@ -54,7 +54,7 @@
         "name": "ProjectWorld_Gameplay_synthetic_water_01",
         "root": "DefaultRoot",
         "spatially_loaded": "1",
-        "tags": "ProjectWorld.Cell=grid_24b9032e5f87005d:x0:y0,ProjectWorld.GameplayDefinition=ObjectDefinition:WaterBottle,ProjectWorld.GameplayObject=synthetic_water_01,ProjectWorld.GameplayPlacement.v1,ProjectWorld.GameplaySemantic=90807220d00d8ec6422185ccf825402bd7d33e20cfa299fd5b7ce81e65f592e3,ProjectWorld.Generated.v1,ProjectWorld.Grid=grid_24b9032e5f87005d",
+        "tags": "ProjectWorld.Cell=grid_24b9032e5f87005d:x0:y0,ProjectWorld.GameplayDefinition=ObjectDefinition:WaterBottle,ProjectWorld.GameplayObject=synthetic_water_01,ProjectWorld.GameplayPlacement.v1,ProjectWorld.GameplaySemantic=4971bbaafddd908deef61f48a87fde56006e98158e251f49591d234c598e6d37,ProjectWorld.Generated.v1,ProjectWorld.Grid=grid_24b9032e5f87005d",
         "transform": "t=250000,-250000,216532;r=0,0,0,1000000;s=100000,100000,100000"
       }
     },
@@ -62,7 +62,7 @@
       "kind": "actor",
       "key": "gameplay:synthetic_water_02",
       "fields": {
-        "applied_content_hash": "58862F0D9E13FD51CF369167A5B74DB7",
+        "applied_content_hash": "A97E710C57BCB68703B4CBBE1FB5131D",
         "applied_structure_hash": "25de7d41e0cc0931da2f71e9a15320c0",
         "auto_lod": "0",
         "class": "/Script/ProjectObject.InteractableActor",
@@ -93,7 +93,7 @@
         "name": "ProjectWorld_Gameplay_synthetic_water_02",
         "root": "DefaultRoot",
         "spatially_loaded": "1",
-        "tags": "ProjectWorld.Cell=grid_24b9032e5f87005d:x1:y0,ProjectWorld.GameplayDefinition=ObjectDefinition:WaterBottleSmall,ProjectWorld.GameplayObject=synthetic_water_02,ProjectWorld.GameplayPlacement.v1,ProjectWorld.GameplaySemantic=cc0faddc0a666afc891f2db7f6ac6455a3456ab6571ebe92494773d2f3e72f14,ProjectWorld.Generated.v1,ProjectWorld.Grid=grid_24b9032e5f87005d",
+        "tags": "ProjectWorld.Cell=grid_24b9032e5f87005d:x1:y0,ProjectWorld.GameplayDefinition=ObjectDefinition:WaterBottleSmall,ProjectWorld.GameplayObject=synthetic_water_02,ProjectWorld.GameplayPlacement.v1,ProjectWorld.GameplaySemantic=ccf31beb73db9b267403a48e893203c539bd144ad3cf10f6a2d3e2b21f6996f4,ProjectWorld.Generated.v1,ProjectWorld.Grid=grid_24b9032e5f87005d",
         "transform": "t=900000,-250000,216849;r=0,0,707107,707107;s=100000,100000,100000"
       }
     }

@@ -20,6 +20,67 @@ namespace Project.Testing
         public StreamReader StandardError { get; private set; }
         public int Id { get; private set; }
 
+        // A persistent editor outlives its launcher. Isolate child windows such as Live Coding
+        // on a desktop that is never switched to the operator's display.
+        public sealed class AutomationDesktop : SafeHandleZeroOrMinusOneIsInvalid
+        {
+            private readonly string name;
+
+            public AutomationDesktop(string name) : base(true)
+            {
+                this.name = name;
+                SetHandle(CreateDesktop(name, null, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero));
+                Check(!IsInvalid);
+            }
+
+            protected override bool ReleaseHandle() { return CloseDesktop(handle); }
+
+            public Process Start(string executable, string arguments)
+            {
+                if (IsClosed || IsInvalid) throw new ObjectDisposedException(name);
+                var startup = new StartupInfoEx();
+                startup.Info.Size = Marshal.SizeOf(typeof(StartupInfo));
+                startup.Info.Desktop = name;
+                startup.Info.Flags = 1; // STARTF_USESHOWWINDOW with SW_HIDE.
+                var command = new StringBuilder("\"" + executable + "\" " + arguments);
+                ProcessInformation native;
+                Check(CreateProcess(executable, command, IntPtr.Zero, IntPtr.Zero, false,
+                    0x08000000, IntPtr.Zero, null, ref startup, out native));
+                try { return Process.GetProcessById(native.Id); }
+                finally { CloseHandle(native.Thread); CloseHandle(native.Process); }
+            }
+
+            public static bool Contains(Process process, string expected)
+            {
+                // Subsequent clients have no handle to the launcher's desktop.
+                IntPtr opened = OpenDesktop(expected, 0, false, 0x10000000);
+                Check(opened != IntPtr.Zero);
+                try
+                {
+                    var actual = new StringBuilder(256);
+                    foreach (ProcessThread thread in process.Threads)
+                    {
+                        IntPtr desktop = GetThreadDesktop(thread.Id);
+                        int needed;
+                        if (desktop != IntPtr.Zero && GetUserObjectInformation(desktop, 2, actual,
+                            actual.Capacity * sizeof(char), out needed) && actual.ToString() == expected)
+                            return true;
+                    }
+                    return false;
+                }
+                finally { CloseDesktop(opened); }
+            }
+
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern IntPtr CreateDesktop(string name, string device, IntPtr mode, uint flags, uint access, IntPtr security);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern IntPtr OpenDesktop(string name, uint flags, bool inherit, uint access);
+            [DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr desktop);
+            [DllImport("user32.dll")] private static extern IntPtr GetThreadDesktop(int id);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            private static extern bool GetUserObjectInformation(IntPtr handle, int index, StringBuilder value, int size, out int needed);
+        }
+
         public static ProjectOwnedTestProcess Start(ProcessStartInfo info)
         {
             if (info.UseShellExecute || !info.RedirectStandardOutput || !info.RedirectStandardError)

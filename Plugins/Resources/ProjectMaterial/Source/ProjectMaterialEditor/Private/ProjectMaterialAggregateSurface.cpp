@@ -185,6 +185,7 @@ bool ProjectMaterialAggregateSurface::Build(UMaterial* M,const FProjectMaterialS
 	M->MaterialDomain=MD_Surface; M->BlendMode=BLEND_Opaque; M->SetShadingModel(MSM_DefaultLit);
 	M->GetOutermost()->GetMetaData().SetValue(M,TEXT("ProjectGenerationOwner"),TEXT("ProjectMaterial"));
 	M->GetOutermost()->GetMetaData().SetValue(M,TEXT("ProjectSurfaceArchetype"),*R.Archetype);
+	M->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, R.bInstancedStaticMeshes);
 	M->PostEditChange(); Errors=UMaterialEditingLibrary::RecompileMaterial(M);
 	if (!Errors.IsEmpty()) { Error=FString::Join(Errors,TEXT(" | ")); return false; }
 	M->MarkPackageDirty(); return true;
@@ -195,6 +196,8 @@ bool ProjectMaterialAggregateSurface::Verify(const FProjectMaterialSurfaceRecipe
 	using namespace ProjectMaterialAggregateSurfacePrivate;
 	const auto* M=Cast<UMaterial>(Asset); TArray<UTextureRenderTarget2D*> T;
 	const bool bTriplanar=R.ProjectionFrame==EProjectMaterialProjectionFrame::WorldMetricTriplanar2D;
+	if (M && M->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes) != R.bInstancedStaticMeshes)
+	{ Error=TEXT("Aggregate parent differs from its authored instanced static mesh usage."); return false; }
 	if (!M || !Targets(P,T,Error) || M->bTangentSpaceNormal || M->MaterialDomain!=MD_Surface || M->BlendMode!=BLEND_Opaque)
 	{ Error=TEXT("Asphalt material or source contract is invalid."); return false; }
 	if (!bTriplanar && !ProjectMaterialAggregateVariation::Verify(const_cast<UMaterial*>(M),T[0]))

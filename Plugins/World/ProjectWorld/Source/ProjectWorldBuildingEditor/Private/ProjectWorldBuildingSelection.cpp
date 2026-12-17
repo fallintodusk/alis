@@ -10,6 +10,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "Utilities/ProjectSha256.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogProjectWorldBuildingSelection, Log, All);
+
 namespace ProjectWorldBuildingSelection
 {
     namespace
@@ -59,15 +61,30 @@ namespace ProjectWorldBuildingSelection
             if (!FProjectSha256::HashFile(KitPath,Before) || !ProjectBuildingAssembly::ReadKit(KitPath,S.Kit,Error) ||
                 !FProjectSha256::HashFile(KitPath,S.KitHash) || Before!=S.KitHash)
             {if (Error.IsEmpty()) Error=TEXT("Kit source changed or could not be authenticated.");return false;}
-            S.CellId=Feature->OwnerCellId;Seen.Add(S.FeatureId);Out.Buildings.Add(MoveTemp(S));
+            S.CellId=Feature->OwnerCellId;Seen.Add(S.FeatureId);
+            if (!Admit(Inputs,MoveTemp(S),Out,Error)) return false;
         }
         Out.Buildings.Sort([](const auto& A,const auto& B){return A.FeatureId<B.FeatureId;});Out.bConfigured=true;return true;
     }
-    bool Prepare(const FProjectWorldLayerInputs& Inputs,const FSelected& Selection,ProjectWorldBuildingAssembly::FPrepared& Out,FString& Error)
+    bool Admit(const FProjectWorldLayerInputs& Inputs,FSelected Selection,FSet& Set,FString& Error)
     {
         const auto* Cell=Inputs.Bundle.Cells.FindByPredicate([&](const auto& C){return C.CellId==Selection.CellId;});
         if (!Cell) {Error=TEXT("Selected building has no canonical owner cell.");return false;}
-        return ProjectWorldBuildingAssembly::Prepare(Inputs.Bundle,*Cell,Inputs.AuthoredOverlays,Selection.FeatureId,Selection.Kit,Out,Error,false);
+        using namespace ProjectWorldBuildingAssembly;
+        if (!PrepareShell(Inputs.Bundle,*Cell,Inputs.AuthoredOverlays,Selection.FeatureId,Selection.Kit,Selection.Fit,Error)) return false;
+        FString Reason;
+        switch (FitEntranceAccess(Inputs.Bundle,*Cell,Inputs.AuthoredOverlays,Selection.Fit,Reason))
+        {
+        case EAccessResult::Admitted:
+            Set.Buildings.Add(MoveTemp(Selection));
+            return true;
+        case EAccessResult::KeepMassing:
+            UE_LOG(LogProjectWorldBuildingSelection, Display, TEXT("Retaining building massing for %s: %s"), *Selection.FeatureId, *Reason);
+            return true;
+        default:
+            Error = MoveTemp(Reason);
+            return false;
+        }
     }
     bool HashCell(const FProjectWorldLayerInputs& Inputs,const FSet& Set,const FProjectWorldCanonicalCell& Cell,FString& Hash,FString& Error)
     {
@@ -75,8 +92,8 @@ namespace ProjectWorldBuildingSelection
         FString Identity=Hash;bool Selected=false;
         for (const auto& S : Set.Buildings) if (S.CellId==Cell.CellId)
         {
-            ProjectWorldBuildingAssembly::FPrepared P;if (!Prepare(Inputs,S,P,Error)) return false;
-            Identity+=TEXT("|")+S.FeatureId+TEXT("|")+S.KitHash+TEXT("|")+
+            const auto& P = S.Fit;
+            Identity+=TEXT("|runtime-site-v2|")+S.FeatureId+TEXT("|")+S.KitHash+TEXT("|")+
                 ProjectBuildingAssembly::GeometryIdentity(S.FeatureId,P.Plan,S.Kit,P.Transform);Selected=true;
         }
         if (!Selected) return true;
@@ -89,8 +106,8 @@ namespace ProjectWorldBuildingSelection
         TSet<FString> Union;
         for (const auto& S : Set.Buildings) if (S.CellId==Cell.CellId)
         {
-            ProjectWorldBuildingAssembly::FPrepared P;
-            if (!ProjectWorldBuildingAssembly::Prepare(Bundle,Cell,Overlays,S.FeatureId,S.Kit,P,Error,false)) return false;
+            if (S.Fit.FeatureId != S.FeatureId || S.Fit.Plan.EntranceAccess == ProjectBuildingAssembly::EEntranceAccess::Unfitted)
+            {Error=TEXT("Cannot exclude massing without an admitted entrance plan.");return false;}
             Union.Add(S.FeatureId);
         }
         return ProjectWorldBuildingMeshBuilder::BuildCell(Bundle,Cell,Overlays,Settings,Out,Error,&Union);

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools'))
 from World.CanonicalCompilation.tests import test_refinement_authority as fixture
 from World.CanonicalCompilation.tests import test_selection_feature_binding as binding_fixture
-from World.EndToEndValidation.app import refinement_selection as operation
+from World.EndToEndValidation.app import immutable_canonical, refinement_selection as operation
 from World.EndToEndValidation.app.contracts import ValidationFailure, file_hash
 
 
@@ -41,7 +41,7 @@ class RefinementSelectionTests(unittest.TestCase):
             'schema_version': 1, 'mode': 'immutable_canonical', 'changed_base': '0'*40,
             'validation_profile_path': self.fixture.profile_path.relative_to(ROOT).as_posix(),
             'validation_profile_sha256': file_hash(self.fixture.profile_path), 'base_validation_profile_sha256': '0'*64,
-            'current_consumer_implementation_sha256': operation.consumer_identity(),
+            'current_consumer_implementation_sha256': immutable_canonical.consumer_identity(),
             'executed_upstream_operations': {'source_acquisition': False, 'base_compilation': False, 'canonical_promotion': False},
             'profiles': {'fixture': {
                 'authority_id': self.authority['authority_id'], 'active_path': self.fixture.active.relative_to(ROOT).as_posix(),

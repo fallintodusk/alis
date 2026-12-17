@@ -191,6 +191,8 @@ bool AInteractableActor::ApplyDefinition_Implementation(UPrimaryDataAsset* Defin
 		return false;
 	}
 
+	if (ObjDef->HasSection(ObjectSectionIds::Building)) return false;
+
 	// Check content hash - if already up to date, skip update (idempotent)
 	if (!AppliedContentHash.IsEmpty() && AppliedContentHash == ObjDef->DefinitionContentHash)
 	{

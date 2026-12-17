@@ -1,6 +1,7 @@
 #include "ProjectWorldVegetationLayerProducer.h"
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldVegetationRealization.h"
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -93,17 +94,11 @@ bool FProjectWorldVegetationLayerProducer::ValidateSettings(
 bool FProjectWorldVegetationLayerProducer::HashUnitInputs(const FProjectWorldLayerInputs& Inputs,
 	FProjectWorldLayerUnitInputs& OutUnits, FString& OutError) const
 {
-	for (const FProjectWorldCanonicalCell& Cell : Inputs.Bundle.Cells)
+	return ProjectWorldCellBatch::Hash(Inputs.Bundle.Cells, [&](const auto& Cell, FString& Hash, FString& Error)
 	{
-		FString Hash;
-		if (!ProjectWorldVegetationRealization::HashCellInput(
-			Inputs.Bundle, Cell, Inputs.Layer, Inputs.Profile, Inputs.AuthoredOverlays, Hash, OutError))
-		{
-			return false;
-		}
-		OutUnits.HashByUnit.Add(Cell.CellId, Hash);
-	}
-	return true;
+		return ProjectWorldVegetationRealization::HashCellInput(
+			Inputs.Bundle, Cell, Inputs.Layer, Inputs.Profile, Inputs.AuthoredOverlays, Hash, Error);
+	}, OutUnits.HashByUnit, OutError);
 }
 
 bool FProjectWorldVegetationLayerProducer::Apply(const FProjectWorldLayerApplyContext& Context,
@@ -129,25 +124,34 @@ bool FProjectWorldVegetationLayerProducer::CaptureArtifacts(const FProjectWorldL
 	OutResult.MutableProducerMetric(TEXT("project_vegetation_instances"), TEXT("water_exclusions")) = 0;
 	OutResult.MutableProducerMetric(TEXT("project_vegetation_instances"), TEXT("authored_mask_exclusions")) = 0;
 	TSet<FString> ExpectedCells;
-	for (const FProjectWorldCanonicalCell& Cell : Context.Inputs.Bundle.Cells)
+	using ProjectWorldVegetationRealization::FCellPlacement;
+	const auto Compute = [&](const auto& Cell, FCellPlacement& Placement, FString& Error)
 	{
-		TArray<FProjectWorldVegetationInstance> Instances;
-		FProjectWorldVegetationPlacementStats Stats;
-		FString Semantic;
-		if (!ProjectWorldVegetationRealization::BuildCellInstances(
+		return ProjectWorldVegetationRealization::BuildCellInstances(
 			Context.Inputs.Bundle, Cell, Context.Inputs.Layer, Context.Inputs.Profile,
-			Context.Inputs.AuthoredOverlays, Instances, &Stats, Semantic, OutError))
+			Context.Inputs.AuthoredOverlays, Placement.Instances, &Placement.Stats, Placement.Semantic, Error);
+	};
+	const auto CaptureCell = [&](const FProjectWorldCanonicalCell& Cell, const auto& Result)
+	{
+		if (!Result.bSucceeded)
 		{
+			OutError = Result.Error;
 			return false;
 		}
+		const auto& Stats = Result.Value.Stats;
 		OutResult.MutableProducerMetric(TEXT("project_vegetation_instances"), TEXT("candidates")) += Stats.CandidateCount;
 		OutResult.MutableProducerMetric(TEXT("project_vegetation_instances"), TEXT("road_exclusions")) += Stats.RoadExcludedCount;
 		OutResult.MutableProducerMetric(TEXT("project_vegetation_instances"), TEXT("water_exclusions")) += Stats.WaterExcludedCount;
 		OutResult.MutableProducerMetric(TEXT("project_vegetation_instances"), TEXT("authored_mask_exclusions")) += Stats.AuthoredMaskExcludedCount;
-		if (!Instances.IsEmpty())
+		if (!Result.Value.Instances.IsEmpty())
 		{
 			ExpectedCells.Add(Cell.CellId);
 		}
+		return true;
+	};
+	if (!ProjectWorldCellBatch::ForEach<FCellPlacement>(Context.Inputs.Bundle.Cells, Compute, CaptureCell))
+	{
+		return false;
 	}
 	TSet<FString> ActualCells;
 	for (TActorIterator<AActor> It(&Context.World); It; ++It)

@@ -28,18 +28,28 @@ Describe 'World realization runtime profile contract' {
         $refusedEvidence = Join-Path $repoRoot (
             'tmp/world_sibling/runtime_profile_contract/' + [System.Guid]::NewGuid().ToString('N') + '/validate.json')
 
-        function Invoke-KazanValidate([string]$RuntimeProfile) {
-            & $worldScript `
-                -CompileResult $compilePath `
-                -Mode Validate `
-                -Map '/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory' `
-                -PresentationProfile (Join-Path $dataRoot 'Presentation/kazan_representative_v1.json') `
-                -RuntimeProfile $RuntimeProfile `
-                -AuthoredOverlayProfile (Join-Path $dataRoot 'Authored/kazan_slice0_v1.json') `
-                -RealizationProfile (Join-Path $dataRoot 'Profiles/Realization/kazan_territory_v1.realization.json') `
-                -EvidencePath $refusedEvidence `
-                -NonInteractive
+        $kazan = @{
+            CompileResult = $compilePath
+            Map = '/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory'
+            PresentationProfile = Join-Path $dataRoot 'Presentation/kazan_representative_v1.json'
+            AuthoredOverlayProfile = Join-Path $dataRoot 'Authored/kazan_slice0_v1.json'
+            RealizationProfile = Join-Path $dataRoot 'Profiles/Realization/kazan_territory_v1.realization.json'
+            NonInteractive = $true
         }
+        function Invoke-KazanValidate([string]$RuntimeProfile) {
+            & $worldScript @kazan -Mode Validate -RuntimeProfile $RuntimeProfile -EvidencePath $refusedEvidence
+        }
+    }
+
+    It 'refuses a production profile in twin comparison mode before writing evidence' {
+        $evidence = Join-Path $fixtureRoot 'protected.json'
+        Set-Content -LiteralPath $evidence -Value 'unchanged' -NoNewline
+        {
+            & $worldScript @kazan -Mode Apply -TestTwinComparison -EnrollManifests `
+                -RuntimeProfile (Join-Path $dataRoot 'Runtime/kazan_territory_512_1536_v1.json') `
+                -EvidencePath $evidence -ManifestRoot (Join-Path $fixtureRoot 'manifests')
+        } | Should -Throw '*requires isolated synthetic twin Apply*'
+        Get-Content -LiteralPath $evidence -Raw | Should -BeExactly 'unchanged'
     }
 
     It 'rejects a missing runtime profile declared by the realization profile' {

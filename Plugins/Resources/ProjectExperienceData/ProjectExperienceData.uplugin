@@ -9,6 +9,7 @@
   "CanContainContent": true,
   "Modules": [],
   "Plugins": [
-    {"Name": "ProjectCore", "Enabled": true}
+    {"Name": "ProjectCore", "Enabled": true},
+    {"Name": "ProjectWorldData", "Enabled": true}
   ]
 }

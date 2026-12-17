@@ -16,6 +16,8 @@
 #include "EngineUtils.h"
 #include "Interface_CollisionDataProviderCore.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "MeshPartition.h"
 #include "MeshPartitionCollisionComponent.h"
 #include "MeshPartitionDefinition.h"
@@ -130,6 +132,21 @@ namespace ProjectWorldMeshTerrainVerifyProjection
 			}
 		}
 		OutDigest = ProjectWorldProjection::HashText(Parts);
+		FString ProbeDir;
+		if (ProjectWorldVerify::ModeFromCommandLine(ProbeDir) == ProjectWorldVerify::EMode::Probe)
+		{
+			const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), TEXT("tmp/world/realization_verify"));
+			const FString Directory = FPaths::ConvertRelativePathToFull(ProbeDir);
+			const FString Name = FString::Printf(TEXT("channel_%s_%lldx%lldx%d_%d.mip0"),
+				*OutDigest, Source.GetSizeX(), Source.GetSizeY(), Source.GetNumSlices(), int32(Source.GetFormat()));
+			TArray64<uint8> Pixels;
+			if (!FPaths::IsUnderDirectory(Directory, Root) || !Source.GetMipData(Pixels, 0, 0, 0) ||
+				!FFileHelper::SaveArrayToFile(Pixels, *FPaths::Combine(Directory, Name)))
+			{
+				OutError = TEXT("Cannot export the saved Mesh Terrain channel texture to the probe directory.");
+				return false;
+			}
+		}
 		return true;
 	}
 

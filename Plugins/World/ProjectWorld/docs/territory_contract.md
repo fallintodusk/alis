@@ -671,6 +671,18 @@ plugin's `Data/Producers/` and its normalized output baseline under
 `Data/TestFixtures/Verify/`. The shared pipeline module owns transaction and
 dirty-closure mechanics; it does not dispatch by producer ID.
 
+For independent CPU work a producer can use [ordered cell batches](../Source/ProjectWorldEditor/Public/ProjectWorldCellBatch.h).
+Workers read immutable inputs and write one private result each. The caller
+joins up to eight cells before consuming them in canonical order. Keep actor
+lookup, assets, saves, metrics and failure reporting on the caller. A false
+result stops consumption even if its diagnostic is empty. Recompute expected
+geometry for artifact capture after Apply. Never reuse proof across a mutation.
+
+Use the `ProjectWorld_Plan_`, `ProjectWorld_Apply_` and `ProjectWorld_Capture_`
+timers per layer in Unreal Insights. Compare elapsed parent scopes and peak
+memory on identical inputs. Worker times overlap. A zero-dirty replay still
+verifies saved state and runs required builders.
+
 Select a small canonical fixture with saved and reloaded output. Run the exact
 `Project.World.Realization.Verify.<Name>` test through
 `scripts/ue/test/unit/iterate.ps1 -TestFilter <exact-name>`. For Map, Mesh
@@ -823,6 +835,17 @@ or extra evidence refuses. Ordinary compile output kinds remain closed. A
 Terrain-only refinement does not acquire the structural request contract.
 Upstream SourceIngestion owns literal primitive qualification; native loading
 checks the retained handoff without interpreting source tags again.
+
+The [native reader](../Source/ProjectWorldEditor/Private/ProjectWorldCanonicalCellDocuments.cpp)
+verifies every declared output before consuming coverage. When reading cells
+it checks the exact Terrain and feature buffers again before decoding them.
+Both passes use Unreal tasks for independent reads and hashes. Each task
+has its own output descriptor or reads the fully verified descriptor map.
+The caller consumes results in input order and releases each result before
+reusing its capacity. Up to eight entries and 32 MiB of declared source data
+can be in flight. A larger entry runs alone. Features, refinements and shared
+ownership are validated serially. On failure the caller reports the first
+error in input order and waits for remaining tasks without consuming later cells.
 
 The loader retains each face region separately, including its source-face
 correspondence and each gangway's literal projected axis. Authenticated numeric
@@ -1651,10 +1674,14 @@ unchanged-import fingerprint equality.
   owns the bounded contract. Consumed building, complete physical Terrain support
   and kit inputs participate in per-cell identity. Classification still precedes
   exclusion of the complete admitted selection union.
-- Assembly supplies instances that reference accepted ProjectMesh packages. World
-  records the placed actors in the buildings manifest. Removing a selection
-  restores massing and retires its external actor. Shared resources retain their
-  identity and lifetime across placements.
+- World publishes an independently loadable, pawn-blocking prism for each
+  enrolled rectangular site. Its eight corners must match the original footprint,
+  classified base and volume elevations within geographic tolerance. The cell
+  feed exposes a weak host and an admitted revision. World releases the guard
+  when matching walkable detail is ready. A pawn whose movement body was
+  already inside when the guard activated can sweep out. The guard blocks
+  reentry once the body clears the boundary. Removing the selection restores
+  combined massing. Shared ProjectMesh resources retain their own lifetime.
 - The registered capability is opt-in. Concrete territory/playable use still
   requires the existing admission gates. Material-only adoption for modular ISMs
   is not qualified; it refuses before mutation rather than rebuilding geometry

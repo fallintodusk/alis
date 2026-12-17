@@ -5,6 +5,7 @@
 #include "ProjectWorldMeshTerrainAuditSurfaces.h"
 #include "ProjectWorldRealizeCommandlet.h"
 #include "ProjectWorldRealizationEvidence.h"
+#include "ProjectWorldSavedProjection.h"
 
 #include "ProjectWorldMeshTerrainProducer.h"
 #include "ProjectWorldMeshTerrainSurfaceFidelity.h"
@@ -13,14 +14,11 @@
 #include "ProjectWorldTerrainRuntimeRole.h"
 #include "ProjectWorldVerify.h"
 
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
-#include "Editor.h"
-#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
-#include "FileHelpers.h"
 #include "HAL/FileManager.h"
 #include "MeshPartition.h"
 #include "MeshPartitionDefinition.h"
@@ -29,15 +27,13 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
-#include "Modules/ModuleManager.h"
 #include "Rendering/PositionVertexBuffer.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "StaticMeshResources.h"
 #include "String/LexFromString.h"
 #include "UObject/UnrealType.h"
-#include "WorldPartition/WorldPartition.h"
-#include "WorldPartition/WorldPartitionHandle.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogProjectWorldMeshTerrainAudit, Log, All);
 
@@ -116,37 +112,6 @@ namespace
 			}
 		}
 		return Result;
-	}
-
-	UWorld* LoadPrototypeWorld(const FString& MapPackagePath, FString& OutError)
-	{
-		if (!UProjectWorldMeshTerrainAuditCommandlet::IsSupportedMapPackagePath(MapPackagePath))
-		{
-			OutError = TEXT("Mesh Terrain audit map must stay under a ProjectWorld generated-content root.");
-			return nullptr;
-		}
-		const FString MapFilename = FPackageName::LongPackageNameToFilename(
-			MapPackagePath, FPackageName::GetMapPackageExtension());
-		if (!IFileManager::Get().FileExists(*MapFilename))
-		{
-			OutError = FString::Printf(TEXT("Mesh Terrain audit map does not exist: %s"), *MapFilename);
-			return nullptr;
-		}
-
-		IAssetRegistry& AssetRegistry =
-			FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-		TArray<FString> ExternalActorFiles;
-		IFileManager::Get().FindFilesRecursive(
-			ExternalActorFiles,
-			*FPackageName::LongPackageNameToFilename(ULevel::GetExternalActorsPath(MapPackagePath)),
-			TEXT("*.uasset"), true, false);
-		AssetRegistry.ScanFilesSynchronous(ExternalActorFiles, true);
-		if (!FEditorFileUtils::LoadMap(MapFilename, false, false))
-		{
-			OutError = TEXT("Cannot load the prototype World Partition map.");
-			return nullptr;
-		}
-		return GEditor->GetEditorWorldContext().World();
 	}
 
 	bool WriteReceipt(const FString& ResultPath, const TSharedPtr<FJsonObject>& Receipt)
@@ -277,14 +242,43 @@ int32 UProjectWorldMeshTerrainAuditCommandlet::Main(const FString& Params)
 	}
 
 	const FString ResultPath = FPaths::ConvertRelativePathToFull(*ResultValue);
-    FProjectWorldRealizationRequest Evidence;Evidence.CompileResultPath=*CompileResultValue;Evidence.ResultPath=ResultPath;
+	FProjectWorldRealizationRequest Evidence;
+	Evidence.CompileResultPath = *CompileResultValue;
+	Evidence.ResultPath = ResultPath;
+	const FString* SavedWorld = Parameters.Find(TEXT("SavedWorldResult"));
+	const FString* Profile = Parameters.Find(TEXT("RealizationProfile"));
+	if (SavedWorld || Profile)
+	{
+		const FString Root = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Validation/WorldRealization"));
+		if (!SavedWorld || !Profile || !FParse::Param(*Params, TEXT("TerrainProjection")) ||
+			!FPaths::IsUnderDirectory(ResultPath, Root) ||
+			!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(*SavedWorld), Root) ||
+			!ResultPath.EndsWith(TEXT(".json")) || !SavedWorld->EndsWith(TEXT(".json")) ||
+			FPaths::IsSamePath(ResultPath, *SavedWorld) ||
+			IFileManager::Get().FileExists(*ResultPath) || IFileManager::Get().FileExists(**SavedWorld))
+		{
+			UE_LOG(LogProjectWorldMeshTerrainAudit, Error, TEXT("Paired projections require two fresh validation paths and a profile."));
+			return 2;
+		}
+		Evidence.RealizationProfilePath = *Profile;
+		Evidence.ResultPath = *SavedWorld;
+		if (!ProjectWorldRealizationEvidence::IsInputDisjoint(Evidence))
+		{
+			UE_LOG(LogProjectWorldMeshTerrainAudit, Error, TEXT("Saved World projection overlaps an input."));
+			return 2;
+		}
+		Evidence.ResultPath = ResultPath;
+	}
 	if (!UProjectWorldRealizeCommandlet::IsSafeResultPath(ResultPath) || !ProjectWorldRealizationEvidence::IsInputDisjoint(Evidence))
 	{
 		UE_LOG(LogProjectWorldMeshTerrainAudit, Error,
 			TEXT("Unsafe result path: %s"), *ResultPath);
 		return 2;
 	}
-	IFileManager::Get().Delete(*ResultPath, false, true);
+	if (!SavedWorld)
+	{
+		IFileManager::Get().Delete(*ResultPath, false, true);
+	}
 
 	FString Error;
 	FProjectWorldCanonicalBundle Bundle;
@@ -296,14 +290,20 @@ int32 UProjectWorldMeshTerrainAuditCommandlet::Main(const FString& Params)
 			*CanonicalValidation.ErrorCode, *CanonicalValidation.Detail);
 		return 3;
 	}
-	UWorld* World = LoadPrototypeWorld(*MapPackagePath, Error);
-	if (World == nullptr || !World->IsPartitionedWorld())
+	if (!IsSupportedMapPackagePath(*MapPackagePath))
+	{
+		UE_LOG(LogProjectWorldMeshTerrainAudit, Error, TEXT("Mesh Terrain audit map must stay under a ProjectWorld generated-content root."));
+		return 3;
+	}
+	TArray<FWorldPartitionReference> References;
+	UWorld* World = ProjectWorldVerify::LoadSavedMap(*MapPackagePath, References, Error);
+	if (!World)
 	{
 		UE_LOG(LogProjectWorldMeshTerrainAudit, Error, TEXT("Map load rejected: %s"), *Error);
 		return 3;
 	}
-	TArray<FWorldPartitionReference> LoadedActorReferences;
-	World->GetWorldPartition()->LoadAllActors(LoadedActorReferences);
+
+	TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_AuditTerrain);
 
 	TMap<FName, int32> VariantCounts;
 	TArray<TSharedPtr<FJsonValue>> SectionsJson;
@@ -631,6 +631,11 @@ int32 UProjectWorldMeshTerrainAuditCommandlet::Main(const FString& Params)
 		FailuresJson.Add(MakeShared<FJsonValueString>(Failure));
 	}
 	Receipt->SetArrayField(TEXT("failures"), FailuresJson);
+	if (Failures.IsEmpty() && SavedWorld &&
+		ProjectWorldVerify::WriteSavedProjection(*World, *MapPackagePath, *Profile, *SavedWorld) != 0)
+	{
+		return 5;
+	}
 	if (!WriteReceipt(ResultPath, Receipt))
 	{
 		UE_LOG(LogProjectWorldMeshTerrainAudit, Error, TEXT("Receipt write failed: %s"), *ResultPath);

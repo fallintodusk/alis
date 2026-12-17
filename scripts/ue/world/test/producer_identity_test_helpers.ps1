@@ -121,9 +121,11 @@ function Get-ProjectWorldFixtureFingerprints {
     param([Parameter(Mandatory = $true)][object]$Fixture)
 
     $fingerprints = [ordered]@{}
+    $catalog = Get-ProjectWorldProducerCatalog -ProjectRoot $Fixture.ProjectRoot
+    $engineIdentity = Get-ProjectWorldEngineBuildIdentity -ProjectRoot $Fixture.ProjectRoot
     foreach ($producerId in @($Fixture.Descriptors.Keys)) {
         $fingerprints[$producerId] = Get-ProjectWorldGeneratorFingerprint `
-            -ProjectRoot $Fixture.ProjectRoot -ProducerId $producerId
+            -ProjectRoot $Fixture.ProjectRoot -ProducerId $producerId -Catalog $catalog -EngineIdentity $engineIdentity
     }
     return $fingerprints
 }

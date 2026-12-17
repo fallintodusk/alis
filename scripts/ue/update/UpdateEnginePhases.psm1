@@ -173,8 +173,9 @@ function Get-UEUpdatePhases {
                # Start a short-lived editor only if this project has no editor to attach to.
                $active = Get-CimInstance Win32_Process -Filter "Name='UnrealEditor.exe' OR Name='UnrealEditor-Cmd.exe'" |
                    Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($project, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
-               $options = if (!$active) { @("--start-if-idle") } else { @() }
-               & python $mcpProbe $mcpConfig $project $ue @options
+               $probeArgs = @($mcpProbe, $mcpConfig, $project, $ue)
+               if (-not $active) { $probeArgs += "--start-if-idle" }
+               & python @probeArgs
                if ($LASTEXITCODE -ne 0) { throw "Native Unreal MCP verification failed." }
            }.GetNewClosure() }
     )
@@ -220,7 +221,7 @@ function Get-UESourceCompletionPhases {
                powershell.exe -NoProfile -ExecutionPolicy Bypass `
                    -File "$RepoRoot\scripts\ue\package\package_release.ps1" `
                    -EngineRoot $source -OutputDir $resolvedOutput `
-                   -ClientConfig Shipping -CreateReleaseArchive
+                   -ClientConfig Shipping -SourceRelease -CreateReleaseArchive
            }.GetNewClosure() },
 
         @{ Name = "source-package-boot"; Kind = "verification"

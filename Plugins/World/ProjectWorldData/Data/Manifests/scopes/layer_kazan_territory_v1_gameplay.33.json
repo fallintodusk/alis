@@ -1,0 +1,85 @@
+{
+    "$schema":  "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
+    "schema_version":  1,
+    "scope_id":  "layer_kazan_territory_v1_gameplay",
+    "generation":  33,
+    "owning_layer":  "gameplay",
+    "accepted_operation_id":  "cb8b62816dc44a458196257196cae161",
+    "accepted_at_utc":  "2026-12-15T11:32:29.8891070+00:00",
+    "generator_fingerprint":  "5bcf92fb092f3dc88d529e940623453c826dc72867753580e9cf7bd6c5cbea6a",
+    "input_identity":  {
+                           "map_package":  "/ProjectWorldData/Generated/Territory/L_ProjectWorldKazanTerritory",
+                           "runtime_profile_sha256":  "none",
+                           "authored_overlay_profile_sha256":  "e2fae4e6e95d79fa2568279ffd6365fd6d2bd52a861dc77d8feef2f8a841870d",
+                           "compile_result_sha256":  "6bc19c8d4eff2f905d03bd7ec2b997f879c6bf65c847e058fad6ebd66170f0a8",
+                           "presentation_profile_sha256":  "65eaa25a8ccf5637101bd0480eb0dd987bd8fee1eda825d365e3d1390993cbe0"
+                       },
+    "artifacts":  [
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/E/F0/ZX81E2ZR7TCHBKAQA58X0C.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "5b4c140bcbe5ad4c23bdffec2e72d13b2369c3b5dced10e6b8ad17360c1add13"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/8/BL/3LN7N2GXHKGIG3RP8XSCPT.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "92302d0b9c72616f0e6e16e8a9fd182cb6c46461a6ce63e61fbd1ff50a4d4254"
+                      },
+                      {
+                          "path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/5/6A/8NR90SKLY5T1QRTV64R28M.uasset",
+                          "kind":  "external_actor",
+                          "digest_kind":  "sha256",
+                          "digest":  "7da31dabd8ebdf135c3f758a046740f665c9d7d8d3b580005fde2c0b44a5caf0"
+                      }
+                  ],
+    "consumer_references":  [
+                                "map_territory_l_projectworldkazanterritory"
+                            ],
+    "layer_contract":  {
+                           "realization_profile_id":  "kazan_territory_v1",
+                           "realization_profile_sha256":  "87f4c30a1acb8a71e34f5975a9818ddd3d24d0059d47aac0a63223f6bf08cbd6",
+                           "normalized_layer_contract_sha256":  "c98b349c82422a8c92f8232617d254207ae8d476df36fa327674ddcc9a5e01d6",
+                           "generator_id":  "project_gameplay_placement",
+                           "generator_version":  1,
+                           "artifact_root":  "/ProjectWorldData/Generated/Territory/Gameplay/",
+                           "canonical_inputs":  [
+                                                    {
+                                                        "unit_id":  "kazan_water_cache_01",
+                                                        "sha256":  "fba4845869d9b3af9881d0fc139b6a305d854a25878233cc7f48aeea385bc7fd"
+                                                    },
+                                                    {
+                                                        "unit_id":  "kazan_water_cache_02",
+                                                        "sha256":  "302eac4d5d7148943522b5b34aff89e6224df1631c335f876a4235d54eb7778b"
+                                                    },
+                                                    {
+                                                        "unit_id":  "kazan_water_cache_03",
+                                                        "sha256":  "2be6b24018dcd801f28cd45292421ebaba4c6b515d4ea203697f3e24558363a5"
+                                                    }
+                                                ],
+                           "dependency_inputs":  [
+                                                     {
+                                                         "unit_id":  "layer:terrain:contract",
+                                                         "sha256":  "4fd21e8defdb01cc069d0804c71b3c2760039038832354f26decfd313ceb91e8"
+                                                     }
+                                                 ],
+                           "final_dirty_units":  [
+                                                     "*"
+                                                 ],
+                           "semantic_outputs":  [
+                                                    {
+                                                        "artifact_path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/5/6A/8NR90SKLY5T1QRTV64R28M.uasset",
+                                                        "semantic_sha256":  "fba4845869d9b3af9881d0fc139b6a305d854a25878233cc7f48aeea385bc7fd"
+                                                    },
+                                                    {
+                                                        "artifact_path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/8/BL/3LN7N2GXHKGIG3RP8XSCPT.uasset",
+                                                        "semantic_sha256":  "302eac4d5d7148943522b5b34aff89e6224df1631c335f876a4235d54eb7778b"
+                                                    },
+                                                    {
+                                                        "artifact_path":  "Plugins/World/ProjectWorldData/Content/__ExternalActors__/Generated/Territory/L_ProjectWorldKazanTerritory/E/F0/ZX81E2ZR7TCHBKAQA58X0C.uasset",
+                                                        "semantic_sha256":  "2be6b24018dcd801f28cd45292421ebaba4c6b515d4ea203697f3e24558363a5"
+                                                    }
+                                                ]
+                       }
+}

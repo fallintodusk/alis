@@ -56,7 +56,11 @@ not evidence for a permission grant.
 ## Invariants
 
 1. Every accepted request reaches exactly one terminal success, failure, or
-   cancellation state.
+   cancellation state. Forced cancellation updates the handle immediately.
+   The subsystem admits the next request after the worker and its game-thread
+   callbacks finish. A request made from a final progress, completion or failure
+   listener returns an empty handle. Shutdown drains pending work before releasing
+   the phase executors.
 2. Unknown or unsupported required work fails; it is not silently skipped.
 3. Requested feature readiness is validated through `IOrchestratorRegistry`;
    ProjectLoading neither loads nor inspects modules directly.

@@ -45,12 +45,11 @@
 			"visibility": "Hidden"
 		},
 		{
-			"animClass": "/ProjectSkeletalCapabilities/MotionMatching/ABP_WorldBodyRetarget.ABP_WorldBodyRetarget_C",
+			"animClass": "/ProjectObject/Human/Hero/ABP_WorldBodyRetarget_Hero.ABP_WorldBodyRetarget_Hero_C",
 			"asset": "/ProjectObject/Human/Hero/FixedAll/SK_HeroFixed_Body_h4280795991",
 			"id": "WorldBody",
 			"kind": "SkeletalMesh",
 			"parent": "DriverBody",
-			"retargetTag": "RTG_Hero",
 			"role": "WorldBody",
 			"visibility": "SkipOwner"
 		},

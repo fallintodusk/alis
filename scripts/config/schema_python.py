@@ -9,25 +9,50 @@ import sys
 from ue_conf import UEConfError, resolve_conf
 
 
-@lru_cache(maxsize=1)
-def resolve_python():
-    candidates = [sys.executable]
+def engine_python(root):
+    directory = Path(root) / "Engine/Source/ThirdParty/Python3"
+    result = subprocess.run(
+        ["cmd.exe", "/d", "/u", "/c", "call", r".\PythonVersions.bat", "Win64", "&&", "set", "PYTHON_EXE"],
+        cwd=directory, stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=True,
+    )
+    for line in result.stdout.decode("utf-16-le").splitlines():
+        name, _, executable = line.partition("=")
+        if name == "PYTHON_EXE" and Path(executable).is_absolute():
+            return executable
+    raise ValueError(f"{directory}/PythonVersions.bat did not report PYTHON_EXE")
+
+
+def _candidates(failures):
+    yield sys.executable
     config_dir = Path(__file__).resolve().parent
-    failures = []
     try:
         settings, _ = resolve_conf(str(config_dir))
     except (OSError, UEConfError, UnicodeDecodeError) as exc:
         failures.append(f"Configured engine Python unavailable: {exc}")
         settings = {}
-    for engine in (settings.get("UE_PATH"), os.environ.get("UE_PATH")):
-        if engine:
-            candidates.append(str(Path(engine) / "Engine/Binaries/ThirdParty/Python3/Win64/python.exe"))
-    candidates.extend(filter(None, (shutil.which(cmd) for cmd in ("python", "python3", "py"))))
+    root = settings.get("UE_PATH") or os.environ.get("UE_PATH")
+    if sys.platform == "win32" and root:
+        try:
+            yield engine_python(root)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            failures.append(f"Engine Python unavailable under {root}: {exc}")
+    yield from filter(None, (shutil.which(cmd) for cmd in ("python", "python3", "py")))
+
+
+@lru_cache(maxsize=1)
+def resolve_python():
+    failures = []
+    seen = set()
     probe = ("import sys; assert sys.version_info >= (3, 10); "
              "from referencing import Registry; from jsonschema import Draft7Validator; "
              "r=Registry(); Draft7Validator({},registry=r,_resolver=r.resolver()).validate({}); "
              "print(sys.executable)")
-    for executable in dict.fromkeys(candidates):
+    for executable in _candidates(failures):
+        executable = os.path.normpath(executable)
+        key = os.path.normcase(executable)
+        if key in seen:
+            continue
+        seen.add(key)
         try:
             result = subprocess.run([executable, "-E", "-B", "-c", probe], stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, timeout=10)

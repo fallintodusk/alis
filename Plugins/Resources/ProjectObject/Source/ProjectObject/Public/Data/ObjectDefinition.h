@@ -161,15 +161,6 @@ struct PROJECTOBJECT_API FObjectMeshEntry
 	TSoftObjectPtr<UObject> BindingAsset;
 
 	/**
-	 * IK Retargeter lookup tag. Inserted as first ComponentTag on the mesh.
-	 * ABP_WorldBodyRetarget reads ComponentTags[0] to resolve which
-	 * IKRetargeter asset to use from its IKRetargeter_Map.
-	 * Must match a key in that map (e.g. "RTG_GrandPa").
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh")
-	FName RetargetTag;
-
-	/**
 	 * Optional component type override.
 	 * When omitted, auto-detects from asset (StaticMesh or SkeletalMesh).
 	 * Required for types that cannot be auto-detected from asset alone.
@@ -624,6 +615,7 @@ namespace ObjectSectionIds
 	inline const FName Storage = TEXT("Storage");
 	inline const FName Animation = TEXT("Animation");
 	inline const FName View = TEXT("View");
+	inline const FName Building = TEXT("Building");
 }
 
 // -------------------------------------------------------------------------

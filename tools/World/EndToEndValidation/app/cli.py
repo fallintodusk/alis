@@ -69,6 +69,11 @@ def _parser() -> argparse.ArgumentParser:
     enroll.add_argument("--profile", required=True)
     enroll.add_argument("--world", help="Enroll this exact Matrix world instead of the required package map")
     enroll.add_argument("--bootstrap-preflight", required=True)
+    batch = subcommands.add_parser("requalify")
+    batch.add_argument("--run", required=True)
+    batch.add_argument("--profile", required=True)
+    batch.add_argument("--operation-id", required=True)
+    batch.add_argument("--bootstrap-preflight", required=True)
     return parser
 
 
@@ -144,11 +149,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.operation == "plan":
         from .planning import main as plan_main
         return plan_main(["--base", args.base, *(["--from-immutable-canonical"] if args.from_immutable_canonical else [])])
-    if args.operation == "enroll":
+    if args.operation in {"enroll", "requalify"}:
         from .enrollment import enroll
+        from .requalification import requalify
 
         try:
-            outcome = enroll(args.run, args.profile, args.world)
+            if args.operation == "requalify":
+                outcome = requalify(args.run, args.profile, args.operation_id)
+            else:
+                outcome = enroll(args.run, args.profile, args.world)
         except ValidationFailure as error:
             print(json.dumps({"status": "rejected", "code": error.code, "message": str(error), "details": error.details}), file=sys.stderr)
             return 3

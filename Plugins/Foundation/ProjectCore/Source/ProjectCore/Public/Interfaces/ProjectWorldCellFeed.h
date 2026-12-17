@@ -22,6 +22,8 @@ struct FProjectWorldCellSnapshot
     int64 Revision = 0;
     TMap<FName, int64> AvailableCells;
     TMap<FName, TSharedPtr<const FProjectWorldBuildingCellSites>> BuildingSites;
+    // Resident fallback components implement IProjectBuildingDetailHost, keyed by canonical feature ID.
+    TMap<FString, TWeakObjectPtr<UActorComponent>> DetailHosts;
 };
 
 class IProjectWorldCellFeed

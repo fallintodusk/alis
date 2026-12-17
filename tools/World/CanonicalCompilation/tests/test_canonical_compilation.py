@@ -551,9 +551,7 @@ class CanonicalCompilationTests(unittest.TestCase):
             )
 
     def test_overlay_delta_is_derived_without_operator_change_flags(self) -> None:
-        with tempfile.TemporaryDirectory(dir=REPO_ROOT / "tmp") as directory, tempfile.TemporaryDirectory(
-            dir=CANONICAL_ROOT / "fixtures"
-        ) as overlay_directory:
+        with tempfile.TemporaryDirectory(dir=REPO_ROOT / "tmp") as directory:
             root = Path(directory)
             base_root = root / "base"
             self._compile(base_root)
@@ -563,7 +561,7 @@ class CanonicalCompilationTests(unittest.TestCase):
             overlay["$schema"] = "https://alis.world/schemas/world-compiler/authored-overlay-v2.json"
             overlay["terrain_patches"][0]["delta_m"] = 2.0
             overlay["feature_overrides"][0]["set"]["height_m"] = 13.0
-            overlay_path = Path(overlay_directory) / "changed_overlay.json"
+            overlay_path = root / "changed_overlay.json"
             overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
             profile["authored_overlay"] = overlay_path.relative_to(REPO_ROOT).as_posix()
             changed_profile = root / "changed.compile.json"

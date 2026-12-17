@@ -33,6 +33,7 @@ struct FProjectMaterialSurfaceRecipe
 	FString Archetype;
 	FString CompilerVersion;
 	FString ParentObjectPath;
+	bool bInstancedStaticMeshes = false;
 	EProjectMaterialProjectionFrame ProjectionFrame = EProjectMaterialProjectionFrame::WorldMetricTriplanar2D;
 	FString PatternId;
 	TArray<FName> SemanticBindings;

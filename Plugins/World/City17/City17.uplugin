@@ -18,6 +18,11 @@
     { "Name": "ProjectSinglePlay", "Enabled": true },
     { "Name": "ProjectOnlinePlay", "Enabled": true },
     { "Name": "ProjectObject", "Enabled": true },
+    { "Name": "ProjectMesh", "Enabled": true },
+    { "Name": "ProjectMaterial", "Enabled": true },
+    { "Name": "ProjectTexture", "Enabled": true },
+    { "Name": "ProjectElement", "Enabled": true },
+    { "Name": "ProjectAudio", "Enabled": true },
     { "Name": "ProjectSkeletalCapabilities", "Enabled": true },
     { "Name": "MotionMatching", "Enabled": true }
   ]

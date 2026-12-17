@@ -98,8 +98,13 @@ uses the property name. A filename change within the same folder updates
 provenance and preserves the published package. Follow the schema for ID conventions,
 including the `AUDIO_` prefix for audio preset IDs. Other recipe writers retain their own schemas.
 
-The editor also watches schema directories. The next batch validates current source and
-schema contents before comparing the stored source hash and generator version. Increment
+Interactive editors, including offscreen automation sessions, validate definitions at
+startup and watch source and schema directories. Commandlets skip this editor subsystem.
+`GenerateDefinitions` discovers and validates its own batch before writing. Other
+commandlets can use the generator API explicitly.
+
+Each batch validates current sources and schemas before comparing the stored
+source hash and generator version. Increment
 `GeneratorVersion` when a change to the mapping alters output. Validation-only edits can
 reject an unchanged source or accept it with zero package writes.
 

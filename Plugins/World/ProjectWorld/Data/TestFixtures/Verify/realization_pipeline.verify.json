@@ -7,7 +7,7 @@
     "output_revision": 1,
     "pipeline_revision": 1,
     "comparison_contract_version": 1,
-    "engine_identity": "eab58750e84719489f3ee0d42d05a533ceb357eb3ee511777e9408d27a85f43c",
+    "engine_identity": "1965dacf6d9f44b2d72e594db5dbc3441625f7a8a0ec996ffca9ca4e90bae624",
     "fixture_inputs": [
       {"name": "canonical:features:grid_24b9032e5f87005d:x0:y0", "sha256": "288b7e84a1f4b95e8cf95ea1cf429854ad349a921b65a1fa3f9d6d166d969b06"},
       {"name": "canonical:features:grid_24b9032e5f87005d:x1:y0", "sha256": "616adfd766b175e56d1741e071604fa64e009d239cc6ae07d4d456b2d81a7e0a"},
@@ -37,7 +37,7 @@
       "project_water_mesh:v1|5|1"
     ]
   },
-  "projection_sha256": "5cd092bb74bd00b03faf9b1d8abdff77f9bec4b66852f18fc03b8c65a68e44fe",
+  "projection_sha256": "cc1ca2e70ee2d9b8d7c7b39bd308731754ebaac3a2decdbdb90fcc1d544b342b",
   "records": [
     {
       "kind": "layer_output",
@@ -51,7 +51,7 @@
       "kind": "layer_output",
       "key": "gameplay",
       "fields": {
-        "projection_sha256": "c0c9f64b722d4fea3fc523db7f84adc2ede99d7c95f7fe8c1bab028dd30fa41e",
+        "projection_sha256": "24ab0879c2d96751acadfdeada2f57bbca22fc9a9eb2355f317bbab481cf8971",
         "records": "2"
       }
     },
@@ -67,7 +67,7 @@
       "kind": "layer_output",
       "key": "terrain",
       "fields": {
-        "projection_sha256": "8fa108f6eb2a4f0de34774c0c5c790166feaeef7827159a0cd4595f83d736a49",
+        "projection_sha256": "081f757a8f4337573cf65d9eba80eb4f06165d9de740595fd79df49538726fca",
         "records": "10"
       }
     },
@@ -117,7 +117,7 @@
         "artifact.named": "",
         "consumers": "map_twin_l_projectworldterritorytwin",
         "contract.artifact_root": "/ProjectWorldTestData/Generated/Twin/Gameplay/",
-        "contract.canonical_inputs": "synthetic_water_01=f2c5ee2aab43fd318025faddf3778ac802b76018dd7431e18278c71617c06a0c,synthetic_water_02=4116eca8f6a2b75a0219b7c428cf984a0e20e928e0ffcaba1a3e3655504d8c28",
+        "contract.canonical_inputs": "synthetic_water_01=1c837279467bb8295708730b1efd452ecd7828d4810d554fdf8d89dc2aaa370b,synthetic_water_02=d08306fd04ff659529299629a1234aee0ee0e4a138c93c528bc23e48a06ca48a",
         "contract.dependency_inputs": "layer:terrain:contract=6912bd6b935b47f20eaaaa17bd1a2bc14e963121a5d982ba51a8693c4f756c75",
         "contract.generator_id": "project_gameplay_placement",
         "contract.generator_version": "1",

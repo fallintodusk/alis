@@ -10,6 +10,7 @@ class PROJECTBUILDINGASSEMBLY_API UProjectBuildingCellSubsystem final : public U
     GENERATED_BODY()
 
 public:
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
     virtual void Tick(float DeltaTime) override;
@@ -22,6 +23,10 @@ protected:
 
 private:
     void Reconcile();
+    void UpdateDetailHosts();
+
+    UPROPERTY(Transient) TObjectPtr<class UPCGGraph> DemandGraph;
+    TMap<FString, TWeakObjectPtr<class UProjectBuildingProximityComponent>> Proximity;
 
     FDelegateHandle Subscription;
     FProjectWorldCellSnapshot Cells;

@@ -3,6 +3,7 @@
 #include "Contracts/ProjectMessagingSubsystem.h"
 #include "Engine/World.h"
 #include "ProjectWorldBuildingSitesComponent.h"
+#include "ProjectWorldBuildingFallback.h"
 
 bool UProjectWorldCellSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) const
 {
@@ -57,6 +58,32 @@ EProjectMessagePublishResult UProjectWorldCellSubsystem::CommitCellRevision(FNam
         Snapshot.AvailableCells.Remove(CellId);
     }
 
+    return PublishChange(CellId, bAvailable);
+}
+
+bool UProjectWorldCellSubsystem::SetDetailHost(UProjectWorldBuildingFallback& Host, bool bRegister)
+{
+    check(IsInGameThread());
+    const FString& Id = Host.Site.FeatureId;
+    if (Id.IsEmpty() || Host.CellId.IsNone() || Host.Site.Revision.IsEmpty()) return false;
+    if (bRegister)
+    {
+        if (Snapshot.DetailHosts.Contains(Id)) return false;
+        Snapshot.DetailHosts.Add(Id, &Host);
+    }
+    else
+    {
+        const auto* Existing = Snapshot.DetailHosts.Find(Id);
+        if (!Existing || !Existing->HasSameIndexAndSerialNumber(TWeakObjectPtr<UActorComponent>(&Host))) return false;
+        Snapshot.DetailHosts.Remove(Id);
+    }
+    ++Snapshot.Revision;
+    PublishChange(Host.CellId, Snapshot.AvailableCells.Contains(Host.CellId));
+    return true;
+}
+
+EProjectMessagePublishResult UProjectWorldCellSubsystem::PublishChange(FName CellId, bool bAvailable)
+{
     if (UProjectMessagingSubsystem* Messaging = GetWorld()->GetSubsystem<UProjectMessagingSubsystem>())
     {
         FProjectWorldCellNotice Notice;

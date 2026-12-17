@@ -12,7 +12,12 @@ from urllib.parse import urlsplit
 
 
 def endpoint(config):
-    servers = json.loads(config.read_text(encoding="utf-8-sig"))["mcpServers"]
+    servers = json.loads(config.read_text(encoding="utf-8-sig")).get("mcpServers")
+    if not isinstance(servers, dict):
+        raise ValueError(f"{config} must contain an mcpServers object")
+    retired = sorted({"blueprint-mcp", "ue-mcp"}.intersection(servers))
+    if retired:
+        raise ValueError(f"{config} contains retired Unreal MCP routes: {', '.join(retired)}")
     server = servers.get("unreal-mcp", {})
     url = urlsplit(server.get("url", ""))
     if (server.get("type") != "http" or url.scheme != "http" or url.hostname != "127.0.0.1"
@@ -113,9 +118,10 @@ def verify(client, project, launcher, expected_pid=None):
 def run(args):
     url = endpoint(args.config)
     if args.config_only:
+        print(url.port)
         return
     try:
-        verify(Client(url), args.project, args.launcher)
+        verify(Client(url), args.project, args.launcher, args.expected_pid)
         return
     except ConnectionRefusedError:
         if not args.start_if_idle:
@@ -164,8 +170,10 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("project", type=Path)
     parser.add_argument("launcher", type=Path)
-    parser.add_argument("--config-only", action="store_true")
-    parser.add_argument("--start-if-idle", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--config-only", action="store_true", help="Print the validated loopback port")
+    mode.add_argument("--start-if-idle", action="store_true")
+    mode.add_argument("--expected-pid", type=int, help="Require this running editor process")
     try:
         run(parser.parse_args())
     except (OSError, ValueError, KeyError, RuntimeError, http.client.HTTPException, subprocess.TimeoutExpired) as exc:

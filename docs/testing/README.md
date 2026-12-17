@@ -10,6 +10,7 @@ largest available suite.
 | Check a critical boot or packaged route | [Smoke tests](smoke_tests.md) |
 | Understand dispatch, filters, and reports | [Automation](automation.md) |
 | Select a World pipeline evidence layer | [World pipeline layers](world_pipeline_layers.md) |
+| Compare measured World development costs and proof limits | [Iteration benchmarks](world_iteration_benchmarks.md) |
 | Inspect UI state for an agent | [UE inspection](agent_ue_inspection.md) |
 | Verify character parity | [Character parity](character_parity.md) |
 | Diagnose failures | [Troubleshooting](troubleshooting.md) |

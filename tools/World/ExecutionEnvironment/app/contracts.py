@@ -42,13 +42,22 @@ def read_json(path: Path) -> dict[str, Any]:
     return value
 
 
-@lru_cache(maxsize=None)
-def _schema(reference: str) -> dict[str, Any]:
+def _schema_text(reference: str) -> str:
     for path in CONTRACT_ROOT.glob("*.schema.json"):
-        value = json.loads(path.read_text(encoding="utf-8"))
-        if value.get("$id") == reference:
-            return value
+        text = path.read_text(encoding="utf-8")
+        if json.loads(text).get("$id") == reference:
+            return text
     raise ExecutionEnvironmentError("schema_missing", "Execution-environment schema is unavailable", schema=reference)
+
+
+@lru_cache(maxsize=8)
+def _checked_schema(text: str) -> dict[str, Any]:
+    schema = json.loads(text)
+    try:
+        jsonschema.validators.validator_for(schema).check_schema(schema)
+    except jsonschema.SchemaError as exc:
+        raise ExecutionEnvironmentError("schema_invalid", "Execution-environment schema is invalid") from exc
+    return schema
 
 
 def validate_document(value: dict[str, Any], path: Path) -> None:
@@ -56,17 +65,14 @@ def validate_document(value: dict[str, Any], path: Path) -> None:
     if not isinstance(reference, str) or not reference:
         raise ExecutionEnvironmentError("contract_violation", "Document does not declare a schema", path=str(path))
     if reference.startswith(("http://", "https://")):
-        schema = _schema(reference)
+        text = _schema_text(reference)
     else:
         schema_path = (path.parent / reference).resolve()
         if not schema_path.is_file():
             raise ExecutionEnvironmentError("schema_missing", "Execution-environment schema is unavailable")
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        text = schema_path.read_text(encoding="utf-8")
+    schema = _checked_schema(text)
     validator_type = jsonschema.validators.validator_for(schema)
-    try:
-        validator_type.check_schema(schema)
-    except jsonschema.SchemaError as exc:
-        raise ExecutionEnvironmentError("schema_invalid", "Execution-environment schema is invalid") from exc
     error = next(iter(validator_type(schema).iter_errors(value)), None)
     if error is not None:
         raise ExecutionEnvironmentError(

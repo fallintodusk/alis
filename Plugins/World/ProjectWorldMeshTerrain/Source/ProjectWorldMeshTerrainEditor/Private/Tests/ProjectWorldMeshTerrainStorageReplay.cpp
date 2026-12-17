@@ -199,7 +199,7 @@ namespace ProjectWorldTerrainStorageFixture
                 Names.Add(MakeShared<FJsonValueString>(Section->GetPathName()));
             }
             Row->SetArrayField(TEXT("native_build_keys"),Keys); Row->SetArrayField(TEXT("native_section_paths"),Names);
-            if (CompareStorageFrame && !CheckShared(Test,Bundle,Split,Collected.PerSection,*Row)) return false;
+            if (CompareStorageFrame && Split.Sections.Num()>1 && !CheckShared(Test,Bundle,Split,Collected.PerSection,*Row)) return false;
             FProjectWorldMeshTerrainSurfaceFidelity Fidelity; FString Error;
             if (CompareStorageFrame && !Test.TestFalse(TEXT("Reload still refuses the same payload with its actual storage compensation omitted."),
                 ProjectWorldMeshTerrainProducer::CompareRefinedSurface(Bundle,Collected.Uncompensated,1.e-4,Fidelity,Error))) return false;
@@ -228,7 +228,7 @@ namespace ProjectWorldTerrainStorageFixture
         Receipt.SetNumberField(TEXT("saved_external_packages"),ExternalHashes.Num());
         Receipt.SetNumberField(TEXT("reloaded_external_actors"),ExternalActorCount);
         if (ReloadObserver && !ReloadObserver(*World,Receipt)) return false;
-        Receipt.SetStringField(TEXT("scope"),TEXT("Fresh native Editor map load; same GPU/collision/frame/seam and physical-probe checks; no builder, save, rendered Nanite, WP streaming or gameplay acceptance."));
+        Receipt.SetStringField(TEXT("scope"),TEXT("Fresh native Editor map load. Saved field, component frames and physical support checked without rebuilding or saving."));
         return !Test.HasAnyErrors();
     }
 }

@@ -37,6 +37,36 @@ bool FProjectWorldBuildingSelectionInputsTest::RunTest(const FString&)
         TestEqual(TEXT("Building-height change dirties exactly the owning cell."),After.HashByUnit.FindChecked(Pair.Key)!=Pair.Value,Pair.Key==Selection.CellId);
     Feature=Original;After={};
     auto* Cell=Bundle.Cells.FindByPredicate([&](const auto& C){return C.CellId==Selection.CellId;});
+    {
+        const auto& P = Selection.Fit;
+        const FVector Point = FProjectWorldCanonicalLoader::UnrealToCanonical(Bundle, P.Transform.TransformPosition(
+            FVector(100 * P.Plan.EntranceCenter, -190, 0)));
+        auto& Mask = Overlays.Overlays.AddDefaulted_GetRef().Anchor;
+        Mask.Kind = EProjectWorldAnchorKind::Mask;
+        Mask.Excludes.Add(TEXT("buildings"));
+        Mask.BoundsMeters = FVector4d(Point.X-.1, Point.Y-.1, Point.X+.1, Point.Y+.1);
+        ProjectWorldBuildingSelection::FSet Blocked;
+        if (!TestTrue(TEXT("A protected approach keeps its massing"), ProjectWorldBuildingSelection::Load(Inputs,Blocked,Error) &&
+            Blocked.bConfigured && Blocked.Buildings.IsEmpty())) {AddError(Error);return false;}
+        FProjectWorldBuildingMeshBuildResult Expected, Actual;
+        if (!ProjectWorldBuildingRealization::BuildCellOutput(Bundle,*Cell,*Layer,Overlays,Expected,Error) ||
+            !ProjectWorldBuildingSelection::BuildCell(Bundle,*Cell,Overlays,{},Blocked,Actual,Error)) {AddError(Error);return false;}
+        TestTrue(TEXT("The complete fallback including the target and all neighbors is identical"), Expected.SemanticDigest == Actual.SemanticDigest &&
+            Actual.Emissions.ContainsByPredicate([&](const auto& Entry){return Entry.FeatureId==Selection.FeatureId;}));
+        auto Neighbor=Selection;
+        Neighbor.FeatureId=TEXT("alis:building_fixture:way:2002");
+        if (!ProjectWorldBuildingSelection::Admit(Inputs,MoveTemp(Neighbor),Blocked,Error) ||
+            !ProjectWorldBuildingSelection::BuildCell(Bundle,*Cell,Overlays,{},Blocked,Actual,Error)) {AddError(Error);return false;}
+        TestTrue(TEXT("One obstructed entrance preserves massing alongside an independently admitted neighbor"),
+            Actual.AssemblyExcludedFeatures == TArray<FString>{TEXT("alis:building_fixture:way:2002")} &&
+            Actual.Emissions.ContainsByPredicate([&](const auto& Entry){return Entry.FeatureId==Selection.FeatureId;}));
+        Overlays.Overlays.Reset();
+        auto RoadReach=Bundle.MaximumRoadRadiusMeters;
+        Bundle.MaximumRoadRadiusMeters.Reset();
+        TestFalse(TEXT("Unknown approach evidence fails the producer before any fallback decision"), ProjectWorldBuildingSelection::Load(Inputs,Blocked,Error));
+        Bundle.MaximumRoadRadiusMeters=RoadReach;
+        Error.Reset();
+    }
     const auto Heights=Cell->Terrain.HeightsMeters;
     for (auto& Z : Cell->Terrain.HeightsMeters) Z+=.1;
     if (!TestTrue(TEXT("Physical support changes affect identity beyond a retained artifact tag."),Producer->HashUnitInputs(Inputs,After,Error))) return false;
@@ -44,7 +74,11 @@ bool FProjectWorldBuildingSelectionInputsTest::RunTest(const FString&)
         TestEqual(TEXT("Changed physical support dirties exactly the selected owner."),After.HashByUnit.FindChecked(Pair.Key)!=Pair.Value,Pair.Key==Selection.CellId);
     Cell->Terrain.HeightsMeters=Heights;
     const FString ExtraIds[]={TEXT("alis:building_fixture:way:2002"),TEXT("alis:building_fixture:way:2003")};
-    for (const auto& Id : ExtraIds) {auto S=Selection;S.FeatureId=Id;S.CellId=Bundle.Features.FindChecked(Id).OwnerCellId;Set.Buildings.Add(S);}
+    for (const auto& Id : ExtraIds)
+    {
+        auto S=Selection;S.FeatureId=Id;S.CellId=Bundle.Features.FindChecked(Id).OwnerCellId;
+        if (!ProjectWorldBuildingSelection::Admit(Inputs,MoveTemp(S),Set,Error)) {AddError(Error);return false;}
+    }
     for (const auto& C : Bundle.Cells)
     {
         FProjectWorldBuildingMeshBuildResult OriginalMassing,Remaining;
@@ -74,6 +108,20 @@ bool FProjectWorldBuildingSelectionInputsTest::RunTest(const FString&)
         Error.Reset();
         TestFalse(TEXT("Empty configured capture cannot authenticate stale selected inputs."),ProjectWorldBuildingSelection::Capture(Context,Removed,Claimed,Result,Error));
         TestTrue(TEXT("Capture reports the same input identity mismatch."),Error.Contains(TEXT("inputs changed after dirty planning")));
+        const FVector2D Center=(Selection.Fit.Footprint[0]+Selection.Fit.Footprint[2])/2;
+        auto& Interior=Overlays.Overlays.AddDefaulted_GetRef().Anchor;
+        Interior.Kind=EProjectWorldAnchorKind::Mask;
+        Interior.BoundsMeters=FVector4d(Center.X-.5,Center.Y-.5,Center.X+.5,Center.Y+.5);
+        Interior.Excludes.Add(TEXT("buildings"));
+        FProjectWorldLayerUnitInputs Masked;
+        Error.Reset();
+        if (!Producer->HashUnitInputs(Inputs,Masked,Error)) {AddError(Error);return false;}
+        Claimed.CanonicalInputs.Reset();
+        for (const auto& Pair : Masked.HashByUnit) Claimed.CanonicalInputs.Add({Pair.Key,Pair.Value});
+        TestFalse(TEXT("Ordinary classifier rejects the footprint before the first detail actor is written"),
+            Producer->Apply(Context,Claimed,Result,Error));
+        TestTrue(TEXT("The complete-cell classifier identifies the masked selection"), Error.Contains(TEXT("not admitted massing")));
+        Overlays.Overlays.Reset();
         const auto AfterPackages=Verify.PackageDigests();TestEqual(TEXT("Refusal creates no package."),AfterPackages.Num(),Packages.Num());
         for (const auto& Pair : Packages) TestEqual(TEXT("Refusal leaves every native package byte unchanged."),AfterPackages.FindRef(Pair.Key),Pair.Value);
         TestEqual(TEXT("Refusal creates no actor."),Result.CreatedActorCount,0);

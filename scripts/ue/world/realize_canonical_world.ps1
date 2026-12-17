@@ -63,6 +63,7 @@ param(
     # requires an operator confirmation after the exact scope preview.
     [switch]$NonInteractive,
 
+    [switch]$TestTwinComparison,
     # TestData-only fault injection after the child has persisted an external actor.
     [switch]$TestFailAfterSelfSavedActor,
     [switch]$TestRejectAcceptedChild
@@ -287,9 +288,7 @@ if (-not [string]::IsNullOrWhiteSpace($realizationProfilePath)) {
         throw "Realization profile requires runtime profile '$($realizationDocument.runtime_profile_id)'; got '$requestedRuntimeProfileId'."
     }
     # PROJECTWORLD_PRODUCER_END preflight_only
-    $resolvedLayers = Resolve-ProjectWorldRealizationLayers `
-        -RealizationDocument $realizationDocument `
-        -WorldDataRoots $worldDataRoots
+    $resolvedLayers = Resolve-ProjectWorldRealizationLayers -RealizationDocument $realizationDocument -WorldDataRoots $worldDataRoots
     $layerDefinitions = $resolvedLayers.Definitions
     $layerScopePaths = $resolvedLayers.ScopePaths
 }
@@ -322,10 +321,17 @@ $evidenceIdentity = [ordered]@{
 $evidenceLocation = Resolve-ProjectWorldEvidenceLocation -ProjectRoot $projectRoot -EvidencePath $EvidencePath -ModeName $modeName -InvocationIdentity $evidenceIdentity
 $resultPath, $evidenceDirectory, $logPath = $evidenceLocation.ResultPath, $evidenceLocation.Directory, $evidenceLocation.LogPath
 $resolvedManifestRoot = if ([string]::IsNullOrWhiteSpace($ManifestRoot)) { $worldDataRoots.ManifestRoot } else { [System.IO.Path]::GetFullPath($ManifestRoot) }
-$futureDirtyInput = Join-Path $evidenceDirectory 'layer_dirty_input.json'
+if ($TestTwinComparison -and (
+    $WorldDataPlugin -cne 'ProjectWorldTestData' -or $transientRoot -or
+    $null -eq $realizationDocument -or $realizationDocument.profile_id -cne 'synthetic_territory_twin' -or
+    $modeName -ne 'apply' -or -not $NonInteractive -or -not $EnrollManifests -or
+    $selectedApply -or $DirtyUnit.Count -or $resolvedManifestRoot -ine (Join-Path $evidenceDirectory 'manifests'))) {
+    throw 'TestTwinComparison requires isolated synthetic twin Apply.'
+}
+$sidecars = Get-ProjectWorldLayerEvidencePaths $evidenceDirectory $layerDefinitions
 Assert-ProjectWorldEvidenceInputIsolation -ResultPath $resultPath -CompileResultPath $compileResultPath -InputPaths @(
     $presentationProfilePath, $runtimeProfilePath, $authoredOverlayProfilePath, $realizationProfilePath, $PriorPresentationProfile, $CanonicalRefinementSelection) `
-    -ProtectedRoots @($resolvedManifestRoot, (Join-Path $projectRoot 'tmp/world/inputs')) -AuxiliaryOutputPaths @($futureDirtyInput, ($futureDirtyInput + '.tmp'))
+    -ProtectedRoots @($resolvedManifestRoot, (Join-Path $projectRoot 'tmp/world/inputs')) -AuxiliaryOutputPaths $sidecars
 New-Item -ItemType Directory -Path $evidenceDirectory -Force | Out-Null
 if (Test-Path -LiteralPath $resultPath -PathType Leaf) {
     Remove-Item -LiteralPath $resultPath -Force
@@ -338,26 +344,8 @@ $transactionRoot = Join-Path $transactionParent $transactionId
 $transactionRecords = @()
 $transactionActive = $modeName -eq "apply" -or $modeName -eq "delete"
 
-# --- Manifest preflight (contract: territory_generation.md lifecycle) ---
-# C8 operator control, revised 2026-08-20. The authority boundary is the MANIFEST
-# ROOT, not the owning plugin.
-#
-# DURABLE root (the plugin's Data/Manifests): permanent enrollment requires the
-# operator. A live restoring base may prepare only its qualified missing layers.
-#
-# TRANSIENT root (anywhere else, e.g. a candidate under tmp/): the durable active
-# set is neither read, written, nor retired. Building pre-approval candidates and
-# admitting new generated layers depends on this being unattended-legal - the
-# territory Matrix itself enrolls into its own sandbox root, and every future
-# layer admission does the same. Generated packages it rewrites are regenerable
-# and transaction-protected.
-#
-# This lives HERE, not in a Claude/Codex permission rule, because it is a
-# property of the irreversible operation itself. A tool-level rule only covers
-# the tools someone remembered to configure; a third agent, a CI job, or a
-# script would bypass it. Checked after the canonical owner and manifest root are
-# resolved, and before any lock, snapshot, or journal, so a refused run leaves no
-# trace. TestData enrollment stays unattended-legal in every root.
+# The manifest root determines enrollment authority. Check it before locking
+# or snapshotting content so isolated validation can never enroll durable scopes.
 $durableManifestRoot =
     [System.IO.Path]::GetFullPath($worldDataRoots.ManifestRoot).TrimEnd('\', '/')
 $enrollmentTargetsDurableAuthority =
@@ -389,6 +377,7 @@ if ($modeName -eq "apply") {
 $mapScopePaths = @(Get-ProjectWorldGeneratedPaths -ContentRoot $contentRoot -MapPackage $Map -GeneratedPackageRoot $worldDataRoots.GeneratedPackageRoot)
 $presentationScopePaths = @()
 $activeSet = $null
+$absentScopes = [System.Collections.Generic.List[string]]::new()
 $scopeGenerations = @{}
 $retirePresentation = $false
 $firstLayerApply = $false
@@ -534,7 +523,7 @@ if ($transactionActive) {
             # fully absent or exactly match its accepted manifest.
             Test-ProjectWorldReconstructionScopeState `
                 -ProjectRoot $projectRoot -ActiveSet $activeSet `
-                -ScopePathsById $participating
+                -ScopePathsById $participating -AbsentScopes $absentScopes
         }
         else {
             Test-ProjectWorldScopeDrift -ProjectRoot $projectRoot -ActiveSet $activeSet -ScopePathsById $participating
@@ -650,7 +639,7 @@ if ($modeName -eq 'apply' -and $layerDefinitions.Count -gt 0) {
         -RealizationDocument $realizationDocument `
         -LayerDefinitions $layerDefinitions `
         -ProducerFingerprints $runIdentity.LayerFingerprints `
-        -ActiveSet $activeSet `
+        -ActiveSet $activeSet -AbsentScopes $absentScopes `
         -OperatorDirtyUnits $DirtyUnit
     $layerDirtyInputPath = $dirtyInput.Path
     $layerDirtyInputHash = $dirtyInput.Sha256
@@ -678,7 +667,7 @@ $unrealArguments = @(
 )
 # Mesh Terrain channel compilation requires a rendering-capable commandlet envelope.
 $projectWorldRealizeRendering = 'Required'
-$unrealArguments += Get-ProjectWorldExecutionEnvelopeArguments -Rendering $projectWorldRealizeRendering
+$unrealArguments += Get-ProjectWorldExecutionEnvelopeArguments -Rendering $projectWorldRealizeRendering -TestTwinComparison:$TestTwinComparison
 if ($modeName -ne "delete") {
     $unrealArguments += "-PresentationProfile=$presentationProfilePath"
     $unrealArguments += "-AuthoredOverlayProfile=$authoredOverlayProfilePath"
@@ -718,7 +707,9 @@ $invocationFailure = $native.InvocationFailure
 if ($engineExitCode -eq 0 -and $childStatus -eq 'accepted' -and
     (Test-ProjectWorldPostApplyBuildRequired -Mode $modeName -Result $result)) {
     try {
-		Invoke-ProjectWorldPostApplyBuilders -EditorCommand $editorCommand -ProjectFile $projectFile -ProjectRoot $projectRoot -MapPackage $Map -CompileResult $compileResultPath -EvidenceDirectory $evidenceDirectory -Result $result
+        Invoke-ProjectWorldPostApplyBuilders -EditorCommand $editorCommand -ProjectFile $projectFile `
+            -ProjectRoot $projectRoot -WorldDataRoots $worldDataRoots -MapPackage $Map -CompileHash $compileResultHash `
+            -CompileResult $compileResultPath -EvidenceDirectory $evidenceDirectory -Result $result
     }
     catch {
         $invocationFailure = $_

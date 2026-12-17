@@ -98,6 +98,7 @@ try {
         -MapPackage $mapPackage -GeneratedPackageRoot $roots.GeneratedPackageRoot
 
     $shell = (Get-Process -Id $PID).Path
+    $compare = -not ($Record -or $Probe -or $ProbeRun)
     $applyArguments = @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
         (Join-Path $worldRoot 'realize_canonical_world.ps1'),
@@ -112,6 +113,7 @@ try {
         '-MaxRoads', '0', '-MaxBuildings', '0',
         '-EnrollManifests', '-NonInteractive'
     )
+    if ($compare) { $applyArguments += '-TestTwinComparison' }
     & $shell @applyArguments | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "Twin realization failed; evidence: $(Join-Path $evidenceRoot 'apply.json')"
@@ -136,7 +138,7 @@ try {
         "-abslog=$verifyLog", '-unattended', '-nop4', '-nosplash',
         '-FullStdOutLogOutput'
     )
-    $arguments += Get-ProjectWorldExecutionEnvelopeArguments -Rendering Required
+    $arguments += Get-ProjectWorldExecutionEnvelopeArguments -Rendering Required -TestTwinComparison:$compare
     if ($Record) { $arguments += '-ProjectWorldVerifyRecord' }
     if ($Probe) { $arguments += "-ProjectWorldVerifyProbe=$($Probe.Replace('\', '/'))" }
     Assert-ProjectWorldExecutionEnvelope -Rendering Required -Arguments $arguments

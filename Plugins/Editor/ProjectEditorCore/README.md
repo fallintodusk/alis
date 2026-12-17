@@ -46,9 +46,11 @@ owns its writes. ProjectEditorCore is editor-only.
 
 Distribute the reader and its sibling modules at their project-relative paths, together
 with the [Python selector](../../../scripts/config/schema_python.py) used by the editor
-and Git hook. The editor tries engine Python and PATH launchers to start the selector.
-The selector probes the running, configured engine and PATH interpreters for
-`jsonschema>=4.18` and `referencing`. Install both in one supported environment.
+and Git hook. UnrealBuildTool supplies the editor's engine interpreter relative to the
+engine root. The editor can also start the selector through PATH.
+The selector probes the running interpreter first. When needed it asks Epic's
+`PythonVersions.bat` for the configured Win64 interpreter, then tries PATH.
+Install `jsonschema>=4.18` and `referencing` together in one supported environment.
 If the engine config is unreadable or malformed, the selector still probes the other
 interpreters. If none qualifies, generation and reference repair stop before writing
 and report the lookup failures.

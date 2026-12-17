@@ -18,6 +18,7 @@ from World.CanonicalCompilation.api import (
     validate_canonical_authority,
 )
 
+from .canonical_evidence import authority_record, incremental_input, validate_base_count, validate_profile_input
 from .layered_validation import validate_first_layered_receipt
 from .contracts import ValidationFailure, canonical_hash, file_hash, read_json, tree_size, validate_against
 from .roots import WorldDataRootError, resolve_world_data_roots
@@ -569,18 +570,9 @@ def _authored_package_hashes(contract: dict[str, Any], content_root: Path, plugi
     return hashes
 
 
-def _run_profile(
-    name: str,
-    settings: dict[str, Any],
-    work_root: Path,
-    logs: Path,
-    powershell: str,
-    mode: str = "full",
-) -> dict[str, Any]:
+def _prepare_profile(name: str, settings: dict, work_root: Path, logs: Path, mode: str) -> dict:
     root = work_root / name
     root.mkdir(parents=True, exist_ok=True)
-    world_data_plugin = settings["world_data_plugin"]
-    content_root, _ = _world_data_roots(world_data_plugin)
     source_profile = settings.get("source_profile_path", settings["source_profile"])
     compiler_profile = settings.get("compiler_profile_path", settings["compiler_profile"])
     source_root = root / "source"
@@ -593,63 +585,47 @@ def _run_profile(
             [sys.executable, str(SOURCE_RUN), "run", "--profile", source_profile, "--output-root", str(source_root)],
             logs,
         )
-    for key in (("compile_first", "compile_second") if mode == "full" else ()):
-        _run(
-            f"{name}_{key}",
-            [
-                sys.executable,
-                str(COMPILER_RUN),
-                "run",
-                "--profile",
-                compiler_profile,
-                "--source-result",
-                str(source_result),
-                "--output-root",
-                str(compile_roots[key]),
-            ],
-            logs,
-        )
-    if mode == "full":
+        command = [sys.executable, str(COMPILER_RUN), "run", "--profile", compiler_profile,
+                   "--source-result", str(source_result)]
+        for key in ("compile_first", "compile_second"):
+            _run(f"{name}_{key}", [*command, "--output-root", str(compile_roots[key])], logs)
         bounds = ",".join(str(value) for value in settings["incremental_bounds"])
         _run(
             f"{name}_incremental",
-            [
-                sys.executable,
-                str(COMPILER_RUN),
-                "run",
-                "--profile",
-                compiler_profile,
-                "--source-result",
-                str(source_result),
-                "--base-result",
-                str(compile_roots["compile_first"] / "compile_result.json"),
-                "--terrain-change-bounds",
-                bounds,
-                "--output-root",
-                str(compile_roots["incremental"]),
-            ],
+            [*command, "--base-result", str(compile_roots["compile_first"] / "compile_result.json"),
+             "--terrain-change-bounds", bounds, "--output-root", str(compile_roots["incremental"])],
             logs,
         )
-    compile_result = compile_roots["compile_first"] / "compile_result.json"
-    realization_compile_result = compile_result
-    canonical_authority = None
+    record = {
+        "source_root": str(source_root) if mode == "full" else None,
+        "source_result": str(source_result) if mode == "full" else None,
+        "source_seconds": source_seconds if mode == "full" else None,
+        **{key + "_root": str(path) if mode == "full" else None for key, path in compile_roots.items()},
+        "canonical_authority": None,
+    }
     if settings.get("canonical_authority"):
         compiler_path = (REPO_ROOT / compiler_profile).resolve()
         active_path = canonical_active_path(REPO_ROOT, compiler_path)
         authority = validate_canonical_authority(REPO_ROOT, active_path, compiler_path)
-        realization_compile_result = materialize_canonical(REPO_ROOT, active_path, compiler_path)
-        from .immutable_canonical import selected_refinement_record
-        canonical_authority = {
-            "active_path": active_path.relative_to(REPO_ROOT).as_posix(),
-            "active_sha256": file_hash(active_path),
-            "authority_id": authority["authority_id"],
-            "inputs_hash": authority["inputs_hash"],
-            "bundle_sha256": authority["bundle"]["sha256"],
-            "compile_result_sha256": authority["compile_result_sha256"],
-            **selected_refinement_record(authority),
-        }
-    elif mode != "full":
+        record["canonical_authority"] = authority_record(REPO_ROOT, active_path, authority)
+        result = materialize_canonical(REPO_ROOT, active_path, compiler_path)
+    elif mode == "full":
+        result = compile_roots["compile_first"] / "compile_result.json"
+        validate_base_count(read_json(result.parent / "canonical/coverage.json"), settings)
+    else:
         raise ValidationFailure("canonical_mode_authority_missing", "Canonical Matrix requires promoted authority")
+    record.update(realization_compile_result=str(result), realization_compile_result_sha256=file_hash(result))
+    if record["canonical_authority"]:
+        validate_profile_input(REPO_ROOT, settings, record, active_path, authority)
+    return record
+
+
+def _run_profile(name: str, settings: dict, work_root: Path, logs: Path, powershell: str,
+                 mode: str, prepared: dict) -> dict:
+    root = work_root / name
+    world_data_plugin = settings["world_data_plugin"]
+    content_root, _ = _world_data_roots(world_data_plugin)
+    realization_compile_result = Path(prepared["realization_compile_result"])
     emitted = _realization_evidence_path(work_root.name, name)
     emitted.parent.mkdir(parents=True, exist_ok=True)
     presentation = _presentation_profile_contract(settings["presentation_profile"], world_data_plugin)
@@ -739,10 +715,10 @@ def _run_profile(
     incremental_result = root / "unreal_incremental.json"
     incremental_seconds = 0.0
     authored_after_incremental = None
+    last_input = realization_compile_result
     if mode == "full":
-        incremental_command = _leg_command(
-            compile_roots["incremental"] / "compile_result.json", authored
-        )
+        last_input = incremental_input(prepared)
+        incremental_command = _leg_command(last_input, authored)
         incremental_seconds = _run(f"{name}_unreal_incremental", incremental_command, logs)
         _copy_realization(incremental_result)
         authored_after_incremental = _authored_package_hashes(authored, content_root, world_data_plugin)
@@ -753,8 +729,7 @@ def _run_profile(
     )
     rejected_seconds = _run_expected_rejection(
         f"{name}_unreal_rejected_apply",
-        _leg_command(realization_compile_result if mode != "full" else
-            compile_roots["incremental"] / "compile_result.json", authored_sabotage),
+        _leg_command(last_input, authored_sabotage),
         logs,
     )
     rejected_result = root / "unreal_rejected_apply.json"
@@ -774,9 +749,7 @@ def _run_profile(
     terrain_clean, world_clean = saved_projections("clean")
     authored_after_clean = _authored_package_hashes(authored, content_root, world_data_plugin)
     return {
-        "source_root": str(source_root) if mode == "full" else None,
-        "source_result": str(source_result) if mode == "full" else None,
-        "source_seconds": source_seconds if mode == "full" else None,
+        **prepared,
         # Freeze the child realization receipts INTO the accepted run. Their
         # paths alone are not evidence: a later reader would trust whatever
         # bytes happen to sit there, while the parent result.json hash still
@@ -795,12 +768,6 @@ def _run_profile(
         "saved_world_projection_first_sha256": file_hash(world_first) if world_first else None,
         "saved_world_projection_clean": str(world_clean) if world_clean else None,
         "saved_world_projection_clean_sha256": file_hash(world_clean) if world_clean else None,
-        "compile_first_root": str(compile_roots["compile_first"]) if mode == "full" else None,
-        "compile_second_root": str(compile_roots["compile_second"]) if mode == "full" else None,
-        "incremental_root": str(compile_roots["incremental"]) if mode == "full" else None,
-        "realization_compile_result": str(realization_compile_result),
-        "realization_compile_result_sha256": file_hash(realization_compile_result),
-        "canonical_authority": canonical_authority,
         "unreal_first": str(first_result),
         "unreal_second": str(second_result),
         "unreal_road_locality": str(road_locality_result),
@@ -869,6 +836,8 @@ def execute(
                 realization, content_root, settings["world_data_plugin"]
             )
         ownership.append((name, settings, content_root, realization_paths))
+    prepared = {name: _prepare_profile(name, settings, work_root, logs, mode)
+                for name, settings in profile["profiles"].items()}
     with _content_mutation_lock():
         owner_states: dict[str, tuple[Path, dict[str, str]]] = {}
         owner_declared: dict[str, set[str]] = {}
@@ -911,7 +880,7 @@ def execute(
                 )
                 prepared_backups.add(name)
             profiles = {
-                name: _run_profile(name, settings, work_root, logs, powershell, mode)
+                name: _run_profile(name, settings, work_root, logs, powershell, mode, prepared[name])
                 for name, settings in profile["profiles"].items()
             }
         except BaseException as error:

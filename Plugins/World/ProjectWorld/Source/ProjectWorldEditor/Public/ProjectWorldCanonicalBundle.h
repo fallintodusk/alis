@@ -247,6 +247,8 @@ struct FProjectWorldCanonicalBundle
 	double HeightOriginMeters = 0.0;
 	TArray<FProjectWorldCanonicalCell> Cells;
 	TMap<FString, FProjectWorldCanonicalFeature> Features;
+	// Road cell membership follows centerlines. Bound their physical reach for single-cell clearance queries.
+	TOptional<double> MaximumRoadRadiusMeters;
 	int32 VerifiedOutputCount = 0;
 };
 

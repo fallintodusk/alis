@@ -13,6 +13,7 @@ from World.CanonicalCompilation.api import (
 )
 
 from .acceptance import accepted_run_evidence, gated_leg_records, verify_manifest_provenance, _run_audit
+from .canonical_evidence import validate_matrix_authority
 from .contracts import (
     ValidationFailure,
     file_hash,
@@ -81,24 +82,7 @@ def _validate_matrix_authority(
     authority: dict[str, Any],
     materialized_result: Path,
 ) -> None:
-    recorded = record.get("canonical_authority") or {}
-    from .immutable_canonical import selected_refinement_record
-    expected = {
-        "active_path": active_path.relative_to(REPO_ROOT).as_posix(),
-        "active_sha256": file_hash(active_path),
-        "authority_id": authority["authority_id"],
-        "inputs_hash": authority["inputs_hash"],
-        "bundle_sha256": authority["bundle"]["sha256"],
-        "compile_result_sha256": authority["compile_result_sha256"],
-        **selected_refinement_record(authority),
-    }
-    effective_hash = authority.get('selected_refinement', {}).get('result_sha256', authority['compile_result_sha256'])
-    if (recorded != expected or record.get("realization_compile_result_sha256") != effective_hash or
-            file_hash(materialized_result) != effective_hash):
-        raise ValidationFailure(
-            "matrix_canonical_authority_stale",
-            "Matrix evidence does not identify the current canonical authority",
-        )
+    validate_matrix_authority(REPO_ROOT, record, active_path, authority, materialized_result)
 
 
 def _validate_pre_enrollment_audit(
@@ -106,6 +90,15 @@ def _validate_pre_enrollment_audit(
     map_package: str,
     layer_ids: set[str],
 ) -> None:
+    validate_producer_drift(audit, {
+        scope["scope_id"]
+        for scope in audit.get("scopes", [])
+        if scope.get("input_identity", {}).get("map_package") == map_package
+        and (scope.get("owning_layer") == "map" or scope.get("owning_layer") in layer_ids)
+    })
+
+
+def validate_producer_drift(audit: dict[str, Any], replaceable_scopes: set[str]) -> None:
     if audit.get("status") == "accepted":
         return
     failed_checks = [check for check in audit.get("checks", []) if not check.get("passed")]
@@ -113,12 +106,6 @@ def _validate_pre_enrollment_audit(
         scope["scope_id"]
         for scope in audit.get("scopes", [])
         if scope.get("generator_fingerprint_is_current") is False
-    }
-    replaceable_scopes = {
-        scope["scope_id"]
-        for scope in audit.get("scopes", [])
-        if scope.get("input_identity", {}).get("map_package") == map_package
-        and (scope.get("owning_layer") == "map" or scope.get("owning_layer") in layer_ids)
     }
     only_expected_fingerprint_drift = (
         audit.get("status") == "rejected"
@@ -154,9 +141,10 @@ def _validate_post_enrollment(
     territory = [
         scope for scope in post_scopes.values()
         if scope.get("input_identity", {}).get("map_package") == map_package
+        and scope.get("owning_layer") != "actor_placement"
     ]
     expected_layers = {"map", *layer_ids}
-    if {scope.get("owning_layer") for scope in territory} != expected_layers:
+    if len(territory) != len(expected_layers) or {scope.get("owning_layer") for scope in territory} != expected_layers:
         raise ValidationFailure(
             "enrollment_scope_set_mismatch",
             "Durable authority does not contain the exact map and generated layers",
@@ -181,13 +169,22 @@ def _validate_post_enrollment(
         )
     territory_scope_ids = {scope["scope_id"] for scope in territory}
     new_map_admission = map_scope["scope_id"] not in pre_scopes
+    presentation_id = presentations[0]["scope_id"]
+    if presentation_id not in pre_scopes and presentations[0]["consumer_references"] != [map_scope["scope_id"]]:
+        raise ValidationFailure("enrollment_presentation_consumer_mismatch", "New presentation has unrelated consumers")
+    allowed_additions = territory_scope_ids | ({presentation_id} if new_map_admission else set())
+    unexpected = post_scopes.keys() - pre_scopes.keys() - allowed_additions
+    if unexpected:
+        raise ValidationFailure(
+            "enrollment_unexpected_scopes", "Enrollment added scopes outside its territory", scopes=sorted(unexpected)
+        )
     for scope_id, prior in pre_scopes.items():
         current = post_scopes.get(scope_id)
         if scope_id in territory_scope_ids:
             # Exact Matrix provenance was already verified above. Only these
             # candidate map/layer scopes may advance during existing-map L3.
             continue
-        if prior.get("owning_layer") == "presentation" and new_map_admission:
+        if scope_id == presentation_id and new_map_admission:
             expected_consumers = sorted({*prior.get("consumer_references", []), map_scope["scope_id"]})
             allowed_changes = {
                 "manifest_path", "manifest_sha256", "generation",

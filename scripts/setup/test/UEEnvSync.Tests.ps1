@@ -153,6 +153,45 @@ Describe "Sync-UEMachineLocalJson" {
             -Because ($r2 | ConvertTo-Json -Depth 8 -Compress)
     }
 
+    It "retires only the two project-local editor bridges" {
+        Set-Content $script:McpPath '{"mcpServers":{"blueprint-mcp":{},"ue-mcp":{},"docs":{"args":["C:/Engines/UnrealEngine/UE_5.7"]},"unreal-mcp":{"type":"http","url":"http://127.0.0.1:8042/mcp"}}}'
+        Set-Content $script:SettingsPath '{"enabledMcpjsonServers":["docs","ue-mcp","unreal-mcp"],"disabledMcpjsonServers":["blueprint-mcp","archive"],"permissions":{"allow":["mcp__blueprint-mcp__*","mcp__ue-mcp__query","mcp__ue-mcp-docs__read","Bash(echo ue-mcp)"],"deny":["mcp__ue_mcp__write","mcp__docs__write"]}}'
+        $result = Invoke-MachineSync $script:SettingsPath $script:McpPath
+        $result.Blockers.Count | Should -Be 0
+        $servers = (Get-Content $script:McpPath -Raw | ConvertFrom-Json).mcpServers
+        ($servers.PSObject.Properties.Name -join ',') | Should -Be 'docs,unreal-mcp'
+        $servers.docs.args[0] | Should -BeExactly 'C:/Engines/UnrealEngine/UE_5.7'
+        $servers.'unreal-mcp'.url | Should -Be 'http://127.0.0.1:8042/mcp'
+        $settings = Get-Content $script:SettingsPath -Raw | ConvertFrom-Json
+        ($settings.enabledMcpjsonServers -join ',') | Should -Be 'docs,unreal-mcp'
+        ($settings.disabledMcpjsonServers -join ',') | Should -Be 'archive'
+        ($settings.permissions.allow -join ',') | Should -Be 'mcp__ue-mcp-docs__read,Bash(echo ue-mcp)'
+        ($settings.permissions.deny -join ',') | Should -Be 'mcp__docs__write'
+        (Invoke-MachineSync $script:SettingsPath $script:McpPath).Changed.Count | Should -Be 0
+    }
+
+    It "replaces a legacy-only route from the native project template" {
+        Set-Content $script:McpPath '{"mcpServers":{"ue-mcp":{"command":"node"}}}'
+        Set-Content $script:SettingsPath '{"enabledMcpjsonServers":["ue-mcp"]}'
+        $result = Invoke-MachineSync $script:SettingsPath $script:McpPath
+        $result.Blockers.Count | Should -Be 0
+        $servers = (Get-Content $script:McpPath -Raw | ConvertFrom-Json).mcpServers
+        $servers.PSObject.Properties.Name | Should -Be 'unreal-mcp'
+        $servers.'unreal-mcp'.type | Should -Be 'http'
+        $servers.'unreal-mcp'.url | Should -Be 'http://127.0.0.1:8000/mcp'
+        (Get-Content $script:SettingsPath -Raw | ConvertFrom-Json).enabledMcpjsonServers | Should -Be 'unreal-mcp'
+    }
+
+    It "preserves an explicit project opt-out of the native route" {
+        Set-Content $script:McpPath '{"mcpServers":{"ue-mcp":{}}}'
+        Set-Content $script:SettingsPath '{"enabledMcpjsonServers":["ue-mcp"],"disabledMcpjsonServers":["unreal-mcp"]}'
+        $result = Invoke-MachineSync $script:SettingsPath $script:McpPath
+        $result.Blockers.Count | Should -Be 0
+        $settings = Get-Content $script:SettingsPath -Raw | ConvertFrom-Json
+        $settings.enabledMcpjsonServers.Count | Should -Be 0
+        $settings.disabledMcpjsonServers | Should -Be 'unreal-mcp'
+    }
+
     It "creates a one-time backup" {
         Invoke-MachineSync $script:SettingsPath $script:McpPath | Out-Null
         Test-Path "$($script:SettingsPath).engine-sync.bak" | Should -BeTrue

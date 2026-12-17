@@ -24,6 +24,7 @@
 #include "ProjectWorldRuntimeRealization.h"
 #include "ProjectWorldRuntimeNavigation.h"
 #include "ProjectWorldSavePolicy.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ProjectWorldSemanticEvidence.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -115,6 +116,7 @@ namespace ProjectWorldRealization
 
 	bool SaveGeneratedWorld(UWorld* World, const FString& MapPackagePath)
 	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_SaveWorld);
 		const FString MapFilename = FPackageName::LongPackageNameToFilename(
 			MapPackagePath,
 			FPackageName::GetMapPackageExtension());
@@ -186,6 +188,7 @@ int32 FProjectWorldRealizationService::Run(
 {
 	using namespace ProjectWorldRealization;
 	const double StartSeconds = FPlatformTime::Seconds();
+	TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_Realize);
 	FProjectWorldCanonicalBundle Bundle;
 	FProjectWorldCanonicalValidation Validation;
 	if (!FProjectWorldCanonicalLoader::Load(Request.CompileResultPath, Bundle, Validation))
@@ -500,6 +503,7 @@ int32 FProjectWorldRealizationService::Run(
 		TArray<FWorldPartitionReference> SelectedActorReferences;
 		if (UWorldPartition* Partition = World->GetWorldPartition(); Partition != nullptr && Partition->IsInitialized())
 		{
+			TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_LoadActors);
 			Partition->LoadAllActors(SelectedActorReferences);
 		}
 		const auto Materials=ProjectWorldPresentationProfile::GetMaterials(PresentationResources);
@@ -560,6 +564,7 @@ int32 FProjectWorldRealizationService::Run(
 	if (UWorldPartition* WorldPartition = World->GetWorldPartition();
 		WorldPartition != nullptr && WorldPartition->IsInitialized())
 	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_LoadActors);
 		WorldPartition->LoadAllActors(LoadedActorReferences);
 		UE_LOG(
 			LogProjectWorldRealizationService,
@@ -840,6 +845,10 @@ bool FProjectWorldRealizationService::WriteResult(
 			BuilderJson->SetStringField(TEXT("inventory_schema"), Builder.InventorySchema);
 			BuilderJson->SetStringField(TEXT("builder_commandlet"), Builder.BuilderCommandlet);
 			BuilderJson->SetArrayField(TEXT("builder_arguments"), StringArray(Builder.BuilderArguments));
+			if (Inventory.PriorBuilderArtifactPaths.IsSet())
+			{
+				BuilderJson->SetArrayField(TEXT("prior_artifact_paths"), StringArray(*Inventory.PriorBuilderArtifactPaths));
+			}
 			Layer->SetObjectField(TEXT("post_apply_builder"), BuilderJson);
 		}
 		TSharedRef<FJsonObject> Metrics = MakeShared<FJsonObject>();

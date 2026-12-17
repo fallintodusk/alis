@@ -38,6 +38,11 @@ Downloaded runtimes and receipts stay under ignored
 `tmp/world/execution_environment/` storage and are not ALIS redistributable
 payloads.
 
+The [contract reader](app/contracts.py) reads current schema text for
+both local paths and owned schema IDs. It reuses the schema check only
+for matching text. Every tool lock and receipt still undergoes document
+validation when read through this boundary.
+
 ## Native geometry boundary
 
 `geometry.api.partition_triangles` and `geometry.api.validate_triangle_cover` use the GEOS C API

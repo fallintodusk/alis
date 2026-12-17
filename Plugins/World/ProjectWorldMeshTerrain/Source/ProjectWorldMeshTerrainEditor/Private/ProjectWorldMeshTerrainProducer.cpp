@@ -6,6 +6,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshAttributeUtil.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
@@ -27,6 +28,8 @@
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 #include "Utilities/ProjectSha256.h"
+#include "WorldPartition/WorldPartition.h"
+#include "WorldPartition/WorldPartitionActorDescInstance.h"
 
 namespace ProjectWorldMeshTerrainProducer
 {
@@ -781,29 +784,48 @@ namespace ProjectWorldMeshTerrainProducer
 			}
 			const UClass* CompiledSectionClass =
 				LoadClass<AActor>(nullptr, TEXT("/Script/MeshPartition.CompiledSection"));
-			if (CompiledSectionClass != nullptr)
+			UWorldPartition* WorldPartition = World->GetWorldPartition();
+			if (!CompiledSectionClass || !WorldPartition || !WorldPartition->IsInitialized())
 			{
-				for (TActorIterator<AActor> It(World); It; ++It)
+				OutError = TEXT("Compiled section inventory requires the native class and initialized World Partition.");
+				return false;
+			}
+			// The builder can replace any compiled section, including one with a damaged role tag.
+			TArray<FString>& Prior = Inventory.PriorBuilderArtifactPaths.Emplace();
+			const FString Root = ULevel::GetExternalActorsPath(World->GetPackage()) + TEXT("/");
+			TSet<FName> Packages;
+			for (TActorIterator<AActor> It(World); It; ++It)
+			{
+				if (!It->IsA(CompiledSectionClass))
 				{
-					if (!It->IsA(CompiledSectionClass) ||
-						!ProjectWorldTerrainRuntimeRole::HasRole(**It))
-					{
-						continue;
-					}
-					if (!It->GetIsSpatiallyLoaded())
-					{
-						OutError = TEXT("Compiled Mesh Terrain section is not spatially loaded.");
-						return false;
-					}
-					FString Semantic;
-					if (!HashText(FString(TEXT("project_mesh_terrain_compiled_v1|")) +
-						It->GetPackage()->GetName(), Semantic) ||
-						!AddActorArtifact(*It, Semantic, Inventory, OutError))
-					{
-						return false;
-					}
+					continue;
+				}
+				const FString Package = It->GetPackage()->GetName();
+				if (!Package.StartsWith(Root, ESearchCase::CaseSensitive) ||
+					(ProjectWorldTerrainRuntimeRole::HasRole(**It) && !It->GetIsSpatiallyLoaded()))
+				{
+					OutError = TEXT("Invalid compiled Mesh Terrain package or spatial loading: ") + Package;
+					return false;
+				}
+				FString Semantic;
+				if (!HashText(FString(TEXT("project_mesh_terrain_compiled_v1|")) + Package, Semantic) ||
+					!AddActorArtifact(*It, Semantic, Inventory, OutError))
+				{
+					return false;
+				}
+				Prior.Add(Inventory.Artifacts.Last().Path);
+				Packages.Add(It->GetPackage()->GetFName());
+			}
+			for (FActorDescContainerInstanceCollection::TConstIterator<> It(WorldPartition); It; ++It)
+			{
+				const UClass* Class = It->GetActorNativeClass();
+				if (!Class || (Class->IsChildOf(CompiledSectionClass) && !Packages.Contains(It->GetActorPackage())))
+				{
+					OutError = TEXT("Unresolved Terrain inventory descriptor: ") + It->GetActorPackage().ToString();
+					return false;
 				}
 			}
+			Prior.Sort();
 			OutResult.TerrainSectionCount = ActualCells.Num();
 			return true;
 		}

@@ -163,8 +163,38 @@ def snapshot_selection(repo_root: Path, profile: dict, base: str, validation_pro
     return selection
 
 
+def pinned_authority(repo: Path, selection: dict, name: str, active: Path) -> dict:
+    """Recheck bytes within a phase that already authenticated the full selection."""
+    record = selection['profiles'][name]
+    root = repo.resolve()
+    if active != repo / record['active_path'] or not active.resolve().is_relative_to(root) or not active.is_file():
+        _refuse('Immutable authority path changed', profile=name)
+    payload = active.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != record['active_sha256']:
+        _refuse('Immutable authority changed', profile=name)
+    authority = json.loads(payload)
+
+    def check(owner, relative, digest):
+        path = (owner / relative).resolve()
+        if not path.is_relative_to(owner.resolve()) or not path.is_file() or file_hash(path) != digest:
+            _refuse('Immutable input changed after authentication', profile=name, path=relative)
+
+    check(repo, selection['validation_profile_path'], selection['validation_profile_sha256'])
+    for relative, digest in record['geographic_input_files'].items():
+        check(repo, relative, digest)
+    check(active.parent, authority['bundle']['path'], record['bundle_sha256'])
+    if 'selected_refinement' in record:
+        check(active.parent, authority['selected_refinement']['bundle']['path'],
+              record['selected_refinement']['bundle_sha256'])
+    if consumer_identity() != selection['current_consumer_implementation_sha256']:
+        _refuse('Reader implementation changed after authentication')
+    return authority
+
+
 def validate_selection(repo_root: Path, profile: dict, selection: dict) -> None:
     validate_against(selection, "immutable-canonical-selection.schema.json")
+    if selection['profiles'].keys() != selected_profiles(profile).keys():
+        _refuse('Immutable base selection omits or adds a profile')
     current = snapshot_selection(repo_root, profile, selection["changed_base"], repo_root / selection["validation_profile_path"])
     if current != selection:
         _refuse("Immutable base selection or current consuming implementation changed after admission")

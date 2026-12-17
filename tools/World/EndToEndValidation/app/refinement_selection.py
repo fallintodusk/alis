@@ -6,7 +6,7 @@ from World.CanonicalCompilation.refinement.api import implementation_identity, v
 from World.ExecutionEnvironment.geometry.api import execution_identity
 from World.SourceIngestion.api import osm_context_identity
 from .contracts import ValidationFailure, file_hash, read_json, validate_against
-from .immutable_canonical import consumer_identity, snapshot_selection
+from .immutable_canonical import pinned_authority, snapshot_selection
 
 
 SCHEMA = 'https://alis.world/schemas/world-validation/refinement-candidate-selection-v1.json'
@@ -67,28 +67,11 @@ def _candidate(repo, settings, baseline, path):
 
 
 def _check_base_pins(repo, baseline):
-    pins = {baseline['validation_profile_path']: baseline['validation_profile_sha256']}
-    for record in baseline['profiles'].values():
-        pins[record['active_path']] = record['active_sha256']
-        pins.update(record['geographic_input_files'])
-    for relative, digest in pins.items():
-        path = (repo / relative).resolve()
-        if not path.is_relative_to(repo.resolve()) or not path.is_file() or file_hash(path) != digest:
-            _refuse('Immutable authority or geographic input changed during candidate admission', path=relative)
-    for record in baseline['profiles'].values():
-        active = repo / record['active_path']
-        authority = read_json(active)
-        archive = (active.parent / authority['bundle']['path']).resolve()
-        if not archive.is_relative_to(active.parent.resolve()) or not archive.is_file() or file_hash(archive) != record['bundle_sha256']:
-            _refuse('Immutable base bundle changed during candidate admission')
-        if 'selected_refinement' in record:
-            child = authority['selected_refinement']['bundle']
-            archive = (active.parent / child['path']).resolve()
-            if (not archive.is_relative_to(active.parent.resolve()) or not archive.is_file() or
-                    file_hash(archive) != record['selected_refinement']['bundle_sha256']):
-                _refuse('Carried refinement bundle changed during candidate admission')
-    if consumer_identity() != baseline['current_consumer_implementation_sha256']:
-        _refuse('Candidate reader implementation changed during input admission')
+    try:
+        for name, record in baseline['profiles'].items():
+            pinned_authority(repo, baseline, name, repo / record['active_path'])
+    except ValidationFailure as error:
+        _refuse(str(error), **error.details)
 
 
 def snapshot_candidates(repo: Path, profile: dict, changed_base: str, validation_profile_path: Path,

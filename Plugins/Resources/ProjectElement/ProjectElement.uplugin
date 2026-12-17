@@ -19,5 +19,9 @@
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
 		}
+	],
+	"Plugins": [
+		{ "Name": "ProjectMaterial", "Enabled": true },
+		{ "Name": "ProjectTexture", "Enabled": true }
 	]
 }

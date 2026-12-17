@@ -50,6 +50,11 @@ class PROJECTDEFINITIONGENERATOR_API UDefinitionGeneratorEditorSubsystem : publi
 
 public:
 	//~ Begin UEditorSubsystem Interface
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override
+	{
+		return !IsRunningCommandlet() && Super::ShouldCreateSubsystem(Outer);
+	}
+
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 	//~ End UEditorSubsystem Interface

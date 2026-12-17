@@ -8,6 +8,7 @@
 #include "ProjectWorldAuthoredOverlay.h"
 #include "ProjectWorldBuildingMeshBuilder.h"
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldGeneratedActors.h"
 #include "ProjectWorldRealizationProfile.h"
 #include "ProjectWorldRealizationService.h"
@@ -437,7 +438,11 @@ namespace ProjectWorldBuildingRealization
 			return false;
 		}
 		const bool bWholeDirty = Inventory->FinalDirtyUnits.Contains(TEXT("*"));
-		for (const FProjectWorldCanonicalCell& Cell : Bundle.Cells)
+		const auto Compute = [&](const auto& Cell, FProjectWorldBuildingMeshBuildResult& Build, FString& Error)
+		{
+			return BuildCellOutput(Bundle, Cell, *Layer, AuthoredOverlaySet, Build, Error, Selection);
+		};
+		const auto ApplyCell = [&](const FProjectWorldCanonicalCell& Cell, const auto& Result)
 		{
 			const FString AssetName = TEXT("SM_ProjectWorldBuildings_") + SanitizeToken(Cell.CellId);
 			const FString PackageName = Layer->ArtifactRoot + TEXT("Cells/") + AssetName;
@@ -449,12 +454,12 @@ namespace ProjectWorldBuildingRealization
 			}
 			const bool bAssetExists = IFileManager::Get().FileExists(*FPackageName::LongPackageNameToFilename(
 				PackageName, FPackageName::GetAssetPackageExtension()));
-			FProjectWorldBuildingMeshBuildResult Build;
-			if (!BuildCellOutput(Bundle,Cell,*Layer,AuthoredOverlaySet,Build,OutError,Selection))
+			if (!Result.bSucceeded)
 			{
-				OutError = FString::Printf(TEXT("Cannot build massing for building cell %s: %s"), *Cell.CellId, *OutError);
+				OutError = FString::Printf(TEXT("Cannot build massing for building cell %s: %s"), *Cell.CellId, *Result.Error);
 				return false;
 			}
+			const FProjectWorldBuildingMeshBuildResult& Build = Result.Value;
 			const bool bExpected = Build.TriangleCount > 0;
 			const UStaticMesh* ExistingMesh = Actor != nullptr && Actor->GetStaticMeshComponent() != nullptr
 				? Actor->GetStaticMeshComponent()->GetStaticMesh() : nullptr;
@@ -464,7 +469,7 @@ namespace ProjectWorldBuildingRealization
 			if (!bWholeDirty && !Inventory->FinalDirtyUnits.Contains(Cell.CellId) &&
 				!(bExpected && (Actor == nullptr || !bAssetExists || !bPresentationMatches)))
 			{
-				continue;
+				return true;
 			}
 			LogRejections(Cell, Build);
 
@@ -474,7 +479,7 @@ namespace ProjectWorldBuildingRealization
 				ReadActorIdentity(Actor, ExistingCell, ExistingSemantic) &&
 				ExistingSemantic == Build.SemanticDigest && bPresentationMatches)
 			{
-				continue;
+				return true;
 			}
 			if (!bExpected)
 			{
@@ -489,7 +494,7 @@ namespace ProjectWorldBuildingRealization
 					++OutResult.RemovedActorCount;
 					++OutResult.SelfSavedActorMutationCount;
 				}
-				continue;
+				return true;
 			}
 
 			UPackage* Package = CreatePackage(*PackageName);
@@ -585,6 +590,11 @@ namespace ProjectWorldBuildingRealization
 			{
 				++OutResult.CreatedActorCount;
 			}
+			return true;
+		};
+		if (!ProjectWorldCellBatch::ForEach<FProjectWorldBuildingMeshBuildResult>(Bundle.Cells, Compute, ApplyCell))
+		{
+			return false;
 		}
 		FAssetCompilingManager::Get().FinishAllCompilation();
 		return true;

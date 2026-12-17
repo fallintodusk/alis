@@ -23,7 +23,8 @@ if "%MODE%"=="" set MODE=--unit
 REM Determine test filters
 set TEST_FILTERS=
 if "%MODE%"=="--unit" (
-    set TEST_FILTERS=ProjectCore;ProjectBoot;ProjectLoading;ProjectSession;ProjectData;ProjectUI;ProjectMenuUI
+    set "TEST_FILTERS=StartsWith:ProjectCore+StartsWith:ProjectLoading+StartsWith:ProjectUI"
+    for /f %%T in ('powershell -NoProfile -NonInteractive -Command "[DateTime]::UtcNow.Ticks"') do set "UNIT_START_TICKS=%%T"
 ) else if "%MODE%"=="--integration" (
     set TEST_FILTERS=ProjectIntegrationTests
 ) else if "%MODE%"=="--all" (
@@ -46,14 +47,12 @@ set AUTOMATION_CMD=Automation RunTests %TEST_FILTERS%
     -ExecCmds="%AUTOMATION_CMD%" ^
     -unattended -nopause -nosplash -NullRHI ^
     -testexit="Automation Test Queue Empty" ^
-    -ReportOutputPath="%REPORTS_DIR%"
+    -ReportExportPath="%REPORTS_DIR%"
 
-if %ERRORLEVEL% EQU 0 (
-    echo.
-    echo Tests PASSED!
-    exit /b 0
-) else (
-    echo.
-    echo Tests FAILED!
-    exit /b %ERRORLEVEL%
+if not "%ERRORLEVEL%"=="0" exit /b %ERRORLEVEL%
+if "%MODE%"=="--unit" (
+    powershell -NoProfile -NonInteractive -File "%~dp0unit\verify_gate_report.ps1" -Report "%REPORTS_DIR%\index.json" -Filters "%TEST_FILTERS%" -StartTicks "%UNIT_START_TICKS%"
+    if errorlevel 1 exit /b 1
 )
+echo Tests PASSED!
+exit /b 0

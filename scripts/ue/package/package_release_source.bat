@@ -18,12 +18,13 @@ if not defined UE_SOURCE_PATH (
     exit /b 1
 )
 
-set "ENGINE_PYTHON=%UE_PATH%\Engine\Binaries\ThirdParty\Python3\Win64\python.exe"
-if not exist "%ENGINE_PYTHON%" (
-    echo ERROR: launcher engine Python not found: %ENGINE_PYTHON% 1>&2
+call "%UE_PATH%\Engine\Source\ThirdParty\Python3\PythonVersions.bat" Win64
+if errorlevel 1 exit /b 1
+if not exist "%PYTHON_EXE%" (
+    echo ERROR: launcher engine Python not found: "%PYTHON_EXE%" 1>&2
     exit /b 1
 )
-"%ENGINE_PYTHON%" "%~dp0..\check\governance\validate_engine_env.py" --repo-root "%~dp0..\..\.." --require-source-identity
+"%PYTHON_EXE%" "%~dp0..\check\governance\validate_engine_env.py" --repo-root "%~dp0..\..\.." --require-source-identity
 if errorlevel 1 exit /b 1
 
 powershell -ExecutionPolicy Bypass -File "%~dp0package_release.ps1" -EngineRoot "%UE_SOURCE_PATH%" -SourceRelease -CreateReleaseArchive %*

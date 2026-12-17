@@ -59,6 +59,13 @@ and restores ProjectMaterial through the host's `RestorePrevious` mode for the b
 operation. It removes the marker only when the participating owners match their recorded identities.
 Every step is idempotent, so a rerun is safe.
 
+### World-only batches
+
+For [coordinated World requalification](../../../tools/World/EndToEndValidation/README.md#requalify-enrolled-maps-together),
+the marker pins the complete World snapshot inventory. Recovery verifies it
+before settling an inner transaction and compares all restored paths and bytes
+before releasing the marker. Material and canonical selection stay untouched.
+
 ### Canonical selection participant
 
 An operation over World and CanonicalCompilation can bind the canonical owner's

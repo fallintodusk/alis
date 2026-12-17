@@ -11,7 +11,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools'))
 from World.EndToEndValidation.app import immutable_canonical as operation
-from World.EndToEndValidation.app import validation
+from World.EndToEndValidation.app import validation, requalification
 from World.EndToEndValidation.app import refinement_selection, enrollment
 from World.EndToEndValidation.app.contracts import ValidationFailure, file_hash
 
@@ -25,6 +25,7 @@ class EffectiveCanonicalTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.profile = {'profile_id': 'effective_fixture', 'thresholds': {}, 'profiles': {
             name: {'canonical_authority': True, 'compiler_profile': name, 'world_data_plugin': 'Fixture',
+                   'compiler_profile_path': name, 'map_package': name,
                    'source_profile_path': f'{name}.source.json'} for name in ('kazan', 'manhattan')}}
         self.path = self.root / 'validation.json'
         self.path.write_text(json.dumps(self.profile))
@@ -71,6 +72,56 @@ class EffectiveCanonicalTests(unittest.TestCase):
     def snapshot(self):
         return operation.snapshot_selection(self.root, self.profile, '0'*40, self.path)
 
+    def execution(self):
+        selected = self.snapshot()
+        execution = {'matrix_mode': operation.MODE, 'immutable_canonical_selection': selected, 'profiles': {},
+                     'test_suites': [], 'generated_tree_restoration': {'status': 'accepted',
+                         'owners': {'Fixture': {'before_sha256': 'x', 'after_sha256': 'x', 'file_count': 1}}}}
+        for name, record in selected['profiles'].items():
+            execution['profiles'][name] = {'canonical_authority': deepcopy(record),
+                'realization_compile_result': str(self.path),
+                'realization_compile_result_sha256': record.get('selected_refinement', {}).get(
+                    'result_sha256', record['compile_result_sha256'])}
+        return execution
+
+    def test_completion_consumes_fresh_selection_without_second_archive_walk(self):
+        execution = self.execution()
+        self.profile['thresholds']['canonical_bytes'] = 1
+        operation.validate_canonical_authority.reset_mock()
+        with patch.object(validation, 'REPO_ROOT', self.root), \
+             patch.object(validation, '_canonical_bytes_from_result', return_value=1), \
+             patch.object(validation, 'canonical_active_path', return_value=self.inputs['kazan'][1]), \
+             patch.object(validation, 'validate_canonical_authority', side_effect=AssertionError('duplicate walk')), \
+             patch.object(validation, 'validate_profile_input', side_effect=StopIteration) as consume, \
+             self.assertRaises(StopIteration):
+            validation.validate(self.profile, execution)
+        self.assertEqual(self.authorities[self.inputs['kazan'][1]], consume.call_args.args[-1])
+        self.assertEqual(2, operation.validate_canonical_authority.call_count)
+
+    def test_requalification_checks_both_legs_and_rejects_late_archive_change(self):
+        execution = self.execution()
+        operation.validate_canonical_authority.reset_mock()
+        with patch.object(requalification, 'REPO_ROOT', self.root), \
+             patch.object(requalification, 'canonical_active_path', side_effect=lambda repo, path: self.inputs[path.name][1]), \
+             patch.object(requalification, 'validate_matrix_authority'), \
+             patch.object(requalification, 'validate_materialized') as materialized:
+            for phase in ('before', 'after'):
+                operation.validate_execution(self.root, self.profile, execution)
+                requalification._verify_sources(self.profile['profiles'], execution)
+            self.assertEqual(4, operation.validate_canonical_authority.call_count)
+            self.assertEqual(4, materialized.call_count)
+            for path in (self.root / 'manhattan.zip', self.root / 'manhattan.json', self.path,
+                         self.root / 'carried-child.zip'):
+                original = path.read_bytes()
+                for changed in (True, False):
+                    if changed:
+                        path.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                    else:
+                        path.unlink()
+                    with self.subTest(path=path, changed=changed), self.assertRaises(ValidationFailure):
+                        requalification._verify_sources(self.profile['profiles'], execution)
+                    path.write_bytes(original)
+
     def test_mixed_effective_selection_pins_child_without_current_producer_replay(self):
         before = {p.name: p.read_bytes() for p in self.authorities}
         selected = self.snapshot()
@@ -81,12 +132,7 @@ class EffectiveCanonicalTests(unittest.TestCase):
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.authorities})
 
     def test_execution_cannot_omit_child_or_substitute_base_result(self):
-        selected = self.snapshot()
-        execution = {'matrix_mode': operation.MODE, 'immutable_canonical_selection': selected, 'profiles': {}}
-        for name, record in selected['profiles'].items():
-            execution['profiles'][name] = {'canonical_authority': deepcopy(record),
-                'realization_compile_result_sha256': record.get('selected_refinement', {}).get(
-                    'result_sha256', record['compile_result_sha256'])}
+        execution = self.execution()
         operation.validate_execution(self.root, self.profile, execution)
         for mutation in ('omit', 'base', 'swap'):
             bad = deepcopy(execution)

@@ -7,12 +7,13 @@ $ErrorActionPreference = 'Stop'
 
 Describe 'Manhattan existing Development package performance' {
     BeforeAll {
-        $script:projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
-        $script:runner = Join-Path $script:projectRoot `
+        . (Join-Path $PSScriptRoot 'source_state_fixture.ps1')
+        $script:repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
+        $script:runner = Join-Path $script:repoRoot `
             'scripts\ue\world\test\performance\run_manhattan_showcase_prototype.ps1'
-        . (Join-Path $script:projectRoot `
+        . (Join-Path $script:repoRoot `
             'scripts\ue\world\test\performance\project_world_performance_evidence.ps1')
-        . (Join-Path $script:projectRoot `
+        . (Join-Path $script:repoRoot `
             'scripts\ue\world\test\performance\project_world_product_route_arguments.ps1')
         . (Join-Path $PSScriptRoot 'performance/project_world_packaged_game.ps1')
         $tokens = $null
@@ -43,7 +44,7 @@ Describe 'Manhattan existing Development package performance' {
         }
         function Invoke-ManhattanShowcasePackage { throw 'Must never run in this test.' }
         function Read-ManhattanShowcaseCorrectness { throw 'Must be mocked in this test.' }
-        $script:runtimeProfile = Join-Path $script:projectRoot `
+        $script:runtimeProfile = Join-Path $script:repoRoot `
             'Plugins\World\ProjectWorldData\Data\Runtime\manhattan_showcase_512_1536_v1.json'
         $script:mapPackage = '/ProjectWorldData/Generated/Showcase/Manhattan/L_ProjectWorldManhattanShowcase'
         $script:experienceId = 'ManhattanShowcase'
@@ -51,17 +52,31 @@ Describe 'Manhattan existing Development package performance' {
         $script:GameTimeoutSeconds = 720
         $script:runtimeProfileHash = (Get-FileHash -LiteralPath $script:runtimeProfile `
             -Algorithm SHA256).Hash.ToLowerInvariant()
+        $script:ownerRoot = Join-Path $script:repoRoot 'tmp\world\manhattan_existing_package_test'
+        $script:projectRoot = Join-Path $script:ownerRoot ([Guid]::NewGuid().ToString('N'))
+        Initialize-WorldSourceFixture -Root $script:projectRoot
+        $tools = New-Item -ItemType Directory -Path (Join-Path $script:projectRoot 'scripts\ue\package')
+        foreach ($file in 'prepare_release.py', 'release_performance.py') {
+            Copy-Item -LiteralPath (Join-Path $script:repoRoot "scripts\ue\package\$file") -Destination $tools.FullName
+        }
         $script:sourceRevision = (& git -C $script:projectRoot rev-parse HEAD).Trim()
         $script:sourceState = @(& python (Join-Path $script:projectRoot `
                     'scripts\ue\package\prepare_release.py') source-state `
                 --source-root $script:projectRoot)[0]
+        $LASTEXITCODE | Should -Be 0
+        $script:sourceState | Should -Match '^[a-f0-9]{64}$'
+    }
+
+    AfterAll {
+        if ($script:projectRoot -and (Split-Path -Parent $script:projectRoot) -eq $script:ownerRoot -and
+            (Test-Path -LiteralPath $script:projectRoot)) {
+            Remove-Item -LiteralPath $script:projectRoot -Recurse -Force
+        }
     }
 
     BeforeEach {
         $script:AcceptInconclusivePerformance = $false
         $script:SkipPerformanceBenchmark = $false
-        $script:ownerRoot = Join-Path $script:projectRoot `
-            'tmp\world\manhattan_existing_package_test'
         $script:testRoot = Join-Path $script:ownerRoot ([Guid]::NewGuid().ToString('N'))
         $script:package = Join-Path $script:testRoot 'package'
         $script:executable = Join-Path $script:package `
@@ -254,6 +269,34 @@ Describe 'Manhattan existing Development package performance' {
         Should -Invoke New-ProjectWorldPerformanceAggregate -Times 0
     }
 
+    It 'rejects source changes before launch and during a correctness run' {
+        $script:SkipPerformanceBenchmark = $true
+        $script:change = Join-Path $script:projectRoot 'change.txt'
+        try {
+            [IO.File]::WriteAllText($script:change, 'before')
+            { Invoke-ManhattanExistingPackagePerformance -PackageRoot $script:package } |
+                Should -Throw '*does not match the current source state*'
+            $script:gameCalls | Should -Be 0
+            [IO.File]::Delete($script:change)
+
+            Mock Invoke-ManhattanShowcaseGame {
+                [IO.File]::WriteAllText($script:change, 'during')
+                [IO.File]::WriteAllText($CorrectnessPath, 'fixture')
+                [IO.File]::WriteAllText((Join-Path (Split-Path -Parent $CorrectnessPath) 'product.png'), 'fixture')
+                [IO.File]::WriteAllText($LogPath, "LogExit: Exiting.`nLog file closed")
+                $script:gameCalls++
+                return 0
+            }
+            { Invoke-ManhattanExistingPackagePerformance -PackageRoot $script:package } |
+                Should -Throw '*Source or runtime profile changed during Manhattan performance*'
+            $script:gameCalls | Should -Be 1
+            Test-Path (Join-Path $script:evidenceRoot 'manhattan-release-performance.json') | Should -BeFalse
+        }
+        finally {
+            [IO.File]::Delete($script:change)
+        }
+    }
+
     It 'rejects a child without a normal process exit before starting another' {
         Mock Invoke-ManhattanShowcaseGame {
             [IO.File]::WriteAllText($LogPath, 'process ended without LogExit')
@@ -262,7 +305,7 @@ Describe 'Manhattan existing Development package performance' {
         }
         { Invoke-ManhattanExistingPackagePerformance -PackageRoot $script:package `
                 -ExpectedPackageHash $script:packageHash `
-                -ExpectedExecutableHash $script:executableHash } | Should -Throw
+                -ExpectedExecutableHash $script:executableHash } | Should -Throw '*did not exit cleanly*'
         $script:gameCalls | Should -Be 1
     }
 
@@ -381,7 +424,7 @@ Describe 'Manhattan existing Development package performance' {
         $modeBranch | Should -BeGreaterThan 0
         $legacyPackageCall | Should -BeGreaterThan $modeBranch
         $manhattan | Should -Match '\-ProjectWorldProductRouteSkipInteraction'
-        $kazan = Get-Content -LiteralPath (Join-Path $script:projectRoot `
+        $kazan = Get-Content -LiteralPath (Join-Path $script:repoRoot `
                 'scripts\ue\world\test\performance\run_kazan_playable_tour.ps1') -Raw
         $sharedPackageCall = $kazan.IndexOf('-ExistingDevelopmentPackageRoot $finalPackage')
         $removeDevelopment = $kazan.IndexOf('Remove-PlayableTourPackage -Path $finalPackage',

@@ -68,7 +68,12 @@ set /a ELAPSED=0
 set /a CHECK_INTERVAL=2
 
 :WAIT_LOOP
-timeout /t %CHECK_INTERVAL% /nobreak >nul 2>&1
+rem The updater runs with redirected stdin. Measure a real interval in that host.
+powershell -NoProfile -NonInteractive -Command "Start-Sleep -Seconds %CHECK_INTERVAL%" || (
+  echo   [X] Could not wait for the boot observation interval.
+  set /a CHECK_FAILED+=1
+  goto KILL_GAME
+)
 set /a ELAPSED+=%CHECK_INTERVAL%
 
 if defined GAME_PID (
@@ -100,7 +105,6 @@ echo.
 echo [4/5] Stopping game...
 if defined GAME_PID taskkill /F /PID !GAME_PID! >nul 2>&1
 if exist "%PID_FILE%" del "%PID_FILE%" >nul 2>&1
-timeout /t 1 /nobreak >nul 2>&1
 echo   [OK] Game stopped
 echo.
 

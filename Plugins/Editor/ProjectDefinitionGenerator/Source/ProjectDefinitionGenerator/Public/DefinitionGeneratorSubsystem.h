@@ -139,7 +139,7 @@ public:
 	/**
 	 * Discover and register all definition types from plugin schemas.
 	 * Scans enabled plugins for Data/Schemas/*.schema.json files with x-alis-generator block.
-	 * Called automatically on Initialize, but can be called manually to refresh.
+	 * Interactive startup requests this scan. Explicit generation owns its own source batch.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "DefinitionGenerator")
 	void DiscoverAndRegisterManifests();

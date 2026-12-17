@@ -129,6 +129,14 @@ Describe 'ProjectWorld exact layer manifests' {
         @($document.operator_additions).Count | Should -Be 0
         @($document.identity_dirty_layers) | Should -Be @('terrain')
         $document.producer_fingerprints[0].generator_fingerprint | Should -Be ('c' * 64)
+        $active.Manifests[$scopeId].generator_fingerprint = $fingerprints[$scopeId]
+        $result = New-ProjectWorldLayerDirtyInput -ProjectRoot $repoRoot -OutputDirectory $output `
+            -RealizationDocument ([pscustomobject]@{ profile_id = 'synthetic' }) -LayerDefinitions $definitions `
+            -ProducerFingerprints $fingerprints -ActiveSet $active -AbsentScopes @($scopeId)
+        $restored = Get-Content -LiteralPath $result.Path -Raw | ConvertFrom-Json
+        @($restored.identity_dirty_layers) | Should -Be @('terrain')
+        @($restored.base_layers.layer_id) | Should -Be @('terrain')
+        @($restored.operator_additions).Count | Should -Be 0
         { New-ProjectWorldLayerDirtyInput `
             -ProjectRoot $repoRoot -OutputDirectory $output `
             -RealizationDocument ([pscustomobject]@{ profile_id = 'synthetic' }) `
@@ -316,6 +324,20 @@ Describe 'ProjectWorld exact layer manifests' {
         } | Should -Throw '*invalid external-package artifact*'
     }
 
+    It 'hashes a path once per drift check even when multiple roots expose it' {
+        $record = @(Get-ProjectWorldScopeArtifactRecords -ProjectRoot $projectRoot -ScopePaths @($mapFile))[0]
+        $active = @{ Manifests = @{
+            map_twin = @{ artifacts = @($record) }
+            layer_other = @{ artifacts = @() }
+        } }
+        $paths = @{ map_twin = @($mapFile); layer_other = @($mapFile) }
+        Mock Get-FileHash { @{ Hash = $record.digest } }
+        Test-ProjectWorldScopeDrift $projectRoot $active $paths
+        Should -Invoke Get-FileHash -Times 1 -Exactly
+        Test-ProjectWorldScopeDrift $projectRoot $active $paths
+        Should -Invoke Get-FileHash -Times 2 -Exactly
+    }
+
     It 'audits layer-owned external actors through overlapping map roots' {
         $externalRoot = Join-Path $contentRoot '__ExternalActors__\Generated\Twin\L_Twin'
         $externalFile = Join-Path $externalRoot 'AA\water.uasset'
@@ -342,9 +364,15 @@ Describe 'ProjectWorld exact layer manifests' {
         { Test-ProjectWorldScopeDrift `
             -ProjectRoot $projectRoot -ActiveSet $activeSet -ScopePathsById $participating } |
             Should -Not -Throw
-        Set-Content -LiteralPath $externalFile -Value 'drifted' -NoNewline
+        $stamp = [IO.File]::GetLastWriteTimeUtc($externalFile)
+        Set-Content -LiteralPath $externalFile -Value 'water-other' -NoNewline
+        [IO.File]::SetLastWriteTimeUtc($externalFile, $stamp)
         { Test-ProjectWorldScopeDrift `
             -ProjectRoot $projectRoot -ActiveSet $activeSet -ScopePathsById $participating } |
+            Should -Throw '*drifted*'
+        { Test-ProjectWorldScopeDrift $projectRoot $activeSet @{ map_twin_l_twin = @($externalRoot) } } |
+            Should -Throw '*drifted*'
+        { Test-ProjectWorldScopeDrift $projectRoot $activeSet @{ layer_water = @() } } |
             Should -Throw '*drifted*'
     }
 
@@ -390,17 +418,21 @@ Describe 'ProjectWorld exact layer manifests' {
         $firstActive.Record.scopes.Count | Should -Be 3
 
         Remove-Item -LiteralPath $terrainRoot -Recurse -Force
-        {
-            Test-ProjectWorldReconstructionScopeState `
-                -ProjectRoot $projectRoot -ActiveSet $firstActive `
-                -ScopePathsById @{ layer_terrain = @($terrainRoot) }
-        } | Should -Not -Throw
+        $absent = [System.Collections.Generic.List[string]]::new()
+        Test-ProjectWorldReconstructionScopeState -ProjectRoot $projectRoot -ActiveSet $firstActive `
+            -ScopePathsById @{ layer_terrain = @($terrainRoot); layer_water = @($waterRoot) } -AbsentScopes $absent
+        @($absent.ToArray()) | Should -Be @('layer_terrain')
         New-Item -ItemType Directory -Path $terrainRoot -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $terrainRoot 'terrain.uasset') -Value 'terrain' -NoNewline
         {
             Test-ProjectWorldReconstructionScopeState `
                 -ProjectRoot $projectRoot -ActiveSet $firstActive `
                 -ScopePathsById @{ layer_terrain = @($terrainRoot) }
+        } | Should -Throw '*drift*'
+        {
+            # An accepted file survives outside the scanned paths, as an external actor can.
+            Test-ProjectWorldReconstructionScopeState -ProjectRoot $projectRoot -ActiveSet $firstActive `
+                -ScopePathsById @{ layer_terrain = @() }
         } | Should -Throw '*drift*'
         Set-Content -LiteralPath $terrainCompanion -Value 'terrain-metadata' -NoNewline
 
@@ -481,195 +513,5 @@ Describe 'ProjectWorld exact layer manifests' {
             -PriorActiveSet $active
         (Read-ProjectWorldActiveSet -ManifestRoot $manifestRoot -ProjectRoot $projectRoot).Record.scopes.Count | Should -Be 0
         @(Get-ChildItem -LiteralPath (Join-Path $manifestRoot 'archive') -File).Count | Should -Be 3
-    }
-}
-
-Describe 'ProjectWorld post-apply builder' {
-    It 'runs a declared builder only for an accepted Apply result' {
-        $meshResult = [pscustomobject]@{
-            layer_inventories = @([pscustomobject]@{
-                layer_id = 'terrain'
-                generator_id = 'project_mesh_terrain'
-                post_apply_builder = [pscustomobject]@{ inventory_commandlet = 'SomeInventory' }
-            })
-        }
-        $nonMeshResult = [pscustomobject]@{
-            layer_inventories = @([pscustomobject]@{
-                layer_id = 'another_layer'
-                generator_id = 'project_water_mesh'
-                post_apply_builder = $null
-            })
-        }
-
-        Test-ProjectWorldPostApplyBuildRequired -Mode apply -Result $meshResult |
-            Should -BeTrue
-        Test-ProjectWorldPostApplyBuildRequired -Mode validate -Result $meshResult |
-            Should -BeFalse
-        Test-ProjectWorldPostApplyBuildRequired -Mode delete -Result $meshResult |
-            Should -BeFalse
-        Test-ProjectWorldPostApplyBuildRequired -Mode apply -Result $nonMeshResult |
-            Should -BeFalse
-    }
-
-    It 'dispatches a declared inventory, builder, and final inventory in order' {
-        $projectRoot = Join-Path $TestDrive 'generic-builder'
-        $evidenceRoot = Join-Path $projectRoot 'tmp\world\builder-evidence'
-        $relative = 'Plugins/World/ProjectWorldTestData/Content/generated.uasset'
-        $artifactPath = Join-Path $projectRoot $relative.Replace('/', '\')
-        New-Item -ItemType Directory -Path (Split-Path -Parent $artifactPath), $evidenceRoot -Force | Out-Null
-        Set-Content -LiteralPath $artifactPath -Value 'generated' -NoNewline
-        $fakeEditor = Join-Path $projectRoot 'fake-editor.ps1'
-        $callLog = Join-Path $evidenceRoot 'calls.txt'
-        $env:PROJECT_WORLD_TEST_BUILDER_CALLS = $callLog
-        $env:PROJECT_WORLD_TEST_BUILDER_ARTIFACT = $relative
-        $fakeSource = @'
-param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
-$global:LASTEXITCODE = 0
-$commandlet = @($Arguments | Where-Object { $_ -like '-run=*' })[0]
-Add-Content -LiteralPath $env:PROJECT_WORLD_TEST_BUILDER_CALLS -Value $commandlet
-$resultArgument = @($Arguments | Where-Object { $_ -like '-Result=*' })
-if ($resultArgument.Count -gt 0) {
-    $resultPath = $resultArgument[0].Substring(8)
-    $map = @($Arguments | Where-Object { $_ -like '-Map=*' })[0].Substring(5)
-    $receipt = @{
-        schema = 'probe-inventory:v1'
-        map = $map
-        status = 'accepted'
-        builder_artifacts = @(@{
-            path = $env:PROJECT_WORLD_TEST_BUILDER_ARTIFACT
-            kind = 'external_actor'
-        })
-    }
-    $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $resultPath
-}
-'@
-        Set-Content -LiteralPath $fakeEditor -Value $fakeSource
-        $inventory = [pscustomobject]@{
-            layer_id = 'probe'
-            artifacts = @()
-            post_apply_builder = [pscustomobject]@{
-                inventory_commandlet = 'ProbeInventory'
-                inventory_arguments = @('-AllowCommandletRendering')
-                inventory_schema = 'probe-inventory:v1'
-                builder_commandlet = 'ProbeBuilder'
-                builder_arguments = @('-Builder=Probe')
-            }
-        }
-        $result = [pscustomobject]@{ layer_inventories = @($inventory) }
-        try {
-            Invoke-ProjectWorldPostApplyBuilders -EditorCommand $fakeEditor `
-                -ProjectFile 'Project.uproject' -ProjectRoot $projectRoot `
-                -MapPackage '/ProjectWorldTestData/Generated/L_Probe' `
-                -CompileResult 'compile.json' -EvidenceDirectory $evidenceRoot -Result $result
-            @(Get-Content -LiteralPath $callLog) | Should -Be @(
-                '-run=ProbeInventory', '-run=ProbeBuilder', '-run=ProbeInventory')
-            @($inventory.artifacts).Count | Should -Be 1
-            $inventory.artifacts[0].path | Should -Be $relative
-        }
-        finally {
-            Remove-Item Env:PROJECT_WORLD_TEST_BUILDER_CALLS -ErrorAction SilentlyContinue
-            Remove-Item Env:PROJECT_WORLD_TEST_BUILDER_ARTIFACT -ErrorAction SilentlyContinue
-        }
-    }
-
-    It 'rejects an unsafe declared argument before starting the editor' {
-        $inventory = [pscustomobject]@{
-            layer_id = 'probe'
-            artifacts = @()
-            post_apply_builder = [pscustomobject]@{
-                inventory_commandlet = 'ProbeInventory'
-                inventory_arguments = @('-Good', ';Remove-Item')
-                inventory_schema = 'probe-inventory:v1'
-                builder_commandlet = 'ProbeBuilder'
-                builder_arguments = @('-Builder=Probe')
-            }
-        }
-        $safe = [pscustomobject]@{
-            layer_id = 'safe'
-            artifacts = @()
-            post_apply_builder = [pscustomobject]@{
-                inventory_commandlet = 'ProbeInventory'
-                inventory_arguments = @('-Good')
-                inventory_schema = 'probe-inventory:v1'
-                builder_commandlet = 'ProbeBuilder'
-                builder_arguments = @('-Builder=Probe')
-            }
-        }
-        $result = [pscustomobject]@{ layer_inventories = @($safe, $inventory) }
-        {
-            Invoke-ProjectWorldPostApplyBuilders -EditorCommand 'missing-editor' `
-                -ProjectFile 'Project.uproject' -ProjectRoot $TestDrive `
-                -MapPackage '/ProjectWorldTestData/Generated/L_Probe' `
-                -CompileResult 'compile.json' -EvidenceDirectory $TestDrive -Result $result
-        } | Should -Throw '*Unsafe post-apply builder argument*'
-    }
-
-    It 'accepts a compiled section already present in the terrain inventory' {
-        $projectRoot = Join-Path $TestDrive 'mesh-existing'
-        $relative = 'Plugins/World/ProjectWorldTestData/Content/__ExternalActors__/Generated/Twin/0/00/SECTION.uasset'
-        $artifact = Join-Path $projectRoot $relative.Replace('/', '\')
-        New-Item -ItemType Directory -Path (Split-Path -Parent $artifact) -Force | Out-Null
-        Set-Content -LiteralPath $artifact -Value 'compiled-section' -NoNewline
-        $digest = Get-ProjectWorldFileSha256 -Path $artifact
-        $inventory = @([pscustomobject]@{
-            path = $relative
-            kind = 'external_actor'
-            digest_kind = 'sha256'
-            digest = $digest
-        })
-
-        $merged = @(Merge-ProjectWorldPostApplyArtifacts `
-            -LayerArtifacts $inventory `
-            -BuilderArtifacts @([pscustomobject]@{ path = $relative; kind = 'external_actor' }) `
-            -ProjectRoot $projectRoot)
-
-        $merged.Count | Should -Be 1
-        $merged[0].path | Should -Be $relative
-        $merged[0].semantic_sha256 | Should -Be $digest
-    }
-
-    It 'still rejects duplicate section paths emitted by the audit' {
-        $projectRoot = Join-Path $TestDrive 'mesh-duplicate'
-        $relative = 'Plugins/World/ProjectWorldTestData/Content/__ExternalActors__/Generated/Twin/0/00/SECTION.uasset'
-        $artifact = Join-Path $projectRoot $relative.Replace('/', '\')
-        New-Item -ItemType Directory -Path (Split-Path -Parent $artifact) -Force | Out-Null
-        Set-Content -LiteralPath $artifact -Value 'compiled-section' -NoNewline
-        $sections = @(
-            [pscustomobject]@{ path = $relative; kind = 'external_actor' },
-            [pscustomobject]@{ path = $relative; kind = 'external_actor' }
-        )
-
-        {
-            Merge-ProjectWorldPostApplyArtifacts `
-                -LayerArtifacts @() -BuilderArtifacts $sections -ProjectRoot $projectRoot
-        } | Should -Throw '*invalid or duplicate artifact*'
-    }
-
-    It 'replaces prior compiled sections but still rejects a missing authoring artifact' {
-        $projectRoot = Join-Path $TestDrive 'mesh-replacement'
-        $oldSection = 'Plugins/World/ProjectWorldTestData/Content/old-section.uasset'
-        $newSection = 'Plugins/World/ProjectWorldTestData/Content/new-section.uasset'
-        $authoring = 'Plugins/World/ProjectWorldTestData/Content/authoring.uasset'
-        foreach ($relative in @($newSection, $authoring)) {
-            $fullPath = Join-Path $projectRoot $relative.Replace('/', '\')
-            New-Item -ItemType Directory -Path (Split-Path -Parent $fullPath) -Force | Out-Null
-            Set-Content -LiteralPath $fullPath -Value $relative -NoNewline
-        }
-        $inventory = @($oldSection, $authoring) | ForEach-Object {
-            [pscustomobject]@{ path = $_; kind = 'external_actor'; digest_kind = 'sha256'; digest = 'prior' }
-        }
-        $arguments = @{
-            LayerArtifacts = $inventory
-            PriorBuilderArtifacts = @([pscustomobject]@{ path = $oldSection; kind = 'external_actor' })
-            BuilderArtifacts = @([pscustomobject]@{ path = $newSection; kind = 'external_actor' })
-            ProjectRoot = $projectRoot
-        }
-
-        $merged = @(Merge-ProjectWorldPostApplyArtifacts @arguments)
-        @($merged.path) | Should -Be @($authoring, $newSection)
-
-        Remove-Item -LiteralPath (Join-Path $projectRoot $authoring.Replace('/', '\')) -Force
-        { Merge-ProjectWorldPostApplyArtifacts @arguments } |
-            Should -Throw '*removed a declared layer artifact*'
     }
 }

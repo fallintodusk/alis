@@ -80,6 +80,7 @@ function New-ProjectWorldLayerDirtyInput {
         [Parameter(Mandatory = $true)][object]$LayerDefinitions,
         [Parameter(Mandatory = $true)][System.Collections.IDictionary]$ProducerFingerprints,
         [object]$ActiveSet = $null,
+        [string[]]$AbsentScopes = @(),
         [AllowEmptyCollection()][string[]]$OperatorDirtyUnits = @()
     )
 
@@ -125,7 +126,7 @@ function New-ProjectWorldLayerDirtyInput {
             $definition = $LayerDefinitions[$scopeId]
             $layerId = [string]$definition.layer_id
             $currentFingerprint = [string]$ProducerFingerprints[$scopeId]
-            if ([string]$priorManifest.generator_fingerprint -cne $currentFingerprint) {
+            if ($scopeId -cin $AbsentScopes -or [string]$priorManifest.generator_fingerprint -cne $currentFingerprint) {
                 $identityDirtyLayers += $layerId
             }
             $contract = $priorManifest.layer_contract
@@ -215,14 +216,26 @@ function Test-ProjectWorldReconstructionScopeState {
     param(
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [Parameter(Mandatory = $true)][object]$ActiveSet,
-        [Parameter(Mandatory = $true)][hashtable]$ScopePathsById
+        [Parameter(Mandatory = $true)][hashtable]$ScopePathsById,
+        [System.Collections.Generic.List[string]]$AbsentScopes
     )
 
     foreach ($scopeId in $ScopePathsById.Keys) {
         if (-not $ActiveSet.Manifests.Contains($scopeId)) { continue }
         $current = @(Get-ProjectWorldScopeArtifactRecords `
             -ProjectRoot $ProjectRoot -ScopePaths $ScopePathsById[$scopeId])
-        if ($current.Count -eq 0) { continue }
+        if ($current.Count -eq 0) {
+            $accepted = @($ActiveSet.Manifests[$scopeId].artifacts)
+            if ($accepted.Count -eq 0) { continue }
+            # A layer's external actors can live outside its generated asset directory.
+            $present = $accepted | Where-Object {
+                Test-Path -LiteralPath (Join-Path $ProjectRoot $_.path) -ErrorAction Stop
+            } | Select-Object -First 1
+            if ($null -eq $present) {
+                if ($null -ne $AbsentScopes) { $AbsentScopes.Add($scopeId) }
+                continue
+            }
+        }
         Test-ProjectWorldScopeDrift `
             -ProjectRoot $ProjectRoot -ActiveSet $ActiveSet `
             -ScopePathsById @{ $scopeId = $ScopePathsById[$scopeId] }
@@ -269,25 +282,54 @@ function Remove-ProjectWorldSupersededLayerArtifacts {
     return @($removed | Sort-Object)
 }
 
+function Get-ProjectWorldLayerEvidencePaths {
+    param([string]$Directory, [System.Collections.IDictionary]$Definitions)
+
+    $dirty = Join-Path $Directory 'layer_dirty_input.json'
+    $dirty
+    "$dirty.tmp"
+    foreach ($layer in $Definitions.Values) {
+        $id = $layer.layer_id
+        Join-Path $Directory "$id-post-apply-builder.log"
+        Join-Path $Directory "$id-postbuild-inventory.log"
+        Join-Path $Directory "$id-postbuild-inventory.json"
+    }
+}
+
+function Get-ProjectWorldPriorBuilderPaths {
+    param($Inventory, [string]$ExternalRoot)
+
+    $builder = $Inventory.post_apply_builder
+    if ($null -eq $builder.PSObject.Properties['prior_artifact_paths'] -or
+        $builder.prior_artifact_paths -isnot [array]) {
+        throw "Missing prior builder inventory for $($Inventory.layer_id)"
+    }
+    $owned = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($artifact in $Inventory.artifacts) {
+        if ($artifact.kind -ceq 'external_actor' -and -not $owned.Add($artifact.path)) {
+            throw "Duplicate prior layer artifact: $($artifact.path)"
+        }
+    }
+    $prior = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($path in $builder.prior_artifact_paths) {
+        if ($path -isnot [string] -or -not $path.StartsWith($ExternalRoot, [StringComparison]::Ordinal) -or
+            $path.Substring($ExternalRoot.Length) -cnotmatch '^(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.uasset$' -or
+            -not $owned.Contains($path) -or -not $prior.Add($path)) {
+            throw "Invalid or duplicate prior builder artifact: $path"
+        }
+    }
+    return ,$prior
+}
+
 function Merge-ProjectWorldPostApplyArtifacts {
     param(
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$LayerArtifacts,
-        [AllowEmptyCollection()][object[]]$PriorBuilderArtifacts = @(),
+        [AllowEmptyCollection()][System.Collections.Generic.HashSet[string]]$PriorBuilderPaths = @(),
         [Parameter(Mandatory = $true)][object[]]$BuilderArtifacts,
         [Parameter(Mandatory = $true)][string]$ProjectRoot
     )
 
     $records = [ordered]@{}
-    $priorBuilderPaths = [System.Collections.Generic.HashSet[string]]::new(
-        [System.StringComparer]::Ordinal)
-    foreach ($artifact in $PriorBuilderArtifacts) {
-        $path = [string]$artifact.path
-        if ($path -notmatch '^[A-Za-z0-9_./ -]+$' -or $path -match '\.\.' -or
-            [string]$artifact.kind -notin @('asset', 'external_actor') -or
-            -not $priorBuilderPaths.Add($path)) {
-            throw "Prior post-apply inventory emitted an invalid or duplicate artifact: $path"
-        }
-    }
     foreach ($artifact in $LayerArtifacts) {
         $path = [string]$artifact.path
         if ($priorBuilderPaths.Contains($path)) { continue }
@@ -344,13 +386,21 @@ function Invoke-ProjectWorldPostApplyBuilders {
     param(
         [Parameter(Mandatory = $true)][string]$EditorCommand,
         [Parameter(Mandatory = $true)][string]$ProjectFile,
+        [Parameter(Mandatory = $true)][object]$WorldDataRoots,
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [Parameter(Mandatory = $true)][string]$MapPackage,
         [Parameter(Mandatory = $true)][string]$CompileResult,
+        [Parameter(Mandatory = $true)][string]$CompileHash,
         [Parameter(Mandatory = $true)][string]$EvidenceDirectory,
         [Parameter(Mandatory = $true)][object]$Result
     )
 
+    if ($CompileHash -cnotmatch '^[a-f0-9]{64}$' -or $CompileHash -cne $Result.input_sha256 -or
+        $CompileHash -cne (Get-ProjectWorldFileSha256 -Path $CompileResult)) {
+        throw 'Post-apply input differs from the admitted compile result.'
+    }
+    $externalRoot = $WorldDataRoots.ContentRoot.Substring($ProjectRoot.TrimEnd('\', '/').Length + 1).Replace('\', '/') +
+        '/__ExternalActors__/' + $MapPackage.Substring($WorldDataRoots.MountRoot.Length) + '/'
     $pending = @()
     foreach ($inventory in @($Result.layer_inventories)) {
         if ($null -eq $inventory.PSObject.Properties['post_apply_builder']) { continue }
@@ -369,51 +419,51 @@ function Invoke-ProjectWorldPostApplyBuilders {
                 throw "Unsafe post-apply builder argument for layer: $layerId"
             }
         }
-        $pending += $inventory
+        $pending += [pscustomobject]@{
+            Inventory = $inventory
+            Prior = Get-ProjectWorldPriorBuilderPaths $inventory $externalRoot
+        }
     }
-    foreach ($inventory in $pending) {
+    foreach ($operation in $pending) {
+        $inventory = $operation.Inventory
         $builder = $inventory.post_apply_builder
         $layerId = [string]$inventory.layer_id
-        $receipts = @()
-        foreach ($phase in @('prebuild', 'postbuild')) {
-            $receiptPath = Join-Path $EvidenceDirectory "$layerId-$phase-inventory.json"
-            $receiptLog = Join-Path $EvidenceDirectory "$layerId-$phase-inventory.log"
-            $arguments = @(
-                $ProjectFile, "-run=$($builder.inventory_commandlet)",
-                "-Map=$MapPackage", "-CompileResult=$CompileResult") +
-                @($builder.inventory_arguments) + @(
-                "-Result=$receiptPath", '-unattended', '-nop4', '-nosplash',
-                '-stdout', '-FullStdOutLogOutput', "-abslog=$receiptLog")
-            & $EditorCommand @arguments | Out-Null
-            $allowedExitCodes = if ($phase -eq 'prebuild') { @(0, 1) } else { @(0) }
-            if ($LASTEXITCODE -notin $allowedExitCodes -or
-                -not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) {
-                throw "Post-apply $phase inventory failed for $layerId with exit code $LASTEXITCODE. See $receiptLog"
-            }
-            $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
-            if ([string]$receipt.schema -cne [string]$builder.inventory_schema -or
-                [string]$receipt.map -cne $MapPackage -or $null -eq $receipt.builder_artifacts -or
-                ($phase -eq 'postbuild' -and [string]$receipt.status -cne 'accepted')) {
-                throw "Post-apply $phase inventory is invalid for $layerId. See $receiptPath"
-            }
-            $receipts += $receipt
-            if ($phase -eq 'prebuild') {
-                $builderLog = Join-Path $EvidenceDirectory "$layerId-post-apply-builder.log"
-                $builderArguments = @(
-                    $ProjectFile, $MapPackage, "-run=$($builder.builder_commandlet)") +
-                    @($builder.builder_arguments) + @(
-                    '-unattended', '-nop4', '-nosplash',
-                    '-stdout', '-FullStdOutLogOutput', "-abslog=$builderLog")
-                & $EditorCommand @builderArguments | Out-Null
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Post-apply builder failed for $layerId with exit code $LASTEXITCODE. See $builderLog"
-                }
-            }
+        $builderLog = Join-Path $EvidenceDirectory "$layerId-post-apply-builder.log"
+        $builderArguments = @(
+            $ProjectFile, $MapPackage, "-run=$($builder.builder_commandlet)") +
+            @($builder.builder_arguments) + $script:ProjectWorldNativeCommandletFlags + @(
+            '-unattended', '-nop4', '-nosplash',
+            '-stdout', '-FullStdOutLogOutput', "-abslog=$builderLog")
+        & $EditorCommand @builderArguments | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Post-apply builder failed for $layerId with exit code $LASTEXITCODE. See $builderLog"
+        }
+
+        $acceptedPath = Join-Path $EvidenceDirectory "$layerId-postbuild-inventory.json"
+        $receiptPath = Join-Path $EvidenceDirectory "$layerId-$([Guid]::NewGuid().ToString('N')).json"
+        $receiptLog = Join-Path $EvidenceDirectory "$layerId-postbuild-inventory.log"
+        $arguments = @(
+            $ProjectFile, "-run=$($builder.inventory_commandlet)",
+            "-Map=$MapPackage", "-CompileResult=$CompileResult") +
+            @($builder.inventory_arguments) + $script:ProjectWorldNativeCommandletFlags + @(
+            "-Result=$receiptPath", '-unattended', '-nop4', '-nosplash',
+            '-stdout', '-FullStdOutLogOutput', "-abslog=$receiptLog")
+        & $EditorCommand @arguments | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) {
+            throw "Post-apply inventory failed for $layerId with exit code $LASTEXITCODE. See $receiptLog"
+        }
+        $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+        if ([string]$receipt.schema -cne [string]$builder.inventory_schema -or
+            [string]$receipt.map -cne $MapPackage -or $receipt.builder_artifacts -isnot [array] -or
+            [string]$receipt.compile_result_sha256 -cne $CompileHash -or
+            (Get-ProjectWorldFileSha256 -Path $CompileResult) -cne $CompileHash -or
+            [string]$receipt.status -cne 'accepted') {
+            throw "Post-apply inventory is invalid for $layerId. See $receiptPath"
         }
         $inventory.artifacts = @(Merge-ProjectWorldPostApplyArtifacts `
-            -LayerArtifacts @($inventory.artifacts) `
-            -PriorBuilderArtifacts @($receipts[0].builder_artifacts) `
-            -BuilderArtifacts @($receipts[1].builder_artifacts) -ProjectRoot $ProjectRoot)
+            -LayerArtifacts @($inventory.artifacts) -PriorBuilderPaths $operation.Prior `
+            -BuilderArtifacts $receipt.builder_artifacts -ProjectRoot $ProjectRoot)
+        Move-ProjectWorldStagedFile -Staging $receiptPath -Path $acceptedPath
     }
 }
 

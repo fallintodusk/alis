@@ -3,7 +3,7 @@
   "Version": 1,
   "VersionName": "0.1.0",
   "FriendlyName": "Project Building Assembly",
-  "Description": "Optional modular building planning and isolated editor realization.",
+  "Description": "Fits modular building designs and realizes nearby admitted sites.",
   "Category": "Project.World",
   "EnabledByDefault": false,
   "CanContainContent": false,
@@ -12,6 +12,7 @@
     { "Name": "ProjectBuildingAssemblyEditor", "Type": "Editor", "LoadingPhase": "Default" }
   ],
   "Plugins": [
+    { "Name": "PCG", "Enabled": true },
     { "Name": "ProjectCore", "Enabled": true },
     { "Name": "ProjectMesh", "Enabled": true },
     { "Name": "ProjectMessaging", "Enabled": true }

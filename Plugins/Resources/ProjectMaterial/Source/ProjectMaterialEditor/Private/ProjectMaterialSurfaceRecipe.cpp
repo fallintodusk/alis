@@ -290,6 +290,7 @@ namespace ProjectMaterialSurfaceRecipePrivate
 			Projection,
 			*Recipe.PatternId,
 			*Semantics);
+		if (Recipe.bInstancedStaticMeshes) Result += TEXT("|instanced_static_meshes=true");
 		for (const FName Name : ScalarNames)
 		{
 			Result += FString::Printf(TEXT("|s:%s=%s"), *Name.ToString(), *Number(Recipe.Scalars[Name]));
@@ -325,7 +326,7 @@ bool FProjectMaterialSurfaceRecipeContract::Parse(
 		TEXT("$schema"), TEXT("schema_version"), TEXT("material_id"), TEXT("artifact_kind"),
 		TEXT("binding_id"), TEXT("family"), TEXT("archetype"), TEXT("compiler_version"),
 		TEXT("parent"), TEXT("projection_frame"), TEXT("pattern"), TEXT("semantic_bindings"),
-		TEXT("scalars"), TEXT("vectors")};
+		TEXT("scalars"), TEXT("vectors"), TEXT("instanced_static_meshes")};
 	if (!ValidateFields(Root, Allowed, TEXT("surface recipe"), OutError))
 	{
 		return false;
@@ -347,6 +348,12 @@ bool FProjectMaterialSurfaceRecipeContract::Parse(
 	}
 	const bool bWater = OutRecipe.Archetype == TEXT("single_layer_water");
 	const bool bAggregate = OutRecipe.Archetype == TEXT("aggregate_metric");
+	if (Root->HasField(TEXT("instanced_static_meshes")))
+	{
+		if (!bAggregate || Kind != TEXT("parent") || !Root->HasTypedField<EJson::Boolean>(TEXT("instanced_static_meshes")))
+		{ OutError = TEXT("instanced_static_meshes requires a boolean on an aggregate parent."); return false; }
+		OutRecipe.bInstancedStaticMeshes = Root->GetBoolField(TEXT("instanced_static_meshes"));
+	}
 	const bool bSemanticHeight = OutRecipe.Archetype == TEXT("terrain_height_masks_metric");
 	const bool bMetricHeight = IsMetricHeightArchetype(OutRecipe.Archetype);
 	if (SchemaPath != TEXT("../../Schemas/surface-recipe.schema.json") || (bSemanticHeight ? (SchemaVersion != TEXT("9") || OutRecipe.CompilerVersion != TEXT("10")) : bMetricHeight ? (SchemaVersion != TEXT("8") || OutRecipe.CompilerVersion != TEXT("9")) : (bWater || bAggregate || OutRecipe.Archetype == TEXT("height_masks_uv")) ? (SchemaVersion != TEXT("7") || OutRecipe.CompilerVersion != TEXT("8"))

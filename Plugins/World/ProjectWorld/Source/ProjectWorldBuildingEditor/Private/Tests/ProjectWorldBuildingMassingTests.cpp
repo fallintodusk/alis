@@ -5,6 +5,7 @@
 #include "ProjectWorldBuildingMeshBuilder.h"
 #include "ProjectWorldBuildingRealization.h"
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldRealizationProfile.h"
 #include "ProjectWorldRealizationService.h"
 
@@ -553,6 +554,24 @@ bool FProjectWorldBuildingInputLocalityTest::RunTest(const FString& Parameters)
 		Bundle, Bundle.Cells[0], BuildingLayer, OverlaySet, BeforeA, Error));
 	TestTrue(TEXT("Cell B input hashes."), ProjectWorldBuildingRealization::HashCellInput(
 		Bundle, Bundle.Cells[1], BuildingLayer, OverlaySet, BeforeB, Error));
+
+	const auto Build = [&](const auto& Input, FProjectWorldBuildingMeshBuildResult& Output, FString& Failure)
+	{
+		return ProjectWorldBuildingRealization::BuildCellOutput(Bundle, Input, BuildingLayer, OverlaySet, Output, Failure);
+	};
+	int32 Consumed = 0;
+	TestTrue(TEXT("Parallel cell geometry matches serial construction in canonical order."),
+		ProjectWorldCellBatch::ForEach<FProjectWorldBuildingMeshBuildResult>(Bundle.Cells, Build,
+			[&](const auto& Input, const auto& Result)
+			{
+				FProjectWorldBuildingMeshBuildResult Serial;
+				return IsInGameThread() && &Input == &Bundle.Cells[Consumed++] && Result.bSucceeded &&
+					Build(Input, Serial, Error) && Serial.TriangleCount > 0 &&
+					Serial.SemanticDigest == Result.Value.SemanticDigest &&
+					Serial.TriangleCount == Result.Value.TriangleCount &&
+					Serial.Stats.AcceptedFragmentCount == Result.Value.Stats.AcceptedFragmentCount;
+			}));
+	TestEqual(TEXT("Both buildings were checked."), Consumed, Bundle.Cells.Num());
 
 	Bundle.Features.FindChecked(BuildingA.FeatureId).HeightMeters += 3.0;
 	Bundle.Features.FindChecked(BuildingA.FeatureId).BuildingVolumes[0].HeightMeters += 3.0;

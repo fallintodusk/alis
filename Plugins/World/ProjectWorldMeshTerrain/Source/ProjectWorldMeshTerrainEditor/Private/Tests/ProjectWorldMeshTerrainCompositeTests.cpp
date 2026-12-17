@@ -370,15 +370,23 @@ bool FProjectWorldCompositeTerrainConsumerTest::RunTest(const FString&)
     return TestTrue(TEXT("Every saved compiled face agrees with the complete specifying affine terrain field."),Covered);
 }
 
-static bool RunSectionConsumer(FAutomationTestBase& Test,const bool StorageOnly,const bool SplitStorage=false,const TCHAR* Exporter=nullptr,const bool Coastal=false,const bool RequireCanonical=false,const bool Region=false)
+enum class ESectionCase { Basin, CanonicalAuthored, CanonicalRegion, StorageFrame, StorageSplit, CoastalCook, CoastalCookSplit, CoastalJoined };
+
+static bool RunSectionConsumer(FAutomationTestBase& Test,ESectionCase Case)
 {
     using namespace ProjectWorldCompositeTerrainTests;
     using namespace UE::MeshPartition;
+    const bool SplitStorage=Case==ESectionCase::StorageSplit || Case==ESectionCase::CoastalCookSplit;
+    const bool CookFixture=Case==ESectionCase::CoastalCook || Case==ESectionCase::CoastalCookSplit;
+    const bool StorageOnly=Case==ESectionCase::StorageFrame || SplitStorage || CookFixture;
+    const bool Region=Case==ESectionCase::CanonicalRegion;
+    const bool RequireCanonical=Case==ESectionCase::CanonicalAuthored || Region;
+    const bool Coastal=Case==ESectionCase::CoastalJoined;
     const bool SectionStorage=SplitStorage || FParse::Param(FCommandLine::Get(),TEXT("ProjectCompositeSectionStorage"));
     if (!Test.TestTrue(TEXT("Section storage is an isolated storage-only comparison."),!SectionStorage || StorageOnly)) return false;
     FScratch Scratch; Scratch.Test=&Test; FProjectWorldCanonicalBundle Bundle; FString FixtureHash,Error,MapSha256;
     TSharedPtr<FJsonObject> Document,WaterExpected;
-    if (!Read(Test,Scratch,Bundle,FixtureHash,Exporter ? Exporter : StorageOnly ? TEXT("ground_continuation_mesh_fixture.py") : TEXT("identified_basin_mesh_fixture.py"),&Document,Region)) return false;
+    if (!Read(Test,Scratch,Bundle,FixtureHash,CookFixture ? TEXT("coastal_cook_mesh_fixture.py") : StorageOnly ? TEXT("ground_continuation_mesh_fixture.py") : TEXT("identified_basin_mesh_fixture.py"),&Document,Region)) return false;
     const bool Canonical=Document->HasField(TEXT("canonical_result"));
     ProjectWorldRegionWater::FState RegionWater;
     ProjectWorldRegionDomain::FStructures RegionStructures;
@@ -387,6 +395,7 @@ static bool RunSectionConsumer(FAutomationTestBase& Test,const bool StorageOnly,
     TArray<FVector> RequiredPhysicsPoints;
     const bool PhysicsInput=ProjectWorldTerrainCollisionFixture::ReadRequiredPoints(*Document,RequiredPhysicsPoints,Error);
     if (!Test.TestTrue(FString::Printf(TEXT("Declared canonical physics queries are valid: %s"),*Error),PhysicsInput)) return false;
+    if (CookFixture && !Test.TestEqual(TEXT("The captured bank retains its original collision witness."),RequiredPhysicsPoints.Num(),1)) return false;
     const bool Gameplay=FPlatformMisc::GetEnvironmentVariable(TEXT("PROJECT_WORLD_BASIN_GAMEPLAY"))==TEXT("1");
     const bool NativeBuild=Gameplay || Region;
     if (Canonical && !Test.TestTrue(TEXT("The canonical Terrain consumer excludes basin gameplay, Water and storage experiments."),
@@ -562,8 +571,9 @@ static bool RunSectionConsumer(FAutomationTestBase& Test,const bool StorageOnly,
     Receipt->SetArrayField(TEXT("native_parent_transform"),Matrix(Partition->GetActorTransform()));
     Receipt->SetStringField(TEXT("scope"),Region ?
         TEXT("Authenticated selected complete-cell Terrain through the native provider/channel builder and regional ordinary Water; saved/reloaded fields, collision witnesses and diagnostic material capture. Selected-cell Water preparation is not full-world equivalence; no Hero traversal, streaming, geographic acceptance or authority admission.") : SplitStorage ?
-        TEXT("Native 30m ROI grid split and section-local storage, combined field and actual shared decoded trace. Diagnostic grid only; no production WP grid, section reload, gameplay or authority admission.") : SectionStorage ?
-        TEXT("Isolated compiled-section storage using private pipelines and parent-local input; actual components and generic physical probes. No production enablement, section partition/reload, walkability, Hero or authority admission.") : StorageOnly ?
+        TEXT("Native 30m diagnostic grid, section-local storage and shared boundary probes before and after reload.") : SectionStorage ?
+        TEXT("Isolated compiled-section storage using private pipelines and parent-local input; actual components and generic physical probes. No production enablement, section partition/reload, walkability, Hero or authority admission.") : CookFixture ?
+        TEXT("Captured bank in a single native parent frame. Visual fields, cooked collision and the original support point are checked before and after reload.") : StorageOnly ?
         TEXT("Isolated one-cell native parent storage frame; actual configured visual/collision components and generic physical probes. No bed/coast/grade/walkability, section partition, section reload, Hero, WP or production admission.") : Gameplay ?
         TEXT("Actual Terrain Apply/provider channels and separate native WorldPartitionBuilder, saved configured sections/GPU fallback/collision; Hero continuation reported separately, no rendered Nanite or authority admission.") :
         TEXT("Actual configured sections, GPU fallback buffers, cooked collision and generic34/88cm physical probes; no configured Hero walking, channels/grouping, section reload, rendered Nanite, WorldPartitionBuilder or authority admission."));
@@ -595,7 +605,7 @@ static bool RunSectionConsumer(FAutomationTestBase& Test,const bool StorageOnly,
         else if (Region)
         {if (!Test.TestTrue(TEXT("The selected complete regional domain has a bounded positive native section census."),Sections.Num()>0 && Sections.Num()<=2*Bundle.Cells.Num())) return false;}
         else if (!Test.TestEqual(TEXT("The exact bounded fixture supplies every declared native section."),Sections.Num(),SplitStorage ? Bundle.Cells[0].Terrain.RefinedQuads.Num() : 1)) return false;
-        if (Canonical) {Split.Sections=Sections;SavedSplits.Add(Variant.Name,Split);}
+        if (Canonical || (CookFixture && !SplitStorage)) {Split.Sections=Sections;SavedSplits.Add(Variant.Name,Split);}
         TArray<FTransformerUnit> Units;
         for (auto* Section : Sections)
         {
@@ -721,7 +731,7 @@ static bool RunSectionConsumer(FAutomationTestBase& Test,const bool StorageOnly,
         if (!Test.TestTrue(FString::Printf(TEXT("Saved package is confined and present: %s inside=%d exists=%d file=%s"),*Name,Inside,Exists,*File),Inside && Exists))
         {ProjectWorldBasinSceneTest::DescribePackage(Test,Name);return false;}
     }
-    if ((SplitStorage || Canonical) && !Test.HasAnyErrors())
+    if ((SplitStorage || CookFixture || Canonical) && !Test.HasAnyErrors())
     {
         if (Region && !ProjectWorldRegionWater::Observe(Test,*World,Bundle,RegionWater,*Receipt,false)) return false;
         auto Reload=MakeShared<FJsonObject>();
@@ -771,7 +781,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldBasinSectionsTest,
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FProjectWorldBasinSectionsTest::RunTest(const FString&)
 {
-    return RunSectionConsumer(*this,false);
+    return RunSectionConsumer(*this,ESectionCase::Basin);
 }
 
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FProjectWorldCanonicalAuthoredDryTest,
@@ -784,7 +794,7 @@ void FProjectWorldCanonicalAuthoredDryTest::GetTests(TArray<FString>& Names,TArr
 }
 bool FProjectWorldCanonicalAuthoredDryTest::RunTest(const FString&)
 {
-    return RunSectionConsumer(*this,false,false,nullptr,false,true);
+    return RunSectionConsumer(*this,ESectionCase::CanonicalAuthored);
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldCanonicalAuthoredDryTest,
     "Project.World.Realization.MeshTerrain.CanonicalAuthoredDry","[Slow][Integration][World]")
@@ -799,7 +809,7 @@ void FProjectWorldCanonicalRegionTest::GetTests(TArray<FString>& Names,TArray<FS
 }
 bool FProjectWorldCanonicalRegionTest::RunTest(const FString&)
 {
-    return RunSectionConsumer(*this,false,false,nullptr,false,true,true);
+    return RunSectionConsumer(*this,ESectionCase::CanonicalRegion);
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldCanonicalRegionTest,
     "Project.World.Realization.MeshTerrain.CanonicalRegion","[Slow][Integration][World]")
@@ -809,7 +819,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldContinuationStorageFrameTest,
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FProjectWorldContinuationStorageFrameTest::RunTest(const FString&)
 {
-    return RunSectionConsumer(*this,true);
+    return RunSectionConsumer(*this,ESectionCase::StorageFrame);
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldContinuationStorageFrameTest,
     "Project.World.Realization.MeshTerrain.ContinuationStorageFrame","[Slow][Integration][World]")
@@ -818,7 +828,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldSectionStorageSplitTest,
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FProjectWorldSectionStorageSplitTest::RunTest(const FString&)
 {
-    return RunSectionConsumer(*this,true,true);
+    return RunSectionConsumer(*this,ESectionCase::StorageSplit);
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldSectionStorageSplitTest,
     "Project.World.Realization.MeshTerrain.SectionStorageSplit","[Slow][Integration][World]")
@@ -827,7 +837,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectWorldCoastalCookSupportTest,
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FProjectWorldCoastalCookSupportTest::RunTest(const FString&)
 {
-    return RunSectionConsumer(*this,true,true,TEXT("coastal_cook_mesh_fixture.py"));
+    return RunSectionConsumer(*this,ESectionCase::CoastalCook);
+}
+bool ProjectWorldTerrainStorageFixture::RunCoastalCookSplit(FAutomationTestBase& Test)
+{
+    return RunSectionConsumer(Test,ESectionCase::CoastalCookSplit);
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldCoastalCookSupportTest,
     "Project.World.Realization.MeshTerrain.CoastalCookSupport","[Slow][Integration][World]")
@@ -841,7 +855,7 @@ void FProjectWorldCoastalJoinedTest::GetTests(TArray<FString>& Names,TArray<FStr
 }
 bool FProjectWorldCoastalJoinedTest::RunTest(const FString&)
 {
-    return RunSectionConsumer(*this,false,false,nullptr,true);
+    return RunSectionConsumer(*this,ESectionCase::CoastalJoined);
 }
 REGISTER_SIMPLE_AUTOMATION_TEST_TAGS(FProjectWorldCoastalJoinedTest,
     "Project.World.Realization.MeshTerrain.CoastalJoined","[Slow][Integration][World]")

@@ -4,12 +4,18 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\generated_content_transaction.ps1')
     . (Join-Path $PSScriptRoot '..\generated_manifest.ps1')
+    . (Join-Path $PSScriptRoot '..\actor_placement_operation.ps1')
     . (Join-Path $PSScriptRoot 'producer_identity_test_helpers.ps1')
     $script:RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path
 }
 
 Describe 'ProjectWorld generated-authority audit' {
-    It 'accepts an empty scope and reports a producer without a descriptor as stale' {
+    It 'resolves a durable placement profile inside the owning map tree' {
+        $roots = @{ DataRoot = (Join-Path $TestDrive 'Data'); GeneratedPackageRoot = '/Fixture/Generated/' }
+        { Resolve-ProjectWorldActorPlacementProfile $TestDrive $roots '/Other/Generated/Test' } | Should -Throw '*outside*'
+        { Resolve-ProjectWorldActorPlacementProfile $TestDrive $roots '/Fixture/Generated/../Other' } | Should -Throw '*placement root*'
+    }
+    It 'checks artifact bytes, empty scopes, placement profiles and producer identity on every run' {
         $projectRoot = Join-Path $TestDrive ([System.Guid]::NewGuid().ToString('N'))
         $ownerRoot = Join-Path $projectRoot 'Plugins\World\ProjectWorldTestData'
         $contentRoot = Join-Path $ownerRoot 'Content'
@@ -45,7 +51,17 @@ Describe 'ProjectWorld generated-authority audit' {
             -ContentRoot $contentRoot -MapPackage $mapPackage `
             -GeneratedPackageRoot '/ProjectWorldTestData/Generated/')
         $emptyPaths = @()
+        $profile = Write-ProjectWorldFixtureFile -Root $projectRoot -RelativePath 'Plugins/World/ProjectWorldTestData/Data/ActorPlacement/P0/L_TestWorld.json' -Text '{}'
+        $placementId = Get-ProjectWorldActorPlacementScopeId -MapScopeId $mapScopeId
+        $placementIdentity = @{
+            map_package = $mapPackage; actor_placement_profile_sha256 = Get-ProjectWorldFileSha256 -Path $profile
+            compile_result_sha256 = 'none'; presentation_profile_sha256 = 'none'; runtime_profile_sha256 = 'none'
+        }
         $candidates = @(
+            (New-ProjectWorldCandidateManifest -ProjectRoot $projectRoot -ScopeId $placementId -Generation 1 `
+                -OwningLayer 'actor_placement' -OperationId ('a1' * 16) -InputIdentity $placementIdentity `
+                -ScopePaths $emptyPaths -ConsumerReferences @($mapScopeId) `
+                -GeneratorFingerprint (Get-ProjectWorldGeneratorFingerprint -ProjectRoot $projectRoot -ProducerId 'actor_placement:v1')),
             (New-ProjectWorldCandidateManifest -ProjectRoot $projectRoot `
                 -ScopeId $mapScopeId -Generation 1 -OwningLayer 'map' `
                 -OperationId ('a1' * 16) -InputIdentity $identity -ScopePaths $mapPaths `
@@ -67,7 +83,51 @@ Describe 'ProjectWorld generated-authority audit' {
             "& '$audit' -ProjectRoot '$projectRoot' -WorldDataPlugin 'ProjectWorldTestData' -ManifestRoot '$manifestRoot' -GeneratedRoots @('$generatedRoot') -EvidencePath '$evidence'" | Out-Null
 
         $LASTEXITCODE | Should -Be 0
-        (Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json).status | Should -Be 'accepted'
+        $accepted = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+        $accepted.status | Should -Be 'accepted'
+        ($accepted.scopes | Where-Object scope_id -eq $placementId).current_actor_placement_profile_sha256 |
+            Should -Be $placementIdentity.actor_placement_profile_sha256
+        ($accepted.scopes | Where-Object scope_id -eq $mapScopeId).verified_artifact_bytes | Should -Be 9
+
+        function Assert-RefusedAudit([string]$Failure) {
+            powershell.exe -NoProfile -File $audit -ProjectRoot $projectRoot -WorldDataPlugin ProjectWorldTestData -EvidencePath $evidence | Out-Null
+            $LASTEXITCODE | Should -Be 1
+            $receipt = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+            $receipt.status | Should -Be 'rejected'
+            ($receipt.failures -join ' ') | Should -Match $Failure
+            $receipt.active_set.sha256 | Should -Be $accepted.active_set.sha256
+        }
+
+        $locked = [IO.File]::Open($mapFile, 'Open', 'Read', 'None')
+        try { Assert-RefusedAudit 'authority_audit_execution' }
+        finally { $locked.Dispose() }
+        $attributes = [IO.File]::GetAttributes($mapFile)
+        try {
+            [IO.File]::SetAttributes($mapFile, [IO.FileAttributes]::Hidden)
+            Assert-RefusedAudit 'hidden artifact'
+        }
+        finally { [IO.File]::SetAttributes($mapFile, $attributes) }
+        $stamp = [IO.File]::GetLastWriteTimeUtc($mapFile)
+        [IO.File]::WriteAllText($mapFile, 'map-other')
+        [IO.File]::SetLastWriteTimeUtc($mapFile, $stamp)
+        Assert-RefusedAudit 'drifted artifact'
+        [IO.File]::ReadAllText($mapFile) | Should -Be 'map-other'
+        Remove-Item -LiteralPath $mapFile
+        Assert-RefusedAudit 'missing artifact'
+        [IO.File]::Exists($mapFile) | Should -BeFalse
+        [IO.File]::WriteAllText($mapFile, 'map-bytes')
+        $extra = Join-Path $generatedRoot 'extra.uasset'
+        [IO.File]::WriteAllText($extra, 'extra')
+        Assert-RefusedAudit 'unowned_scan'
+        Remove-Item -LiteralPath $extra
+
+        [IO.File]::WriteAllText($profile, '{"placements":[]}')
+        powershell.exe -NoProfile -File $audit -ProjectRoot $projectRoot -WorldDataPlugin ProjectWorldTestData -EvidencePath $evidence | Out-Null
+        $LASTEXITCODE | Should -Be 1
+        $changed = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+        ($changed.checks | Where-Object name -eq 'actor_placement_profiles').passed | Should -BeFalse
+        $changed.active_set.sha256 | Should -Be $accepted.active_set.sha256
+        [IO.File]::WriteAllText($profile, '{}')
 
         Remove-Item -LiteralPath (Join-Path $projectRoot 'Plugins\World\ProjectWorld\Data\Producers\map.json')
         $staleEvidence = Join-Path $projectRoot 'stale-audit.json'

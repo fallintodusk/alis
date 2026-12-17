@@ -15,21 +15,28 @@
 Set-StrictMode -Version Latest
 
 $script:ProjectWorldRenderingModes = @('Required', 'Disabled')
+# These C++ jobs do not use Unreal's embedded interpreter. The external World tools run separately.
+$script:ProjectWorldNativeCommandletFlags = @('-DisablePython')
 
 function Get-ProjectWorldExecutionEnvelopeArguments {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [ValidateSet('Required', 'Disabled')]
-        [string]$Rendering
+        [string]$Rendering,
+        [switch]$TestTwinComparison
     )
 
     if ($Rendering -eq 'Disabled') {
+        if ($TestTwinComparison) { throw 'Twin comparison requires rendering.' }
         return , @('-NullRHI')
     }
     # Epic's rendering-dependent commandlets opt in this way; it makes
     # FApp::CanEverRender() true inside a commandlet.
-    return , @('-AllowCommandletRendering')
+    $flags = @('-AllowCommandletRendering') + $script:ProjectWorldNativeCommandletFlags
+    # UE can defer material shaders on load. The twin compares saved projections only.
+    if ($TestTwinComparison) { $flags += '-forceAllowShaderCompilerJobCache' }
+    return , $flags
 }
 
 function Assert-ProjectWorldExecutionEnvelope {

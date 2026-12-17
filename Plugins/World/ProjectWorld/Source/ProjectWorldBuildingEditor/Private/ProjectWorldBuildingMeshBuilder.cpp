@@ -506,9 +506,8 @@ namespace ProjectWorldBuildingMeshBuilder
 			const FPolygonGroupID Group,
 			const FProjectWorldCanonicalBundle& Bundle,
 			const FProjectWorldCanonicalCell& Cell,
-			const FPreparedBuilding& Building, FString& OutError)
+			const FPreparedBuilding& Building, double& Base, FString& OutError)
 		{
-			double Base = 0;
 			if (!BaseHeight(Bundle, Building, Base, OutError)) return false;
 			for (const FPreparedBuilding::FVolume& Volume : Building.Volumes)
 			{
@@ -716,8 +715,9 @@ namespace ProjectWorldBuildingMeshBuilder
                 {OutResult.AssemblyExcludedFeatures.Add(Building.Feature->FeatureId);break;}
                 {
                 const int32 First=OutResult.MeshDescription.Triangles().Num();
-				if (!AddMassing(OutResult, Group, Bundle, Cell, Building, OutError)) return false;
-                OutResult.Emissions.Add({Building.Feature->FeatureId,First,OutResult.MeshDescription.Triangles().Num()-First});
+                double Base = 0;
+				if (!AddMassing(OutResult, Group, Bundle, Cell, Building, Base, OutError)) return false;
+                OutResult.Emissions.Add({Building.Feature->FeatureId,First,OutResult.MeshDescription.Triangles().Num()-First,Base});
                 }
 				break;
 			case EAdmissionState::Duplicate:

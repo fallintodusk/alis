@@ -32,6 +32,8 @@ animation stack even in worlds with only doors and pickups.
 
 ## MotionMatching Adapter Flow
 
+World-body pose retargeting is a separate [animation resource](../../../Resources/ProjectAnimation/README.md#world-body-retargeting).
+
 1. Capability waits for assembly Ready
 2. Finds DriverBody mesh via `AssemblyRole=DriverBody` tag
 3. Installs `UMotionMatchingBridgeAnimInstance` as PostProcess AnimInstance on DriverBody
@@ -197,4 +199,3 @@ four-mode comparison when correction policy is under review.
 - [Assembly architecture](../../../Systems/ProjectSkeletalAssembly/docs/architecture.md) - one-registry model, lifecycle
 - [Layer contract](../../../Resources/ProjectObject/docs/layer_contract.md) - Kind/Role/Visibility on meshes
 - [Character design](../../ProjectCharacter/docs/design.md) - definition-driven character
-- [Verified pitfalls](pitfalls.md) - known skeletal capability failures and regression evidence

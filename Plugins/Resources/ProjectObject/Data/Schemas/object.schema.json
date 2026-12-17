@@ -146,10 +146,6 @@
             "type": "string",
             "description": "Groom binding asset path. Required when kind=Groom. Links GroomAsset to parent SkeletalMesh skeleton. Path to UGroomBindingAsset."
           },
-          "retargetTag": {
-            "type": "string",
-            "description": "IK Retargeter lookup tag. Inserted as first ComponentTag on the mesh. ABP_WorldBodyRetarget reads ComponentTags[0] to resolve which IKRetargeter asset to use from its IKRetargeter_Map. Must match a key in that map."
-          },
           "kind": {
             "type": "string",
             "description": "Optional component type override. When omitted, auto-detects from asset (StaticMesh or SkeletalMesh). Required for types that cannot be auto-detected.",
@@ -316,6 +312,16 @@
       "description": "Optional data sections for other systems (inventory, storage, quest). See layer_contract.md.",
       "additionalProperties": false,
       "properties": {
+        "building": {
+          "type": "object",
+          "description": "Floor and entrance intent for site-fitted building assembly.",
+          "required": ["floorHeightMeters", "entranceBay"],
+          "additionalProperties": false,
+          "properties": {
+            "floorHeightMeters": {"type": "number", "exclusiveMinimum": 0},
+            "entranceBay": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+          }
+        },
         "item": {
           "type": "object",
           "description": "Item section: identity + rules + behavior refs for inventory/UI/GAS systems.",

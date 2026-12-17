@@ -1,0 +1,24 @@
+{
+    "$schema":  "../../../../ProjectWorld/Data/Schemas/project_world_generated_manifest.schema.json",
+    "schema_version":  1,
+    "scope_id":  "presentation_kazan_representative_v1",
+    "generation":  39,
+    "owning_layer":  "presentation",
+    "accepted_operation_id":  "cb8b62816dc44a458196257196cae161",
+    "accepted_at_utc":  "2026-12-15T11:32:29.8911085+00:00",
+    "generator_fingerprint":  "27db577a825a373b8c500e6b43c645d35b9b6af4e8f3630e81d2fae750190d3e",
+    "input_identity":  {
+                           "map_package":  "shared",
+                           "runtime_profile_sha256":  "none",
+                           "authored_overlay_profile_sha256":  "none",
+                           "compile_result_sha256":  "none",
+                           "presentation_profile_sha256":  "65eaa25a8ccf5637101bd0480eb0dd987bd8fee1eda825d365e3d1390993cbe0"
+                       },
+    "artifacts":  [
+
+                  ],
+    "consumer_references":  [
+                                "map_showcase_manhattan_l_projectworldmanhattanshowcase",
+                                "map_territory_l_projectworldkazanterritory"
+                            ]
+}

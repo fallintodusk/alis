@@ -29,7 +29,10 @@ executable dependency graph.
    [ProjectMessaging](../../Plugins/Foundation/ProjectMessaging/README.md) API.
    Domain publishers own their topic and payload semantics.
 3. Concrete composition may declare a direct dependency on the component that
-   owns the constructed type.
+   owns the constructed type. For a saved cross-plugin asset reference, the
+   consumer declares the publishing plugin in its `.uplugin`. A concrete
+   binding that needs private object assets belongs with the object.
+   [Resource ownership](principles.md#resource-ownership)
 4. UI may depend on a feature for serialized domain types; behavior still
    crosses through the owning public contract.
 5. Runtime modules never depend on Editor or Test modules.

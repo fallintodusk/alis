@@ -8,6 +8,7 @@
 #include "ProjectWorldRoadNominalFootprint.h"
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldGeneratedActors.h"
 #include "ProjectWorldLayerProducerRegistry.h"
 #include "ProjectWorldRealizationProfile.h"
@@ -373,15 +374,14 @@ namespace ProjectWorldRoadRealization
 		FRoadSettings Settings;
 		if (!ResolveSettings(Layer, Settings, OutError) || !ProjectWorldRoadSurface::Index(Bundle, Context, OutError)) return false;
 		TMap<FString, FString> Candidate;
-		for (const auto& Cell : Bundle.Cells)
+		const auto HashCell = [&](const auto& Cell, FString& Hash, FString& Error)
 		{
 			FMeshDescription Unused;
 			FVector Origin;
-			FString Hash;
 			int32 Triangles = 0;
-			if (!BuildCellMesh(Bundle, Cell, Layer, Settings, Unused, Origin, Hash, Triangles, OutError, Context, false)) return false;
-			Candidate.Add(Cell.CellId, Hash);
-		}
+			return BuildCellMesh(Bundle, Cell, Layer, Settings, Unused, Origin, Hash, Triangles, Error, Context, false);
+		};
+		if (!ProjectWorldCellBatch::Hash(Bundle.Cells, HashCell, Candidate, OutError)) return false;
 		OutUnits = MoveTemp(Candidate);
 		return true;
 	}

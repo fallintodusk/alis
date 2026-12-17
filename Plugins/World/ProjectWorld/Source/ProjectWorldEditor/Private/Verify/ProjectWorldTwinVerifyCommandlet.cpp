@@ -4,28 +4,23 @@
 #include "ProjectWorldTwinVerifyCommandlet.h"
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldSavedProjection.h"
 #include "ProjectWorldRealizationProfile.h"
 #include "ProjectWorldPipelineVerifyProjection.h"
 #include "ProjectWorldVerify.h"
 
 #include "AssetCompilingManager.h"
-#include "AssetRegistry/AssetRegistryModule.h"
-#include "Editor.h"
-#include "Engine/Level.h"
 #include "Engine/World.h"
-#include "FileHelpers.h"
 #include "HAL/FileManager.h"
-#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-#include "Modules/ModuleManager.h"
 #include "Serialization/JsonSerializer.h"
-#include "WorldPartition/WorldPartition.h"
-#include "WorldPartition/WorldPartitionHandle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogProjectWorldTwinVerify, Log, All);
 
 namespace ProjectWorldTwinVerifyCommandlet
 {
+	constexpr const TCHAR* RecorderTarget = TEXT("Twin");
+
 	bool AddProfileFixture(FProjectWorldVerifyIdentity& Identity, const FString& Path, FString& OutError)
 	{
 		FString Relative = FPaths::ConvertRelativePathToFull(Path);
@@ -125,13 +120,13 @@ namespace ProjectWorldTwinVerifyCommandlet
 		}
 		const ProjectWorldVerify::FResult Result = Mode == ProjectWorldVerify::EMode::Probe
 			? ProjectWorldVerify::WriteProbe(Identity, Projection, PackageDigests, ProbeDir)
-			: ProjectWorldVerify::CompareOrRecord(Identity, Projection, Mode);
+			: ProjectWorldVerify::CompareOrRecord(Identity, Projection, Mode, RecorderTarget);
 		bOutRecorded = Result.bPassed && Result.Message.StartsWith(TEXT("Recorded "));
 		if (Mode == ProjectWorldVerify::EMode::Record && !Result.bPassed &&
 			Result.Message.Contains(TEXT("record refused: identity unchanged; nothing to record")))
 		{
 			const ProjectWorldVerify::FResult Compared = ProjectWorldVerify::CompareOrRecord(
-				Identity, Projection, ProjectWorldVerify::EMode::Compare);
+				Identity, Projection, ProjectWorldVerify::EMode::Compare, RecorderTarget);
 			OutMessage = Compared.Message;
 			return Compared.bPassed;
 		}
@@ -189,26 +184,13 @@ int32 UProjectWorldTwinVerifyCommandlet::Main(const FString& Params)
 		UE_LOG(LogProjectWorldTwinVerify, Error, TEXT("Twin realization profile does not match the map: %s"), *Error);
 		return 3;
 	}
-	const FString MapFilename = FPackageName::LongPackageNameToFilename(
-		*Map, FPackageName::GetMapPackageExtension());
-	TArray<FString> ExternalActors;
-	IFileManager::Get().FindFilesRecursive(ExternalActors,
-		*FPackageName::LongPackageNameToFilename(ULevel::GetExternalActorsPath(*Map)),
-		TEXT("*.uasset"), true, false);
-	FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"))
-		.Get().ScanFilesSynchronous(ExternalActors, true);
-	if (!FEditorFileUtils::LoadMap(MapFilename, false, false))
-	{
-		UE_LOG(LogProjectWorldTwinVerify, Error, TEXT("Twin map cannot be loaded: %s"), **Map);
-		return 4;
-	}
-	UWorld* World = GEditor->GetEditorWorldContext().World();
-	if (World == nullptr || World->GetWorldPartition() == nullptr)
-	{
-		return 4;
-	}
 	TArray<FWorldPartitionReference> References;
-	World->GetWorldPartition()->LoadAllActors(References);
+	UWorld* World = ProjectWorldVerify::LoadSavedMap(*Map, References, Error);
+	if (!World)
+	{
+		UE_LOG(LogProjectWorldTwinVerify, Error, TEXT("%s"), *Error);
+		return 4;
+	}
 	FAssetCompilingManager::Get().FinishAllCompilation();
 	const FProjectWorldRealizationLayer* Terrain = Profile.Layers.FindByPredicate([](const auto& Layer)
 	{
@@ -261,13 +243,13 @@ int32 UProjectWorldTwinVerifyCommandlet::Main(const FString& Params)
 	{
 		ProjectWorldVerify::FResult Result = Mode == ProjectWorldVerify::EMode::Probe
 			? ProjectWorldVerify::WriteProbe(PipelineIdentity, PipelineProjection, PackageDigests, ProbeDir)
-			: ProjectWorldVerify::CompareOrRecord(PipelineIdentity, PipelineProjection, Mode);
+			: ProjectWorldVerify::CompareOrRecord(PipelineIdentity, PipelineProjection, Mode, ProjectWorldTwinVerifyCommandlet::RecorderTarget);
 		bPipelineRecorded = Result.bPassed && Result.Message.StartsWith(TEXT("Recorded "));
 		if (Mode == ProjectWorldVerify::EMode::Record && !Result.bPassed &&
 			Result.Message.Contains(TEXT("record refused: identity unchanged; nothing to record")))
 		{
 			Result = ProjectWorldVerify::CompareOrRecord(PipelineIdentity,
-				PipelineProjection, ProjectWorldVerify::EMode::Compare);
+				PipelineProjection, ProjectWorldVerify::EMode::Compare, ProjectWorldTwinVerifyCommandlet::RecorderTarget);
 		}
 		PipelineMessage = Result.Message;
 		bPipeline = Result.bPassed;

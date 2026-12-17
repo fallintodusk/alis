@@ -1,0 +1,11 @@
+{
+  "$schema": "../../Data/Schemas/object.schema.json",
+  "id": "KazanDetachedFixture",
+  "meshes": [
+    {"id": "wall", "asset": "/ProjectMesh/Modules/SM_UnitBlock.SM_UnitBlock"},
+    {"id": "window", "asset": "/ProjectMesh/Modules/SM_OpenFrame.SM_OpenFrame"},
+    {"id": "floor", "asset": "/ProjectMesh/Modules/SM_UnitBlock.SM_UnitBlock"},
+    {"id": "roof", "asset": "/ProjectMesh/Modules/SM_UnitBlock.SM_UnitBlock"}
+  ],
+  "sections": {"building": {"floorHeightMeters": 3.2, "entranceBay": 0}}
+}

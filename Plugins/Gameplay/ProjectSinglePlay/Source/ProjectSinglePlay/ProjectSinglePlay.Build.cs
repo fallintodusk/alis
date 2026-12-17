@@ -21,7 +21,7 @@ public class ProjectSinglePlay : ModuleRules
 			"Json",           // For JSON override loading
 			"JsonUtilities",  // For JSON parsing utilities
 			"ProjectGameplay",
-			"ProjectObject"   // SpawnFromDefinition (used in SinglePlayerGameMode.cpp only)
+			"ProjectObject"   // Definition-driven pawn spawning
 		});
 
 		// CinematicGameMode (and its conditional MRQ + UnrealEd deps) was

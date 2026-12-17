@@ -18,8 +18,7 @@
 			"asset": "/Game/MetaHumans/GrandPa/Body/SKM_GrandPa_BodyMesh",
 			"parent": "DriverBody",
 			"role": "WorldBody",
-			"animClass": "/ProjectSkeletalCapabilities/MotionMatching/ABP_WorldBodyRetarget.ABP_WorldBodyRetarget_C",
-			"retargetTag": "RTG_GrandPa"
+			"animClass": "/ProjectObject/Human/GrandPa/ABP_WorldBodyRetarget_GrandPa.ABP_WorldBodyRetarget_GrandPa_C"
 		},
 		{
 			"id": "Face",

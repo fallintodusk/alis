@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$CaseRoot,[switch]$ResumeReconstruction,[string]$ResumeRemovalSnapshot)
+param([Parameter(Mandatory=$true)][string]$CaseRoot,[switch]$ResumeReconstruction,[string]$ResumeRemovalSnapshot,[switch]$HandoffOnly,[switch]$PackagedHandoff)
 $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../..'))
 $case=[IO.Path]::GetFullPath($CaseRoot)
@@ -26,6 +26,8 @@ $layerPaths=@($profile.layers | ForEach-Object {Join-Path $roots.ContentRoot ([s
 $evidence=Join-Path $case 'lifecycle'
 $replay=$ResumeReconstruction -or -not [string]::IsNullOrEmpty($ResumeRemovalSnapshot)
 if ($ResumeReconstruction -and $ResumeRemovalSnapshot) {throw 'Choose one replay boundary.'}
+if ($PackagedHandoff) { $HandoffOnly = $true }
+if ($HandoffOnly -and $replay) {throw 'The handoff requires the initial saved selection.'}
 if ((Test-Path -LiteralPath $evidence) -and -not $replay) {throw 'Lifecycle evidence must be fresh.'}
 New-Item -ItemType Directory -Path $evidence -Force | Out-Null
 $manifest=Join-Path $evidence 'manifests'
@@ -99,6 +101,37 @@ try {
     $b=Layer $first buildings
     Assert ($b.generator_id -ceq 'project_building_massing' -and $b.metrics.assembly_actors -eq 1 -and $b.metrics.shared_kit_meshes -eq 2) 'Normal buildings layer did not admit one assembly and two shared kit meshes.'
     Assert (@($b.artifacts | Where-Object { $_.path -match '(/Kits/|/ProjectMesh/)' }).Count -eq 0) 'World claimed a shared resource as a generated artifact.'
+    $testName = 'Project.World.BuildingAssembly.RuntimeHandoff'
+    $pawnEnv = @{
+        PROJECT_WORLD_STRUCTURE_GAME_MODE = '/Script/ProjectSinglePlay.SinglePlayerGameMode'
+        PROJECT_WORLD_STRUCTURE_PAWN_CLASS = '/Script/ProjectCharacter.DefinitionCharacter'
+        PROJECT_WORLD_STRUCTURE_PAWN_DEFINITION = 'ObjectDefinition:Hero'
+    }
+    $priorEnv = @{}
+    try {
+        foreach ($key in $pawnEnv.Keys) {
+            $priorEnv[$key] = [Environment]::GetEnvironmentVariable($key)
+            [Environment]::SetEnvironmentVariable($key, $pawnEnv[$key])
+        }
+        $extraArgs = '-ProjectSkipFrontEnd -nop4 -ResX=1280 -ResY=720'
+        if ($PackagedHandoff) { $extraArgs += ' -ProjectBuildingPackagedStart' }
+        & $powershell -NoProfile -File (Join-Path $repo 'scripts/ue/test/unit/run_cpp_tests_safe.ps1') -Mode Dev `
+            -Map $profile.map_package -TestFilter $testName -ExpectedTestNames $testName -UseTestExitOnly `
+            -TimeoutSeconds 300 -LogDirectory (Join-Path $evidence 'handoff') -ExtraArgs $extraArgs
+        Assert ($LASTEXITCODE -eq 0) 'Saved-map runtime handoff failed.'
+    } finally {
+        foreach ($key in $priorEnv.Keys) { [Environment]::SetEnvironmentVariable($key, $priorEnv[$key]) }
+    }
+    if ($PackagedHandoff) {
+        & (Join-Path $PSScriptRoot 'run_packaged_handoff.ps1') -Map $profile.map_package -Evidence $evidence
+    }
+    if ($HandoffOnly) {
+        $scope = if ($PackagedHandoff) { 'Saved neighborhood PIE and packaged Development handoff with and without Assembly' }
+            else { 'Saved neighborhood runtime handoff' }
+        [ordered]@{status='accepted';scope=$scope;runs=$runs;restoration='pending'} |
+            ConvertTo-Json -Depth 16 | Set-Content -LiteralPath (Join-Path $evidence 'receipt.json') -Encoding ASCII
+        return
+    }
     $stable=Census
     $noop=Run '02-noop'
     Assert ((Census) -ceq $stable) 'No-op changed package bytes or active authority.'

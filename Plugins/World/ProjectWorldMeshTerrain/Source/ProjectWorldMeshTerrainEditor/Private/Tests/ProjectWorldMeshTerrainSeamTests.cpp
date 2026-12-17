@@ -14,8 +14,10 @@
 #include "ProjectWorldMeshTerrainTransformer.h"
 #include "ProjectWorldTerrainRuntimeRole.h"
 #include "ProjectWorldLayerProducerRegistry.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Utilities/ProjectSha256.h"
 
@@ -231,13 +233,28 @@ bool FProjectWorldMeshTerrainExportSeamTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(
 	FProjectWorldMeshTerrainSharedDefinitionCreateTest,
 	"Project.World.Realization.MeshTerrain.SharedDefinitionCreate",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+void FProjectWorldMeshTerrainSharedDefinitionCreateTest::GetTests(
+	TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	if (FParse::Param(FCommandLine::Get(), TEXT("ProjectWorldAuthorTerrainDefinition")))
+	{
+		Names.Add(TEXT(""));
+		Commands.Add(TEXT(""));
+	}
+}
+
 bool FProjectWorldMeshTerrainSharedDefinitionCreateTest::RunTest(const FString& Parameters)
 {
+	if (!FParse::Param(FCommandLine::Get(), TEXT("ProjectWorldAuthorTerrainDefinition")))
+	{
+		AddError(TEXT("Writing the shared Terrain definition requires -ProjectWorldAuthorTerrainDefinition."));
+		return false;
+	}
 	FString Error;
 	UMaterialInterface* TerrainMaterial = LoadObject<UMaterialInterface>(nullptr,
 		TEXT("/ProjectMaterial/Surfaces/Terrain/MI_ProjectTerrain_Default.MI_ProjectTerrain_Default"));

@@ -94,6 +94,7 @@
 			"Enabled": true
 		},
 		{ "Name": "ProjectBuildingAssembly", "Enabled": true },
+		{ "Name": "PCG", "Enabled": true },
 		{ "Name": "ProjectMessaging", "Enabled": true },
 		{ "Name": "ProjectMessagingAsync", "Enabled": true },
 		{

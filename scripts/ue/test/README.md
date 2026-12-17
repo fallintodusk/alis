@@ -8,8 +8,9 @@ Run one exact test through the guarded iteration wrapper:
 .\scripts\ue\test\unit\iterate.ps1 -TestFilter "Project.Full.Exact.Test.Name"
 ```
 
-`unit/run_single.ps1` provides strict exact dispatch without compile-mode
-selection. Both routes reject broad filter shapes during normal development.
+`iterate.ps1` and the prebuilt `run_single.ps1` automatically
+[start or reuse one offscreen editor](../../../docs/testing/automation.md#plan-the-editor-batch)
+for compatible requests. Both reject broad filters in development.
 
 ## Gate Routes
 
@@ -19,6 +20,7 @@ selection. Both routes reject broad filter shapes during normal development.
 | Editor boot smoke | `smoke/boot_test.bat` |
 | Packaged boot smoke | `smoke/packaged_boot_test.ps1` |
 | Cross-system boot | `integration/autonomous_boot_test.bat` |
+| Definition discovery in a fresh commandlet | [Explicit discovery and rejection](integration/definition_commandlet.ps1) |
 | Character evidence capture | `character/capture_parity.ps1` |
 | Inventory evidence capture | [Inventory testing](inventory/README.md) |
 
@@ -39,7 +41,7 @@ recorded; uncertain cleanup refuses in both policies.
 The [real-process regressions](unit/test/ProcessCompletion.Tests.ps1) cover
 deadlines, fast intermediate exit, retained output and cleanup failure.
 
-Automated render-capable gates launch Unreal with `-RenderOffScreen` so they
-cannot take keyboard or mouse focus. Callers that create a separate Windows
-process also hide that process window. Interactive play remains owned by the
-standalone run routes and is intentionally not forced offscreen.
+Rendered automation uses `-RenderOffScreen`. Windows child applications can
+still open their own windows. The [persistent editor](../../../docs/testing/automation.md#operator-working-in-vs-code)
+isolates Live Coding on its private desktop. Standalone interactive play
+keeps the normal desktop.

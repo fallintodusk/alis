@@ -325,10 +325,19 @@ Character selection is separate from gameplay mode:
 - `?CharacterDefinition=ObjectDefinition:Hero` accepts the full primary asset ID
 - Omitting the option selects `ObjectDefinition:Hero`
 
-This keeps `Mode` focused on gameplay presets while GameMode remains the authority for spawn and possession.
+GameMode owns spawn and possession. In a partitioned world it activates the
+destination before asking Unreal to place the pawn. Unreal can adjust an
+obstructed position. After ProjectObject applies the definition, GameMode checks
+the pawn's final movement body for blocking overlaps before possession. A
+displaced walking character also needs walkable support. Preview flight permits
+airborne placement with the same collision clearance.
 Spawn is fail-closed: an invalid effective definition returns no pawn, and a
 definition that resolves to a non-pawn actor is logged, destroyed, and rejected.
 `DefaultPawnClass` is not a character fallback or a mode configuration field.
+
+Run `Project.SinglePlay.Spawn.FinalPawnCollision` in a standalone SinglePlay
+world with the Hero. Replay with default traversal and `?Traversal=PreviewFlight`
+to check an enlarged capsule beside a wall and an obstructed airborne start.
 
 ### 8.6. Traversal selection
 

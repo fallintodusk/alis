@@ -1,21 +1,16 @@
 # ProjectBuildingAssembly - Standing Decision Record
 
-Status: editor-only component with a portable layout core, original test kit and
-native ISM realization, consumed by the opt-in World building projection. The [current architecture](architecture/structure.md)
-distinguishes implemented behavior from this accepted production target.
+The [current architecture](architecture/structure.md) describes the runtime
+planner, near realization and editor qualification for the opt-in World
+projection. This record defines the product direction and admission gates.
 
 ## Decision
 
-ALIS buildings will be produced by fully procedural modular assembly, not by
-monolithic hand-built building meshes:
-
-- JSON building blueprints will describe each building; planned contract
-  locations are `Data/Buildings/` and `Data/Schemas/`;
-- reusable mesh kits will supply the modular pieces; planned location
-  `Data/Kits/`;
-- C++ assembly in the editor component realizes the prototype; later admission
-  will expose the complete blueprint-to-geometry workflow;
-- reference photography drives blueprint authoring, not asset sculpting.
+ALIS uses procedural modular assembly. Reference photography guides the
+authoring of [concrete designs](../../../Resources/ProjectObject/README.md#design-specific-resources).
+Assembly fits a published design to an admitted site and assigns shared
+ProjectMesh resources through its [kit](../Data/README.md). The editor and
+runtime use the same planner.
 
 ## Authority split with ProjectWorld
 

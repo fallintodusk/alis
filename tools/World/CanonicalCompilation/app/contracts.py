@@ -32,6 +32,13 @@ def read_json(path: Path) -> dict[str, Any]:
     return value
 
 
+@lru_cache(maxsize=64)
+def _checked_schema(text: str) -> dict[str, Any]:
+    schema = json.loads(text)
+    jsonschema.validators.validator_for(schema).check_schema(schema)
+    return schema
+
+
 @lru_cache(maxsize=None)
 def _schema(reference: str) -> dict[str, Any]:
     candidate = next(
@@ -45,8 +52,7 @@ def _schema(reference: str) -> dict[str, Any]:
     if candidate is None:
         raise CompilerError("schema_missing", "Compiler schema is unavailable", schema=reference)
     try:
-        value = json.loads(candidate.read_text(encoding="utf-8"))
-        jsonschema.validators.validator_for(value).check_schema(value)
+        value = _checked_schema(candidate.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as exc:
         raise CompilerError("schema_invalid", "Compiler schema is invalid", schema=str(candidate)) from exc
     return value
@@ -57,11 +63,10 @@ def schema_registry():
     resources = {}
     for path in SCHEMA_ROOT.rglob('*.schema.json'):
         try:
-            schema = json.loads(path.read_text(encoding='utf-8'))
+            schema = _checked_schema(path.read_text(encoding='utf-8'))
             reference = schema.get('$id')
             if not isinstance(reference, str) or not reference or reference in resources:
                 raise CompilerError('schema_invalid', 'Compiler schema identity is absent or duplicated', path=str(path))
-            jsonschema.validators.validator_for(schema).check_schema(schema)
             resources[reference] = Resource.from_contents(schema)
         except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as error:
             raise CompilerError('schema_invalid', 'Compiler schema registry is invalid', path=str(path)) from error
@@ -79,8 +84,7 @@ def validate_document(value: dict[str, Any], path: Path) -> None:
         if not schema_path.is_file():
             raise CompilerError("schema_missing", "Compiler schema is unavailable", schema=reference)
         try:
-            schema = json.loads(schema_path.read_text(encoding="utf-8"))
-            jsonschema.validators.validator_for(schema).check_schema(schema)
+            schema = _checked_schema(schema_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as exc:
             raise CompilerError("schema_invalid", "Compiler schema is invalid", schema=str(schema_path)) from exc
     validator = jsonschema.validators.validator_for(schema)(schema, registry=schema_registry(), format_checker=jsonschema.FormatChecker())

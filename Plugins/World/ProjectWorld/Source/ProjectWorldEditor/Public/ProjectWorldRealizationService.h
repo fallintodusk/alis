@@ -73,6 +73,7 @@ struct FProjectWorldLayerInventory
 	FName MaterialReferenceRole;
 	TArray<FProjectWorldLayerInputInventory> MaterialGeometryInputs;
 	TOptional<FProjectWorldPostApplyBuilder> PostApplyBuilder;
+	TOptional<TArray<FString>> PriorBuilderArtifactPaths;
 };
 
 struct FProjectWorldAuthoredAnchorEvidence

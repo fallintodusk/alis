@@ -19,6 +19,7 @@ namespace UE::MeshPartition
 #if WITH_DEV_AUTOMATION_TESTS
 namespace ProjectWorldTerrainStorageFixture
 {
+	bool RunCoastalCookSplit(FAutomationTestBase& Test);
 	bool PrepareDefinition(FAutomationTestBase& Test, UE::MeshPartition::UMeshPartitionDefinition& Definition,
 		const UE::MeshPartition::UMeshPartitionDefinition& Shared);
 	struct FSplitSections

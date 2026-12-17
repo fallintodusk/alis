@@ -31,6 +31,13 @@ struct FProjectWorldVegetationPlacementStats
 
 namespace ProjectWorldVegetationRealization
 {
+	struct FCellPlacement
+	{
+		TArray<FProjectWorldVegetationInstance> Instances;
+		FProjectWorldVegetationPlacementStats Stats;
+		FString Semantic;
+	};
+
 	bool HashCellInput(
 		const FProjectWorldCanonicalBundle& Bundle,
 		const FProjectWorldCanonicalCell& Cell,

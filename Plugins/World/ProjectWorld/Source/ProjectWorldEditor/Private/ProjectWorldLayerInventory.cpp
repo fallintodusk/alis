@@ -8,6 +8,7 @@
 #include "ProjectWorldLayerProducerRegistry.h"
 #include "ProjectWorldRealizationProfile.h"
 #include "ProjectWorldRealizationService.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 namespace ProjectWorldLayerInventory
 {
@@ -20,6 +21,7 @@ namespace ProjectWorldLayerInventory
 		FProjectWorldRealizationResult& OutResult,
 		FString& OutError)
 	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_PlanLayers);
 		TArray<const IProjectWorldLayerProducer*> Producers;
 		if (!ProjectWorldLayerProducerRegistry::GetAll(Producers, OutError))
 		{
@@ -45,6 +47,7 @@ namespace ProjectWorldLayerInventory
 			{
 				const FProjectWorldLayerInputs Inputs{Bundle, Profile, Layer, AuthoredOverlaySet};
 				FProjectWorldLayerUnitInputs UnitInputs;
+				TRACE_CPUPROFILER_EVENT_SCOPE_TEXT(*(TEXT("ProjectWorld_Plan_") + Layer.LayerId));
 				if (!(*Producer)->HashUnitInputs(Inputs, UnitInputs, OutError))
 				{
 					return false;
@@ -245,9 +248,11 @@ namespace ProjectWorldLayerInventory
 				return false;
 			}
 			Inventory->Artifacts.Reset();
+			Inventory->PriorBuilderArtifactPaths.Reset();
 			const FProjectWorldLayerInputs Inputs{Bundle, Profile, *Layer, AuthoredOverlaySet};
 			const FProjectWorldLayerApplyContext Context{
 				*World, Inputs, Inventory->FinalDirtyUnits, PresentationMaterials};
+			TRACE_CPUPROFILER_EVENT_SCOPE_TEXT(*(TEXT("ProjectWorld_Capture_") + LayerId));
 			if (!(*Producer)->CaptureArtifacts(Context, *Inventory, OutResult, OutError))
 			{
 				return false;

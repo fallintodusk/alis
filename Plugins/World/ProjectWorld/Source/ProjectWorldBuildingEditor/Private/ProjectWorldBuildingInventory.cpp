@@ -6,6 +6,7 @@
 #include "ProjectWorldBuildingMeshBuilder.h"
 #include "ProjectWorldBuildingRealization.h"
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldRealizationProfile.h"
 #include "ProjectWorldRealizationService.h"
 
@@ -76,14 +77,19 @@ namespace ProjectWorldBuildingInventory
 	{
 		Inventory.Artifacts.Reset();
 		TSet<FString> ExpectedCells;
-		for (const FProjectWorldCanonicalCell& Cell : Bundle.Cells)
+		const auto Compute = [&](const auto& Cell, FProjectWorldBuildingMeshBuildResult& Build, FString& Error)
 		{
-			FProjectWorldBuildingMeshBuildResult Build;
-			if (!ProjectWorldBuildingRealization::BuildCellOutput(
-				Bundle, Cell, Layer, AuthoredOverlaySet, Build, OutError,Selection))
+			return ProjectWorldBuildingRealization::BuildCellOutput(
+				Bundle, Cell, Layer, AuthoredOverlaySet, Build, Error, Selection);
+		};
+		const auto CaptureCell = [&](const FProjectWorldCanonicalCell& Cell, const auto& Result)
+		{
+			if (!Result.bSucceeded)
 			{
+				OutError = Result.Error;
 				return false;
 			}
+			const FProjectWorldBuildingMeshBuildResult& Build = Result.Value;
 			OutResult.MutableProducerMetric(TEXT("project_building_massing"), TEXT("triangles")) += Build.TriangleCount;
 			OutResult.MutableProducerMetric(TEXT("project_building_massing"), TEXT("candidate_fragments")) += Build.Stats.CandidateFragmentCount;
 			OutResult.MutableProducerMetric(TEXT("project_building_massing"), TEXT("accepted_fragments")) += Build.Stats.AcceptedFragmentCount;
@@ -96,6 +102,11 @@ namespace ProjectWorldBuildingInventory
 			{
 				ExpectedCells.Add(Cell.CellId);
 			}
+			return true;
+		};
+		if (!ProjectWorldCellBatch::ForEach<FProjectWorldBuildingMeshBuildResult>(Bundle.Cells, Compute, CaptureCell))
+		{
+			return false;
 		}
 
 		TSet<FString> ActualCells;

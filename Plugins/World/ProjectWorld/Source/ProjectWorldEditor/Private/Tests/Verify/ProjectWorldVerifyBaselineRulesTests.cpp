@@ -77,7 +77,19 @@ bool FProjectWorldVerifyBaselineRulesTest::RunTest(const FString& Parameters)
 	TArray<FVector3f> Raised = Vertices;
 	Raised[2].Z += 0.1f;
 	const FString Collision = ProjectWorldProjection::TriMesh(Vertices, {0, 1, 2});
-	TestEqual(TEXT("A collision digest is stable for the same triangles."), ProjectWorldProjection::TriMesh(Vertices, {0, 1, 2}), Collision);
+	TestEqual(TEXT("Collision projection preserves quantized coordinates, winding and line endings."), Collision,
+		ProjectWorldProjection::HashText(TEXT("vertices=3 indices=3\n0,0,0\n10000,0,0\n0,10000,0\n0,1,2,\n")));
+	TestEqual(TEXT("Empty geometry retains an empty index line."), ProjectWorldProjection::TriMesh({}, {}),
+		ProjectWorldProjection::HashText(TEXT("vertices=0 indices=0\n\n")));
+	TArray<int32> Block;
+	FString Expected = TEXT("vertices=3 indices=96\n0,0,0\n10000,0,0\n0,10000,0\n");
+	for (int32 Triangle = 0; Triangle < 32; ++Triangle)
+	{
+		Block.Append({0, 1, 2});
+		Expected += TEXT("0,1,2,");
+	}
+	TestEqual(TEXT("A full 96-index line is followed by the empty tail."), ProjectWorldProjection::TriMesh(Vertices, Block),
+		ProjectWorldProjection::HashText(Expected + TEXT("\n\n")));
 	TestNotEqual(TEXT("A collision digest sees a 1 mm vertex move."), ProjectWorldProjection::TriMesh(Raised, {0, 1, 2}), Collision);
 	TestNotEqual(TEXT("A collision digest sees a winding change."), ProjectWorldProjection::TriMesh(Vertices, {0, 2, 1}), Collision);
 	FProjectWorldProjection Duplicate = MakeProjection(TEXT("first"));
@@ -133,8 +145,9 @@ bool FProjectWorldVerifyBaselineRulesTest::RunTest(const FString& Parameters)
 	FProjectWorldVerifyIdentity FixtureChanged = Identity;
 	FixtureChanged.FixtureInputs.Reset();
 	FixtureChanged.AddFixtureText(TEXT("memory:fixture"), TEXT("second fixture"));
-	Result = ProjectWorldVerify::CompareOrRecord(FixtureChanged, Changed, EMode::Compare);
+	Result = ProjectWorldVerify::CompareOrRecord(FixtureChanged, Changed, EMode::Compare, TEXT("Twin"));
 	TestFalse(TEXT("Compare fails on a changed fixture input."), Result.bPassed);
+	TestTrue(TEXT("A shared fixture names its runnable recorder target."), Result.Message.Contains(TEXT("-Verify Twin ")));
 	TestTrue(TEXT("The failure names the changed identity component."),
 		Result.Message.Contains(TEXT("verification identity differs")) && Result.Message.Contains(TEXT("memory:fixture")));
 	TestEqual(TEXT("Compare on a changed identity writes nothing."), Digest(Path), Recorded);

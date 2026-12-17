@@ -526,8 +526,9 @@ Defaults:
   external actors are discovered from the current content tree
 - uses `1900 MiB` split threshold for GitHub-safe archive transport
 - writes a `package_summary.txt` into the output directory
-- keeps IoStore inspection receipts and listing logs under operation-scoped
-  `tmp/package/iostore/`, outside the distributable Candidate
+- on Win64, exports the expected ObjectDefinitions from the selected engine's
+  project editor after BuildCookRun. The IoStore comparison uses that inventory
+  and keeps it with the receipts and listing logs under `tmp/package/iostore/`
 - accepts `-RequiredCookMap` for validation runs; this preserves the configured
   `MapsToCook` set and adds one explicit map without editing shipping config
 

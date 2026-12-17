@@ -215,6 +215,10 @@ def _validate_owned_profile_pair(
             "Compiler source path does not identify the owned source profile",
             profile=name,
         )
+    incremental_target(name, settings, compiler_path)
+
+
+def incremental_target(name: str, settings: dict, compiler_path: Path) -> tuple[int, int]:
     bounds = tuple(float(value) for value in settings["incremental_bounds"])
     try:
         impacted = terrain_impact_cells_for_profile(compiler_path, bounds)
@@ -232,6 +236,7 @@ def _validate_owned_profile_pair(
             profile=name,
             impacted_cells=[list(cell) for cell in impacted],
         )
+    return impacted[0]
 
 
 def profile_path(value: str) -> Path:

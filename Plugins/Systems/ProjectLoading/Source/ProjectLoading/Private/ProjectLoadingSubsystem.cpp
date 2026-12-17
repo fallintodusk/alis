@@ -256,13 +256,15 @@ void UProjectLoadingSubsystem::Deinitialize()
 	UE_LOG(LogProjectLoading, Display, TEXT("ProjectLoadingSubsystem: Deinitializing..."));
 
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(ExperienceMapLoadedHandle);
+	bDeinitializing = true;
 	CancelActiveLoad(true);
 
 	// Wait for pipeline task to complete
-	if (PipelineTask.IsValid() && !PipelineTask->IsComplete())
+	const FGraphEventRef TaskToDrain = PipelineTask;
+	if (TaskToDrain.IsValid() && !TaskToDrain->IsComplete())
 	{
 		UE_LOG(LogProjectLoading, Warning, TEXT("ProjectLoadingSubsystem: Waiting for pipeline task to complete..."));
-		FTaskGraphInterface::Get().WaitUntilTaskCompletes(PipelineTask);
+		FTaskGraphInterface::Get().WaitUntilTaskCompletes(TaskToDrain, ENamedThreads::GameThread);
 	}
 
 	// Shutdown components
@@ -311,7 +313,6 @@ void UProjectLoadingSubsystem::ShutdownComponents()
 {
 	UE_LOG(LogProjectLoading, Verbose, TEXT("ProjectLoadingSubsystem: Shutting down SOLID components..."));
 
-	PipelineOrchestrator.Reset();
 	ExperienceLoader.Reset();
 	EventBroadcaster.Reset();
 	RetryStrategy.Reset();
@@ -469,6 +470,12 @@ TSharedPtr<ILoadingHandle> UProjectLoadingSubsystem::StartLoad(const FLoadReques
 {
 	UE_LOG(LogProjectLoading, Display, TEXT("ProjectLoadingSubsystem: StartLoad called for %s"), *Request.ToString());
 
+	if (bDeinitializing || PipelineTask.IsValid() || ActiveHandle.IsValid() || bDispatchingTerminalEvents)
+	{
+		UE_LOG(LogProjectLoading, Warning, TEXT("Load rejected while another load is active or the subsystem is shutting down"));
+		return nullptr;
+	}
+
 	// Validate request
 	TArray<FText> ValidationErrors;
 	if (!FLoadRequestValidator::Validate(Request, ValidationErrors))
@@ -480,13 +487,6 @@ TSharedPtr<ILoadingHandle> UProjectLoadingSubsystem::StartLoad(const FLoadReques
 		{
 			EventBroadcaster->BroadcastFailed(Request, CombinedError, ProjectLoadingErrors::InvalidRequest);
 		}
-		return nullptr;
-	}
-
-	// Check if load already in progress
-	if (IsLoadInProgress())
-	{
-		UE_LOG(LogProjectLoading, Warning, TEXT("ProjectLoadingSubsystem: Load already in progress"));
 		return nullptr;
 	}
 
@@ -516,7 +516,7 @@ TSharedPtr<ILoadingHandle> UProjectLoadingSubsystem::StartLoad(const FLoadReques
 	}
 
 	// Create pipeline orchestrator with all dependencies
-	PipelineOrchestrator = MakeShared<FLoadPipelineOrchestrator>(
+	const TSharedRef<FLoadPipelineOrchestrator> Pipeline = MakeShared<FLoadPipelineOrchestrator>(
 		TWeakObjectPtr<UProjectLoadingSubsystem>(this),
 		PhaseExecutors,
 		RetryStrategy,
@@ -525,25 +525,29 @@ TSharedPtr<ILoadingHandle> UProjectLoadingSubsystem::StartLoad(const FLoadReques
 		EventBroadcaster
 	);
 
-	// Broadcast load started (through broadcaster - single source of truth)
+	// Shutdown joins both the worker and its game-thread completion before releasing the executors.
+	PipelineTask = FFunctionGraphTask::CreateAndDispatchWhenReady(
+		[this, Pipeline, Request, Handle](ENamedThreads::Type, const FGraphEventRef& Worker)
+		{
+			const EPipelineResult Result = Pipeline->Execute(Request);
+			Worker->DontCompleteUntil(FFunctionGraphTask::CreateAndDispatchWhenReady(
+				[this, Pipeline, Handle, Result]()
+				{
+					// A terminal listener can shut down the subsystem from this very callback.
+					PipelineTask.SafeRelease();
+					if (ActiveHandle == Handle)
+					{
+						Pipeline->GetTelemetry(Telemetry);
+						FinishPipeline(Result);
+					}
+				}, TStatId(), nullptr, ENamedThreads::GameThread));
+		}, TStatId(), nullptr, ENamedThreads::AnyBackgroundThreadNormalTask);
+
 	if (EventBroadcaster)
 	{
 		EventBroadcaster->BroadcastLoadStarted(Request);
 		EventBroadcaster->BroadcastProgress(0.0f);
 	}
-
-	UE_LOG(LogProjectLoading, Display, TEXT("ProjectLoadingSubsystem: Launching async pipeline"));
-
-	// Execute pipeline asynchronously
-	PipelineTask = FFunctionGraphTask::CreateAndDispatchWhenReady(
-		[this]()
-		{
-			ExecutePipeline();
-		},
-		TStatId(),
-		nullptr,
-		ENamedThreads::AnyBackgroundThreadNormalTask
-	);
 
 	return Handle;
 }
@@ -641,57 +645,29 @@ void UProjectLoadingSubsystem::HandleCancellationRequest(bool bForce)
 	// Force immediate cancellation
 	if (bForce)
 	{
+		EventBroadcaster->StopProgress();
 		CompleteActiveLoad(ELoadingState::Cancelled,
 			LOCTEXT("ForceCancelled", "Load cancelled by request (forced)"),
 			ProjectLoadingErrors::Cancelled);
 	}
 }
 
-void UProjectLoadingSubsystem::ExecutePipeline()
+void UProjectLoadingSubsystem::FinishPipeline(EPipelineResult Result)
 {
-	UE_LOG(LogProjectLoading, Display, TEXT("ProjectLoadingSubsystem: Executing pipeline..."));
-
-	if (!PipelineOrchestrator)
+	switch (Result)
 	{
-		UE_LOG(LogProjectLoading, Error, TEXT("ProjectLoadingSubsystem: PipelineOrchestrator not initialized"));
-		AsyncTask(ENamedThreads::GameThread, [this]()
-		{
-			CompleteActiveLoad(ELoadingState::Failed,
-				LOCTEXT("OrchestratorError", "Pipeline orchestrator not initialized"),
-				ProjectLoadingErrors::GenericError);
-		});
-		return;
+	case EPipelineResult::Success:
+		CompleteActiveLoad(ELoadingState::Completed);
+		break;
+	case EPipelineResult::Cancelled:
+		CompleteActiveLoad(ELoadingState::Cancelled,
+			LOCTEXT("PipelineCancelled", "Pipeline cancelled"), ProjectLoadingErrors::Cancelled);
+		break;
+	case EPipelineResult::Failed:
+		CompleteActiveLoad(ELoadingState::Failed,
+			LOCTEXT("PipelineFailed", "Pipeline failed"), ProjectLoadingErrors::GenericError);
+		break;
 	}
-
-	// Execute pipeline
-	const EPipelineResult Result = PipelineOrchestrator->Execute(ActiveRequest);
-
-	// Get telemetry from orchestrator
-	PipelineOrchestrator->GetTelemetry(Telemetry);
-
-	// Complete on game thread
-	AsyncTask(ENamedThreads::GameThread, [this, Result]()
-	{
-		switch (Result)
-		{
-		case EPipelineResult::Success:
-			CompleteActiveLoad(ELoadingState::Completed);
-			break;
-
-		case EPipelineResult::Cancelled:
-			CompleteActiveLoad(ELoadingState::Cancelled,
-				LOCTEXT("PipelineCancelled", "Pipeline cancelled"),
-				ProjectLoadingErrors::Cancelled);
-			break;
-
-		case EPipelineResult::Failed:
-		default:
-			CompleteActiveLoad(ELoadingState::Failed,
-				LOCTEXT("PipelineFailed", "Pipeline failed"),
-				ProjectLoadingErrors::GenericError);
-			break;
-		}
-	});
 }
 
 void UProjectLoadingSubsystem::CompleteActiveLoad(ELoadingState FinalState, const FText& ErrorMessage, int32 ErrorCode)
@@ -727,36 +703,34 @@ void UProjectLoadingSubsystem::CompleteActiveLoad(ELoadingState FinalState, cons
 		Telemetry.TotalProgress * 100.0f);
 
 	CompleteExperienceContext(FinalState == ELoadingState::Completed);
+	const FLoadRequest CompletedRequest = MoveTemp(ActiveRequest);
+	const FProjectLoadTelemetry CompletedTelemetry = Telemetry;
+	const TGuardValue<bool> DispatchGuard(bDispatchingTerminalEvents, true);
+	ActiveHandle.Reset();
 
-	// Broadcast appropriate event (through broadcaster - single source of truth)
-	if (EventBroadcaster)
+	if (const TSharedPtr<FLoadEventBroadcaster> Events = EventBroadcaster)
 	{
 		switch (FinalState)
 		{
 		case ELoadingState::Completed:
-			LastLoadedExperienceName = ActiveRequest.ExperienceName;
-			EventBroadcaster->BroadcastProgress(1.0f);
-			EventBroadcaster->BroadcastCompleted(ActiveRequest, Telemetry);
+			LastLoadedExperienceName = CompletedRequest.ExperienceName;
+			Events->BroadcastProgress(1.0f);
+			Events->BroadcastCompleted(CompletedRequest, CompletedTelemetry);
 			break;
 
 		case ELoadingState::Cancelled:
 		{
 			const FText CancelText = ErrorMessage.IsEmpty() ? LOCTEXT("LoadCancelled", "Load cancelled") : ErrorMessage;
-			EventBroadcaster->BroadcastFailed(ActiveRequest, CancelText, ErrorCode);
+			Events->BroadcastFailed(CompletedRequest, CancelText, ErrorCode);
 			break;
 		}
 
 		case ELoadingState::Failed:
 		default:
-			EventBroadcaster->BroadcastFailed(ActiveRequest, ErrorMessage, ErrorCode);
+			Events->BroadcastFailed(CompletedRequest, ErrorMessage, ErrorCode);
 			break;
 		}
 	}
-
-	// Reset state
-	ActiveHandle.Reset();
-	ActiveRequest = FLoadRequest();
-	PipelineOrchestrator.Reset();
 }
 
 #undef LOCTEXT_NAMESPACE

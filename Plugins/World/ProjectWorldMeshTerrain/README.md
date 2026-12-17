@@ -36,12 +36,28 @@ The surrounding contract and relationship graph belong to
 
 ## Final-surface realization and fidelity
 
+Ordinary World verification reads the checked-in Mesh Partition definition. To
+author that package, run the exact `Project.World.Realization.MeshTerrain.SharedDefinitionCreate`
+operation with `-ProjectWorldAuthorTerrainDefinition` in the editor command line.
+
 The adapter consumes ProjectWorld's typed final terrain triangles, including
 optional complete-quad canonical refinement. The canonical producer owns that
 representation and its quality policy; the adapter only realizes it. It retains
 unrefined grid vertex ordering/UVs, carries semantic weights to inserted vertices,
 and rejects conflicting attributes at coincident vertices. Source capture checks
 all final vertices, triangles and role weights rather than only grid samples.
+
+To inspect a change in rendered surface weights, run the World baseline recorder
+with `-Verify Twin -Probe`. Beside each saved section's projection, the probe
+writes mip zero of its channel texture array (`.mip0`). The filename gives the
+texture digest, dimensions, slice count and Unreal source format. Compare the
+source bytes at the saved mesh UVs using the component's channel slots.
+
+During Apply the producer inventories compiled sections by native class under
+the map's external actor root. It checks the loaded packages against World
+Partition descriptors before handing the paths to the [realization host](../../../scripts/ue/world/README.md).
+Role tags alone cannot identify everything the native builder can replace.
+The final audit still opens the saved map and loads all actors.
 
 For refined cells the audit checks complete compiled CPU triangle coverage and
 affine heights at triangle-intersection vertices. Missing, duplicate or
@@ -171,11 +187,24 @@ collision controls. Malformed declared witness data refuses before scene creatio
 
 `Project.World.Realization.MeshTerrain.CoastalCookSupport` uses the
 [captured two-quad fixture](../../../tools/World/CanonicalCompilation/tests/coastal_cook_mesh_fixture.py).
-Its original bank loses a facet during native cooking; a bounded derived-edge
-retessellation preserves the complete field and the old support point. The
-exporter's `--original` variant retains the known-bad geometry for reproduction.
-The positive fixture needs no retained scratch inputs. `PhysicsQueryInput`
-covers the same witness parser's missing, malformed and nonfinite cases.
+The common test cooks the retessellated bank in one local coordinate frame.
+It checks both visual fields, the cooked collider and the original support
+point before and after reopening the saved map. The original, damaged bank is
+available with the exporter's `--original` flag. `PhysicsQueryInput` covers
+malformed and nonfinite support witnesses.
+
+Both territory maps use the shared definition with runtime-grid splitting off
+for collision, Nanite and fallback. To qualify a future change to that setting,
+run either test in a cold Editor with `-ProjectWorldQualifyNativeGrid`.
+
+- `Project.NativeCapabilities.MeshTerrain.GridBoundaryFaces` checks face
+  ownership, geometry and winding at cell boundaries in 2D and 3D.
+- `Project.NativeCapabilities.MeshTerrain.CoastalCookSplit` applies the 30m
+  diagnostic grid to the same bank and requires every face to survive.
+
+Stock UE 5.9.0 drops flat faces in these two grid cases. The separate
+`SectionStorageSplit` regression keeps ordinary multi-section seam and reload
+coverage in the common suite.
 
 `Project.World.Realization.MeshTerrain.CoastalJoined` is an opt-in diagnostic,
 discovered only with an explicit `PROJECT_WORLD_COMPOSITE_TERRAIN_FIXTURE`.

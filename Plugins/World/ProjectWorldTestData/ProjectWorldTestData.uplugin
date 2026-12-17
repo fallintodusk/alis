@@ -3,13 +3,17 @@
   "Version": 1,
   "VersionName": "0.1.0",
   "FriendlyName": "ProjectWorldTestData",
-  "Description": "Editor-only synthetic data and generated Unreal fixtures for ProjectWorld tests.",
+  "Description": "Synthetic data and disposable territory fixtures for ProjectWorld validation.",
   "Category": "Project.World.TestData",
   "EnabledByDefault": false,
   "CanContainContent": true,
   "Modules": [],
   "Plugins": [
     {"Name": "ProjectWorld", "Enabled": true},
+    {"Name": "ProjectWorldMeshTerrain", "Enabled": true},
+    {"Name": "ProjectMaterial", "Enabled": true},
+    {"Name": "ProjectMesh", "Enabled": true},
+    {"Name": "ProjectWorldData", "Enabled": true, "Optional": true},
     {"Name": "ProjectObject", "Enabled": true}
   ]
 }

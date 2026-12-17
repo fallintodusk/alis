@@ -24,11 +24,7 @@ function New-ProjectGeneratedContentCanonicalParticipant {
     }
     $state = Invoke-ProjectWorldCanonicalSelection -ProjectRoot $ProjectRoot -Transition $Transition -Action validate
     if ([string]$state.state -cne 'prior') { throw 'Canonical outer operation requires the exact prior selection.' }
-    $inventory = Get-ProjectWorldOuterSnapshotInventorySha256 -ProjectRoot $ProjectRoot `
-        -WorldDataPlugin $Marker.world.world_data_plugin -SnapshotRoot $snapshotRoot -RecordsSha256 $Marker.world.snapshot_records_sha256
-    $current = Get-ProjectWorldOuterSnapshotInventorySha256 -ProjectRoot $ProjectRoot `
-        -WorldDataPlugin $Marker.world.world_data_plugin -SnapshotRoot $snapshotRoot -RecordsSha256 $Marker.world.snapshot_records_sha256 -Current
-    if ($inventory -cne $current) { throw 'Initial outer snapshot inventory does not match current source bytes.' }
+    $inventory = Get-ProjectGeneratedContentVerifiedSnapshot $ProjectRoot $Marker
     return [pscustomobject]@{
         transition = $Transition
         snapshot_inventory_sha256 = $inventory

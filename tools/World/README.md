@@ -47,6 +47,12 @@ its nearest lifecycle owner. Shared runtime pins exist once under
 Cross-component fitness tests live in `tests/` because this router owns the
 dependency graph rather than any child stage.
 
+The [shared unittest runner](tests/run_suite.py) uses each stage's discovery
+root, dispatches whole modules and checks the exact test IDs in discovery
+order. Give a test class `requires_parent_process = True` when it needs
+its own process pool. This keeps its entire module in the parent. Each
+module must isolate its files and mutable state from the other modules.
+
 Each component uses the same context-first shape:
 
 ```text

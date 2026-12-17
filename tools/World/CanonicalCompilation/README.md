@@ -72,6 +72,12 @@ python -S tools/World/CanonicalCompilation/bootstrap.py materialize --profile <c
 python -m unittest discover tools/World/CanonicalCompilation/tests -t tools
 ```
 
+Common Check uses the [shared unittest runner](../README.md#layout-rule)
+with the same discovery root as the serial command above. Compiler tests
+that need their own pool finish before up to eight workers start. Keep
+mutable caches and locks inside each test's temporary directory. Concurrent
+writers in one test share that directory.
+
 P0 and representative compiler profiles are independent runtime SOTs. They
 may share an immutable provider snapshot and grid, but they keep separate
 profile identities, source receipts, outputs, and acceptance routes.
@@ -323,6 +329,12 @@ human-edited input hashes without rerunning old evidence through newer tools.
 selected feature refinement has a separate effective content identity and returns
 its real `refinement_result.json`; base-only authority returns `compile_result.json`.
 Both cached receipts and all cached outputs must match their pinned authority.
+
+The archive reader checks membership, sizes and digests before dispatching
+feature bytes. Large archives use a bounded process pool for document validation.
+Small archives and nested calls stay serial. Both paths use the same base or
+refinement rules and report failures in archive inventory order. Schema reuse
+within a process never replaces per-document validation.
 The [effective-authority candidate contract](terrain_refinement.md#effective-authority-candidates)
 owns preparation and production-activation limits. Base promotion refuses to
 silently replace an authority with a selected child.

@@ -77,6 +77,7 @@ public:
 
 	/** Reset state for new load (clears progress throttling) */
 	void Reset();
+	void StopProgress() { bAcceptProgress = false; }
 
 private:
 	/** Ensure execution on game thread */
@@ -92,6 +93,7 @@ private:
 
 	// Progress throttling (reset per load)
 	float LastLoggedProgress = -1.0f;
+	bool bAcceptProgress = true;
 };
 
 template<typename FuncType>

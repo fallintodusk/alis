@@ -48,7 +48,10 @@ FProjectPhaseResult FPhaseRetryStrategy::ExecuteWithRetry(FProjectLoadPhaseExecu
 			return LastResult;
 		}
 
-		// Phase failed - log error
+		if (LastResult.ErrorCode == ProjectLoadingErrors::Cancelled)
+		{
+			return LastResult;
+		}
 		UE_LOG(LogProjectLoading, Error, TEXT("PhaseRetryStrategy: Phase %s failed: %s (ErrorCode: %d)"),
 			*Executor.GetPhaseName().ToString(),
 			*LastResult.ErrorMessage.ToString(),
@@ -56,16 +59,9 @@ FProjectPhaseResult FPhaseRetryStrategy::ExecuteWithRetry(FProjectLoadPhaseExecu
 
 		// Check if we should retry
 		const bool bIsLastAttempt = (Attempt >= MaxAttempts - 1);
-		const bool bWasCancelled = (LastResult.ErrorCode == ProjectLoadingErrors::Cancelled);
-
-		if (bIsLastAttempt || !bSupportsRetry || bWasCancelled)
+		if (bIsLastAttempt || !bSupportsRetry)
 		{
-			if (bWasCancelled)
-			{
-				UE_LOG(LogProjectLoading, Warning, TEXT("PhaseRetryStrategy: Phase %s cancelled, aborting retries"),
-					*Executor.GetPhaseName().ToString());
-			}
-			else if (!bSupportsRetry)
+			if (!bSupportsRetry)
 			{
 				UE_LOG(LogProjectLoading, Warning, TEXT("PhaseRetryStrategy: Phase %s does not support retry"),
 					*Executor.GetPhaseName().ToString());
@@ -111,9 +107,10 @@ FProjectPhaseResult FPhaseRetryStrategy::ExecuteOnGameThreadIfNeeded(FProjectLoa
 		FProjectPhaseResult Result;
 		FEvent* CompletionEvent = FPlatformProcess::GetSynchEventFromPool();
 
-		AsyncTask(ENamedThreads::GameThread, [&Executor, &Context, &Result, CompletionEvent]()
+		AsyncTask(ENamedThreads::GameThread, [this, &Executor, &Context, &Result, CompletionEvent]()
 		{
-			Result = Executor.Execute(Context);
+			const bool bCancelled = Context.IsCancelled() || (CancellationManager && CancellationManager->IsCancellationRequested());
+			Result = bCancelled ? FProjectPhaseResult::Cancelled() : Executor.Execute(Context);
 			CompletionEvent->Trigger();
 		});
 

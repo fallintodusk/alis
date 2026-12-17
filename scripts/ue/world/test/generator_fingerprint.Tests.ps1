@@ -87,8 +87,10 @@ Describe 'ProjectWorld descriptor producer fingerprints' {
 
     It 'resolves engine identity through project config and fails closed when it is unknown' {
         (Get-ProjectWorldEngineBuildIdentity -ProjectRoot $fixtureRoot) | Should -Match '^[a-f0-9]{64}$'
+        (Get-ProjectWorldFixtureFingerprints -Fixture $fixture).Count | Should -Be $fixture.Descriptors.Count
         Remove-Item -LiteralPath (Join-Path $fixtureRoot 'engine/Engine/Build/Build.version')
         { Get-ProjectWorldEngineBuildIdentity -ProjectRoot $fixtureRoot } | Should -Throw '*Engine identity is unknown*'
+        { Get-ProjectWorldFixtureFingerprints -Fixture $fixture } | Should -Throw '*Engine identity is unknown*'
     }
 
     It 'reproduces golden fingerprint vectors' {

@@ -10,7 +10,10 @@ param(
     [Parameter(Mandatory = $true)][string]$EvidencePath,
     [Parameter(Mandatory = $true)][string]$WorldDataPlugin,
     [Parameter(Mandatory = $true)][int]$ExpectedBaseCount,
-    [Parameter(Mandatory = $true)][int]$ExpectedSectionCount
+    [Parameter(Mandatory = $true)][int]$ExpectedSectionCount,
+    [string]$RealizationProfile,
+    [string]$SavedWorldEvidencePath,
+    [string]$ExpectedCompileHash
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,13 +32,34 @@ if (-not $result.StartsWith($allowed, [System.StringComparison]::OrdinalIgnoreCa
 if ($ExpectedBaseCount -lt 1 -or $ExpectedSectionCount -lt 1) {
     throw 'Expected base and section counts must be positive.'
 }
-New-Item -ItemType Directory -Path (Split-Path -Parent $result) -Force | Out-Null
 $log = [System.IO.Path]::ChangeExtension($result, '.log')
+$console = [System.IO.Path]::ChangeExtension($result, '.console.log')
+$compile = [System.IO.Path]::GetFullPath($CompileResult)
+$digestBefore = (Get-FileHash -LiteralPath $compile -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($ExpectedCompileHash -and $ExpectedCompileHash -cne $digestBefore) {
+    throw 'Terrain projection input differs from the admitted result.'
+}
+$paired = $PSBoundParameters.ContainsKey('SavedWorldEvidencePath') -or $PSBoundParameters.ContainsKey('RealizationProfile')
+if ($paired) {
+    if (!$RealizationProfile -or !$SavedWorldEvidencePath) { throw 'Both saved World projection arguments are required.' }
+    $profile = [IO.Path]::GetFullPath($RealizationProfile)
+    $world = [IO.Path]::GetFullPath($SavedWorldEvidencePath)
+    if (!$world.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase) -or
+        $world -eq $result -or $world -notlike '*.json' -or $result -notlike '*.json' -or
+        (Test-Path -LiteralPath $result) -or (Test-Path -LiteralPath $world)) {
+        throw 'Paired projections require distinct fresh validation JSON paths.'
+    }
+    foreach ($path in @($result, $world, $log, $console)) {
+        if ($path -in @($compile, $profile)) { throw 'Projection output overlaps an input.' }
+    }
+    $profileBefore = (Get-FileHash -LiteralPath $profile -Algorithm SHA256).Hash
+}
+New-Item -ItemType Directory -Path (Split-Path -Parent $result) -Force | Out-Null
 $arguments = @(
     $projectFile,
     '-run=ProjectWorldMeshTerrainAudit',
     "-Map=$Map",
-    "-CompileResult=$([System.IO.Path]::GetFullPath($CompileResult))",
+    "-CompileResult=$compile",
     '-ExpectedSectionsPerVariant=0',
     "-Result=$result",
     '-TerrainProjection',
@@ -44,14 +68,17 @@ $arguments = @(
     "-abslog=$log",
     '-unattended', '-nop4', '-nosplash', '-FullStdOutLogOutput'
 )
+if ($paired) { $arguments += @("-SavedWorldResult=$world", "-RealizationProfile=$profile") }
 $arguments += Get-ProjectWorldExecutionEnvelopeArguments -Rendering Required
 Assert-ProjectWorldExecutionEnvelope -Rendering Required -Arguments $arguments
-& $editor @arguments *> ([System.IO.Path]::ChangeExtension($result, '.console.log'))
+& $editor @arguments *> $console
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $result -PathType Leaf)) {
     throw "Terrain projection commandlet rejected; see $log"
 }
 $receipt = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
 if ([string]$receipt.status -cne 'accepted' -or
+    [string]$receipt.compile_result_sha256 -cne $digestBefore -or
+    (Get-FileHash -LiteralPath $compile -Algorithm SHA256).Hash -ne $digestBefore -or
     [string]$receipt.schema -cne 'project-world-mesh-terrain-audit:v2' -or
     [string]$receipt.map -cne $Map -or
     [string]$receipt.terrain_projection_sha256 -notmatch '^[a-f0-9]{64}$') {
@@ -80,5 +107,12 @@ try { $digest = ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-'
 finally { $sha.Dispose() }
 if ($digest -cne [string]$receipt.terrain_projection_sha256) {
     throw "Terrain projection digest disagrees with its records: $result"
+}
+if ($paired) {
+    if ((Get-FileHash -LiteralPath $profile -Algorithm SHA256).Hash -cne $profileBefore) {
+        throw 'Realization profile changed during saved projection.'
+    }
+    . (Join-Path $scriptDirectory 'saved_world_receipt.ps1')
+    Assert-ProjectSavedWorldReceipt -Result $world -Map $Map
 }
 Write-Host "[TerrainProjection] accepted map=$Map base=$baseCount sections=$sectionCount sha256=$digest receipt=$result"

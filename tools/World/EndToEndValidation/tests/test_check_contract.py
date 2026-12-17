@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
-import tempfile
-import unittest
 import sys
+import tempfile
+import threading
+import unittest
 from pathlib import Path
 from unittest import mock
 
@@ -14,11 +15,63 @@ sys.path.insert(0, str(REPO_ROOT / "tools"))
 from World.EndToEndValidation.app import checks
 from World.EndToEndValidation.app.checks import common_contract_hash
 from World.EndToEndValidation.app.contracts import ValidationFailure
-from World.EndToEndValidation.app.profile_inputs import ProfileInputError, profile_input_contract
+from World.EndToEndValidation.app.profile_inputs import ProfileInputError, _object_definition_inputs, profile_input_contract
 from World.EndToEndValidation.tests import proof_input_fixture as proof_fixture
 
 
 class CommonCheckContractTests(unittest.TestCase):
+    def test_contract_matching_requires_whole_path_components(self):
+        from World.EndToEndValidation.app.contract_inputs import covers_module_directory, is_shared_contract_path
+
+        root = "Plugins/World/ProjectWorld/Source"
+        self.assertTrue(covers_module_directory(root))
+        self.assertTrue(is_shared_contract_path(root.replace("/", "\\") + "\\Module\\Owner.CPP"))
+        self.assertFalse(covers_module_directory(root + "Extra"))
+        self.assertFalse(is_shared_contract_path(root + "Extra/Owner.cpp"))
+        data = "Plugins/World/ProjectWorldTestData/Data/"
+        self.assertTrue(is_shared_contract_path(data + "MyManifests/a.json"))
+        self.assertFalse(is_shared_contract_path(data + "Manifests/a.json"))
+
+    def test_owner_discovery_stops_at_plugin_boundaries_and_detects_new_peers(self):
+        from World.EndToEndValidation.app.profile_inputs import _authored_package_inputs
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            overlay = self._write(root, "overlay.json", b'{"world_data_plugin":"ProjectFixture"}')
+            self._write(root, "Plugins/Category/Owner/ProjectFixture.uplugin")
+            self._write(root, "Plugins/Other/Other.uplugin")
+            self._write(root, "Plugins/Other/Data/Copy/ProjectFixture.uplugin")
+            self._write(root, "Plugins/More/cOnTeNt/Decoy/ProjectFixture.uplugin")
+            self._write(root, "Plugins/Category/Decoy.UPLUGIN")
+            self.assertEqual(set(), _authored_package_inputs(root, {overlay}))
+            extra = self._write(root, "Plugins/Category/Owner/Extra.uplugin")
+            with self.assertRaises(ProfileInputError):
+                _authored_package_inputs(root, {overlay})
+            extra.unlink()
+            self._write(root, "Plugins/More/Category/Peer/ProjectFixture.uplugin")
+            with self.assertRaises(ProfileInputError):
+                _authored_package_inputs(root, {overlay})
+
+    def test_gameplay_input_requires_the_published_native_object_class(self) -> None:
+        parent = REPO_ROOT / "tmp/world/check_contract_test"
+        parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as directory:
+            root = Path(directory)
+            manifest = root / "Plugins/Resources/ProjectObject/Data/Manifests/public_generated_definitions.json"
+            manifest.parent.mkdir(parents=True)
+            source, artifact = root / "object.json", root / "object.uasset"
+            source.write_text('{"id":"Bottle"}', encoding="ascii")
+            artifact.write_bytes(b"fixture")
+            asset = {"asset_class": "/Script/ProjectObject.ObjectDefinition", "source_path": source.name,
+                     "artifact_path": artifact.name}
+            objects = {"ObjectDefinition:Bottle"}
+            manifest.write_text(json.dumps({"assets": [asset]}), encoding="ascii")
+            self.assertEqual({manifest, source, artifact}, _object_definition_inputs(root, objects))
+            asset["asset_class"] = "/Script/Other.ObjectDefinition"
+            manifest.write_text(json.dumps({"assets": [asset]}), encoding="ascii")
+            with self.assertRaisesRegex(ProfileInputError, "unpublished"):
+                _object_definition_inputs(root, objects)
+
     def test_compiled_process_owner_changes_invalidate_common_evidence(self) -> None:
         parent = REPO_ROOT / 'tmp/world/check_contract_test/process-owner'
         parent.mkdir(parents=True, exist_ok=True)
@@ -69,13 +122,72 @@ class CommonCheckContractTests(unittest.TestCase):
                 if identifier=='project_water_mesh':self.assertIn('embedded',str(error.exception.details))
                 document['output_revision']=1;path.write_text(json.dumps(document))
 
+    def test_offline_suites_overlap_and_join_before_unreal(self):
+        offline = {"canonical_compilation", "end_to_end_validation", "world_lifecycle_scripts"}
+        order = ["execution_environment", "world_architecture", "source_ingestion",
+                 "canonical_compilation", "end_to_end_validation",
+                 "world_lifecycle_scripts", "twin_realization", "unreal_realization"]
+        for failure in (None, *sorted(offline)):
+            with self.subTest(failure=failure):
+                ready = threading.Barrier(len(offline), timeout=5)
+                finished = set()
+                logs = REPO_ROOT / "tmp/world/check_contract_test/logs"
+
+                def run(stage, command, root):
+                    self.assertEqual(root, logs)
+                    name = stage.removeprefix("test_")
+                    if name in offline:
+                        self.assertTrue(set(order[:3]) <= finished)
+                        ready.wait()
+                        if name == failure:
+                            raise ValidationFailure("stage_failed", "injected", stage=stage)
+                    else:
+                        self.assertEqual(set(order[:order.index(name)]), finished)
+                    finished.add(name)
+                    return 1.0
+
+                with mock.patch.object(checks, "_run", side_effect=run):
+                    if failure:
+                        with self.assertRaises(ValidationFailure) as error:
+                            checks._run_test_suites(logs, "powershell")
+                        self.assertEqual(error.exception.details["stage"], f"test_{failure}")
+                        self.assertEqual(finished, set(order[:3]) | (offline - {failure}))
+                    else:
+                        rows = checks._run_test_suites(logs, "powershell")
+                        self.assertEqual(order, [row["name"] for row in rows])
+                        self.assertEqual([str(logs / f"test_{name}.log") for name in order],
+                                         [row["log"] for row in rows])
+
+    def test_dispatch_cannot_publish_incomplete_coverage(self):
+        required = checks.REQUIRED_TEST_SUITE_NAMES | {"missing"}
+        with mock.patch.object(checks, "REQUIRED_TEST_SUITE_NAMES", required), \
+             mock.patch.object(checks, "_run", return_value=1.0):
+            with self.assertRaises(ValidationFailure) as error:
+                checks._run_test_suites(REPO_ROOT / "tmp/world/check_contract_test/logs", "powershell")
+            self.assertEqual("common_checks_incomplete", error.exception.code)
+
+    def test_receipt_requires_every_suite_exactly_once(self):
+        rows = [{"name": name, "status": "accepted"} for name in sorted(checks.REQUIRED_TEST_SUITE_NAMES)]
+        path = REPO_ROOT / "Saved/Validation/WorldPipeline/fixture/result.json"
+        for invalid in (rows[:-1], [*rows, rows[0]], [*rows, {"name": "extra", "status": "failed"}]):
+            receipt = {"status": "accepted", "profile_id": "common_checks", "operation_id": "fixture",
+                       "evidence": {"test_suites": invalid, "common_contract_sha256": "same", "environment": {}}}
+            with self.subTest(suites=invalid), mock.patch.object(checks, "read_json", return_value=receipt), \
+                 mock.patch.object(checks, "validate_against"), mock.patch.object(checks, "file_hash"), \
+                 mock.patch.object(checks, "common_contract_hash", return_value="same"):
+                with self.assertRaises(ValidationFailure) as error:
+                    checks.load_common_checks(path)
+                self.assertEqual("common_checks_incomplete", error.exception.code)
+
     def test_twin_verify_is_a_required_common_suite(self) -> None:
         commands: dict[str, list[str]] = {}
         with mock.patch.object(checks, "_run", side_effect=lambda name, command, _: commands.setdefault(name, command) or 0):
             checks._run_test_suites(REPO_ROOT / "tmp/world/check_contract_test", "powershell")
         self.assertIn("twin_realization", checks.REQUIRED_TEST_SUITE_NAMES)
         self.assertIn("verify_twin_realization.ps1", commands["test_twin_realization"][-1])
-        self.assertEqual(["-t", "tools"], commands["test_canonical_compilation"][-2:])
+        for stage, owner in (("canonical_compilation", "CanonicalCompilation"),
+                             ("end_to_end_validation", "EndToEndValidation")):
+            self.assertEqual([sys.executable, "tools/World/tests/run_suite.py", owner], commands["test_" + stage])
         self.assertEqual(["-t", "tools"], commands["test_source_ingestion"][-2:])
         self.assertLess(list(commands).index("test_world_architecture"), list(commands).index("test_canonical_compilation"))
         native = commands["test_unreal_realization"]

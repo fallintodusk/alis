@@ -1,6 +1,7 @@
 """Whole-field affine certificates reject missing creases and balanced overlap/hole errors."""
 from copy import deepcopy
 from fractions import Fraction
+import math
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -19,6 +20,27 @@ def fixture():
 
 
 class AffineCertificateTests(unittest.TestCase):
+    def test_touching_pieces_keep_boundary_heights_and_work_without_reclipping(self):
+        a, b, c, m = [0, 0, 0], [3, 0, 0], [0, 3, 0], [1, 2, 0]
+        # The two pieces share a diagonal, and a raised third face touches only the base.
+        reference = [[a, b, m], [a, c, m], [[0, 0, 10], [3, 0, 10], [1, -2, 10]]]
+        with patch.object(affine, '_overlap', wraps=affine._overlap) as overlap:
+            measured = affine.measure_affine_cover(reference, [[a, b, c]], maximum_work=4)
+        self.assertEqual(measured['maximum_height_error_upper_m'], math.nextafter(10., math.inf))
+        self.assertEqual(measured['overlap_vertex_tests'], 8)
+        self.assertEqual(measured['reference_piece_pair_tests'], 1)
+        self.assertEqual(measured['work_count'], 4)
+        self.assertEqual(overlap.call_count, 3)
+        with self.assertRaisesRegex(ExecutionEnvironmentError, 'work capacity'):
+            affine.measure_affine_cover(reference, [[a, b, c]], maximum_work=3)
+
+    def test_non_binary_intersection_on_a_thin_binary_grid(self):
+        # In unit coordinates the crease x=y meets x+2y=1 at (1/3, 1/3).
+        right, top = math.nextafter(1., math.inf), 2 * math.ulp(0.)
+        a, b, c, d = [1., 0, 0], [right, 0, 1], [right, top, 0], [1., top, 1]
+        measured = affine.measure_affine_cover([[a, b, c], [a, c, d]], [[a, b, [1., top/2, .5]]])
+        self.assertEqual(measured['maximum_height_error_upper_m'], math.nextafter(2/3, math.inf))
+
     def test_disjoint_piece_boxes_skip_clipping_without_skipping_work_accounting(self):
         reference = []
         for x in range(32):

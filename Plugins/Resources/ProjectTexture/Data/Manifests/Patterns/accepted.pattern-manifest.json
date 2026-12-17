@@ -12,10 +12,10 @@
 			"compiler_version": "8",
 			"output_contract": "aggregate_signals_normal_v1",
 			"output_object_path": "/ProjectTexture/Patterns/Aggregate/DA_ProjectConcreteAggregate.RT_ProjectConcreteSignals",
-			"semantic_identity": "7fe5f093b722ded69455d80e5c6fa1ef21a461343aabc55a3d6177120e3f2698",
-			"package_sha256": "b8df2779bb3ef9f1e0c912ffaf549cd42e805cb6b82643b38d260a84d5222afb",
+			"semantic_identity": "f5a73c9acdc5d7beb06f55d2cd1e25302bb0e13596e69018d5ecc74ed7870dfc",
+			"package_sha256": "790d414f41906c99c34e470a787b8390463b822f7cdea58917203ec9957df6a8",
 			"compiler_fingerprint": "96d1f6f9a9141971897098f8a8032a2e50211b9bb915ef57e36d762f62bdce55",
-			"engine_compatibility": "5.8"
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Aggregate/project_road_aggregate.pattern.json",
@@ -27,10 +27,10 @@
 			"compiler_version": "8",
 			"output_contract": "aggregate_signals_normal_v1",
 			"output_object_path": "/ProjectTexture/Patterns/Aggregate/DA_ProjectRoadAggregate.RT_ProjectRoadSignals",
-			"semantic_identity": "c0be421c57d3a5d87e43d3b9634048461bc9677977446bf6d344b92d7a6f04e7",
-			"package_sha256": "9220edfa256559d5ad71928d0e5d1e8e4c00140867cae9cf181964cd2b0ddc12",
+			"semantic_identity": "9244a6eb62ff820100e750252bc08bd22b3260aa3b1ce72d1177fd21cb088ad1",
+			"package_sha256": "b34b4ebe7b3ec0e903aef7f36767e66f1cd0d6b42653083041f8ee39ff339182",
 			"compiler_fingerprint": "96d1f6f9a9141971897098f8a8032a2e50211b9bb915ef57e36d762f62bdce55",
-			"engine_compatibility": "5.8"
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Ground/project_ground_compacted.pattern.json",
@@ -42,10 +42,10 @@
 			"compiler_version": "9",
 			"output_contract": "soil_structure_normal_masks_v1",
 			"output_object_path": "/ProjectTexture/Patterns/Ground/DA_ProjectGroundCompacted.RT_ProjectGroundStructure",
-			"semantic_identity": "43c76876aa81d8882002a9468a2ad2e4625da6dd7af1d86ac559f0f68f127d30",
-			"package_sha256": "5560ae3d0082ade293018ad60a2b3a06f486d4a05437364eb9f208ab22824320",
+			"semantic_identity": "1ef1b872a81b3712337e5e8f9f033390ab514eb5ef9cedb5260baed6b7247720",
+			"package_sha256": "9ff8f2160d7450400999c164ce5638a33113e1ad0b8f26204356b7ea440a7a48",
 			"compiler_fingerprint": "96d1f6f9a9141971897098f8a8032a2e50211b9bb915ef57e36d762f62bdce55",
-			"engine_compatibility": "5.8"
+			"engine_compatibility": "5.9"
 		},
 		{
 			"recipe_path": "Terrain/project_terrain_structure.pattern.json",
@@ -57,10 +57,10 @@
 			"compiler_version": "5",
 			"output_contract": "surface_structure_rgb_v1",
 			"output_object_path": "/ProjectTexture/Patterns/Terrain/DA_ProjectTerrainStructureCatalog.RT_ProjectTerrainStructure",
-			"semantic_identity": "99c82ca2da7a8e6aa34a2680023b8a29b7cfbf4b03c4fdccecd579688f7451d6",
-			"package_sha256": "b1a188d4303887e062e797ad2c95f2955df49595007c5d2fc2c6772f054cfe91",
+			"semantic_identity": "63821fa46dec6231074b8d0756ece6e4590d15583266fc0bc8f57a89125d6208",
+			"package_sha256": "8c1e818c2c2e3d2e9cd96734909c7b033e05771edffb11982d0b0fb7371f253f",
 			"compiler_fingerprint": "96d1f6f9a9141971897098f8a8032a2e50211b9bb915ef57e36d762f62bdce55",
-			"engine_compatibility": "5.8"
+			"engine_compatibility": "5.9"
 		}
 	]
 }

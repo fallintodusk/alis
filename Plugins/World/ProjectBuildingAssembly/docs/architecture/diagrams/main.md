@@ -5,6 +5,7 @@ flowchart LR
     Canonical[ProjectWorld canonical feature and final Terrain] -->|public volume and triangle support| Adapter[World building adapter]
     Authored[Authored overlays] -->|protected selections| Adapter
     Adapter -->|post-classification selected exclusion| Massing[Existing massing builder]
+    Object[ProjectObject concrete design] -->|read-only design snapshot| Assembly
     Resources[ProjectMesh accepted modules] -->|static mesh references| Assembly
     Kit[Original kit contract] -->|dimensions and provenance| Assembly[Building assembly module]
     Adapter -->|qualified rectangle and support envelope| Assembly

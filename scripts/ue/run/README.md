@@ -12,26 +12,14 @@ root and the configured launcher engine; it has no machine-local project path.
 Use when:
 - you want a quick local editor start command
 - you are validating that the project opens with the configured engine
-- an agent needs a live editor for MCP inspection or supervised control
-
-From an agent PowerShell session, start it in the background without a visible
-editor window or foreground activation. Native offscreen rendering keeps the
-normal RHI available for viewport screenshots; do not substitute `-NullRHI`:
-
-```powershell
-Start-Process -FilePath "cmd.exe" `
-  -ArgumentList '/c scripts\ue\run\run_editor.bat -RenderOffScreen -unattended -NoSplash -ModelContextProtocolStartServer' `
-  -WorkingDirectory (Get-Location) `
-  -WindowStyle Hidden
-```
 
 For an existing territory, put its map package immediately after
 `run_editor.bat`, before the engine flags. The wrapper forwards those arguments
-unchanged. Omit the offscreen flags for an operator's interactive editor.
+unchanged.
 
-A process appearing is not a readiness proof. For MCP work, follow the
-engine-initialization and loopback-listener checks in
-[mcp_editor_control.md](../../../docs/ue_engine/mcp_editor_control.md).
+Agents use the [shared offscreen editor](../../../docs/testing/automation.md#plan-the-editor-batch)
+for automation. [MCP inspection and supervised control](../../../docs/ue_engine/mcp_editor_control.md#agent-owned-startup-and-recovery)
+can use that same process.
 
 ## Notes
 

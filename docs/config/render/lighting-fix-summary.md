@@ -223,7 +223,6 @@ r.AmbientOcclusionIntensity 0.3
 1. In DefaultEngine.ini change:
    ```ini
    r.Shadow.Virtual.SMRT.RayCountDirectional=4  ; was 8
-   r.Lumen.ScreenProbeGather.Quality=1          ; was 2
    ```
 2. Restart editor
 

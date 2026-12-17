@@ -30,8 +30,8 @@ scripts/ue/build/build.bat AlisEditor Win64 DebugGame
 # Build Game (Shipping)
 scripts/ue/build/build.bat Alis Win64 Shipping
 
-# Fast module rebuild (<5 min)
-scripts/ue/build/rebuild_module_safe.ps1 -ModuleName ProjectMenuUI
+# Single module with the editor closed
+scripts/ue/build/rebuild_module_safe.ps1 -ModuleName ProjectWorldEditor
 ```
 
 ### Engine selection
@@ -91,42 +91,40 @@ $project = (Resolve-Path .\Alis.uproject).Path
 
 ## Fast Iteration Techniques
 
-### Module-Only Rebuild (5-10 min)
-Rebuild single module instead of entire project:
+### Incremental cook diagnostics
 
-```powershell
-scripts/ue/build/rebuild_module_safe.ps1 -ModuleName ProjectMenuUI
-```
+Reuse unchanged cooked content when possible. For a local Win64 cook
+comparison, reserve [exclusive access](../testing/automation.md#plan-the-editor-batch)
+and use the configured Launcher editor. Keep the platform, map list, plugin
+selection and `-NoAssetRegistryCache` fixed unless testing one of those inputs.
 
-**When to use:**
-- Changed code in single plugin module
-- Want quick compile feedback
-- Testing C++ changes without full rebuild
+Use both a dedicated `-ZenStoreProject=<unique-local-id>` and a disposable
+`-OutputDir=<repo>/tmp/<run>/Cooked/[Platform]` for the whole comparison.
+The output directory alone does not isolate the Zen operation log. Use
+`-zenstore -ForceRecook` on the Cook commandlet to establish a reference,
+then `-zenstore -iterate` to measure reuse. Confirm the log reports enabled
+incremental cook dependencies, an incremental cook and package skip counts.
+Measure launch through exit separately from staging.
 
-**Modules available:**
-- `ProjectCore`, `ProjectBoot`, `ProjectLoading`, `ProjectSession`
-- `ProjectData`, `ProjectContentPacks`, `ProjectGameFeatures`
-- `ProjectUI`, `ProjectMenuUI`, `ProjectMenuUITests`
-- `Alis` (main game module)
+For changes to dependency handling, run
+[`-IncrementalValidate`](https://dev.epicgames.com/documentation/unreal-engine/cplusplus-cooking-development-reference)
+on the incremental inputs and check for false skips. Compare the changed
+package set with a fresh cook, including removals. Check `AssetRegistry.bin`
+for runtime membership. UE can retain previous entries in
+`DevelopmentAssetRegistry.bin` for incremental work. Use a fresh cook when
+validating development metadata after removing a root. Keep the release
+cook, IoStore checks and packaged runtime evidence independent.
 
-### Hot Reload (30 sec - 2 min)
-Compile C++ changes while editor is running:
+### C++ iteration
 
-1. Make C++ changes
-2. In editor: `Ctrl+Alt+F11` or click "Compile" button
-3. Wait for compile + reload
+For automated tests, [plan one offscreen session](../testing/automation.md#plan-the-editor-batch).
+The [development loop](../testing/automation.md#exact-development-loop) covers
+Live Coding for function bodies and when to restart the editor.
 
-**Limitations:**
-- Can't change class layouts (new members, inheritance)
-- May cause editor instability on complex changes
-- Recommend full rebuild for structural changes
-
-### Live Coding (Experimental)
-Unreal Engine Live Coding (may be unstable):
-
-```bash
-# Enable in editor: Edit -> Editor Preferences -> General -> Live Coding
-```
+For a compile check confined to one module, use the [module command](#via-scripts-recommended)
+with the name from its `<Module>.Build.cs` file. When a public interface
+changes, [build AlisEditor incrementally](../../scripts/ue/standalone/build.ps1)
+so UnrealBuildTool checks affected consumers too.
 
 ---
 
@@ -205,7 +203,7 @@ Note: Some echoed commands may show a stylized `C:` glyph when printed from WSL;
  **Resolution:**
  1. Run fast validation: `scripts/ue/check/validate_uht.bat`.
  2. Check reflection macros (UCLASS, UPROPERTY, UFUNCTION).
- 3. Verify API export macros are UPPERCASE: `PROJECTMENUCORE_API`.
+ 3. Check [module export macros](../architecture/conventions.md#api-macros).
  
  **Linker Errors:**
  ```
@@ -223,42 +221,26 @@ Note: Some echoed commands may show a stylized `C:` glyph when printed from WSL;
    4. API macro: `<NAME>_API` (UPPERCASE).
  
  ### Build Fails: "Cannot open file 'UnrealEditor-Alis.lib'"
- **Cause:** Linker can't find intermediate library
- 
- **Fix:**
- ```bash
- # Clean intermediate files
- rm -rf Intermediate/ Binaries/
- 
- # Regenerate project files
- Right-click Alis.uproject -> "Generate Visual Studio project files"
- 
- # Full rebuild
- scripts/ue/build/build.bat AlisEditor Win64 Development
- ```
+ Check the first build failure and confirm the target and configuration.
+ If a module build needs a missing library, close the editor and build
+ the [editor target](#via-scripts-recommended) to include its prerequisites.
+ Preserve the build intermediates for incremental compilation.
  
  ### Build Fails: "API macro not found"
  **Cause:** Module API macro missing or wrong case
  
  **Fix:**
- 1. Check module's main .h file for `<MODULE>_API` macro
- 2. Ensure UPPERCASE: `PROJECTMENUCORE_API`, not `ProjectMenuCore_API`
- 3. Verify module listed in `.Build.cs` dependencies
+ Check the [generated API macro](../architecture/conventions.md#api-macros)
+ against the module name, for example `PROJECTWORLDEDITOR_API`.
+ Verify the consumer declares the dependency in its `.Build.cs` file.
  
- See: [docs/architecture/conventions.md#api-macros](../architecture/conventions.md#api-macros)
- 
- ### Build Slow (>30 min)
- **Causes:** Full rebuild, many modules, low RAM
- 
- **Optimizations:**
- ```bash
- # Use module-only rebuild
- scripts/ue/build/rebuild_module_safe.ps1 -ModuleName <Module>
- 
- # Increase parallel jobs (if 16+ GB RAM)
- # Edit: Engine/Config/ConsoleVariables.ini
- # Add: r.XGEShaderCompile=1
- ```
+### Slow C++ builds
+
+Check the UnrealBuildTool log for the executor, compile and link actions,
+and any memory limit on concurrency. Compare the same target and change
+with a warm cache. Record total wall time separately from executor time.
+The [project build configuration](../../scripts/config/BuildConfiguration.xml)
+owns memory and parallelism limits. Keep the engine installation unchanged.
  
  ### "UE path not found"
  **Cause:** the configured Unreal Engine is not detected
@@ -281,18 +263,11 @@ Note: Some echoed commands may show a stylized `C:` glyph when printed from WSL;
 
 ## Build Artifacts
 
-**Binaries:** `Binaries/Win64/`
-- `UnrealEditor-Alis.dll` - Main game module
-- `UnrealEditor-ProjectCore.dll` - Core plugin
-- `UnrealEditor-ProjectMenuUI.dll` - Menu UI plugin
-- (etc. for each module)
+The main editor module builds to `Binaries/Win64/UnrealEditor-Alis.dll`.
+Plugin editor binaries live under `<Plugin>/Binaries/Win64/`.
 
-**Intermediate:** `Intermediate/Build/Win64/`
-- Object files, generated headers
-- **Safe to delete** for clean rebuild
-
-**Saved:** `Saved/Logs/`
-- Build logs: `Alis.log`
+UnrealBuildTool reuses object files and generated headers in `Intermediate/Build/`.
+Use the build output to locate its log. The editor writes `Saved/Logs/Alis.log`.
 
 ---
 
@@ -310,8 +285,4 @@ build, test, and package commands remain with their local owners.
 **Module rebuild:** `scripts/ue/build/rebuild_module_safe.ps1`
 **Validation:** `scripts/ue/check/validate_*.bat`
 
-**Build time estimates:**
-- Full editor build: 15-30 min (first time), 5-15 min (incremental)
-- Module rebuild: 2-5 min
-- Hot reload: 30 sec - 2 min
-- Validation (no build): 30 sec - 5 min
+For timing comparisons, follow the [measurement guidance](#slow-c-builds).

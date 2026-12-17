@@ -17,6 +17,7 @@
 		}
 	],
 	"Plugins": [
+		{ "Name": "MotionMatching", "Enabled": true, "Optional": true },
 		{
 			"Name": "ProjectCore",
 			"Enabled": true

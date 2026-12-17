@@ -1,21 +1,16 @@
+#include "Tests/ProjectWorldBuildingFixture.h"
 #include "ProjectWorldBuildingAssembly.h"
 #include "ProjectWorldCanonicalBundle.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "ProjectWorldAuthoredOverlay.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/SceneCaptureComponent2D.h"
-#include "Engine/DirectionalLight.h"
-#include "Engine/SceneCapture2D.h"
-#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Materials/Material.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshResources.h"
-#include "PhysicsEngine/BodySetup.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -28,8 +23,6 @@
 #include "Editor.h"
 #include "PackageTools.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "ImageUtils.h"
-#include "RenderingThread.h"
 #include "EngineUtils.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -69,100 +62,7 @@ namespace
         }
         return Text;
     }
-    UStaticMesh* Mesh(UObject* Outer,FMeshDescription& Description,UMaterialInterface* Material)
-    {
-        auto* M=NewObject<UStaticMesh>(Outer);M->GetStaticMaterials().Add(FStaticMaterial(Material));
-        UStaticMesh::FBuildMeshDescriptionsParams P;P.bAllowCpuAccess=true;P.bBuildSimpleCollision=false;
-        if (!M->BuildFromMeshDescriptions({&Description},P)) return nullptr;
-        if (!M->GetBodySetup()) M->CreateBodySetup();M->GetBodySetup()->CollisionTraceFlag=CTF_UseComplexAsSimple;
-        M->GetBodySetup()->bDoubleSidedGeometry=true;M->GetBodySetup()->CreatePhysicsMeshes();return M;
-    }
-    UStaticMeshComponent* Put(UWorld& W,FMeshDescription& D,const FVector& Origin,UMaterialInterface* Material,const TCHAR* Name)
-    {
-        FActorSpawnParameters P;P.Name=FName(Name);auto* A=W.SpawnActor<AActor>(P);
-        auto* C=NewObject<UStaticMeshComponent>(A);A->AddInstanceComponent(C);A->SetRootComponent(C);
-        C->SetStaticMesh(Mesh(A,D,Material));C->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-        C->RegisterComponent();A->SetActorLocation(Origin);return C;
-    }
-    FMeshDescription GroundMesh(const FProjectWorldCanonicalCell& Cell,const FBox2D& Bounds,
-        const FProjectWorldCanonicalBundle& Bundle,const FVector& Origin,FString& Error)
-    {
-        FMeshDescription D;FStaticMeshAttributes A(D);A.Register();A.GetVertexInstanceUVs().SetNumChannels(1);
-        const auto G=D.CreatePolygonGroup();auto P=A.GetVertexPositions();auto N=A.GetVertexInstanceNormals();auto UV=A.GetVertexInstanceUVs();
-        TArray<FProjectWorldSurfaceTriangle> Triangles;
-        if (!ProjectWorldTerrainSurface::Triangles(Cell,Bounds,Triangles,Error)) return D;
-        for (const auto& T : Triangles)
-        {
-            TArray<FVertexInstanceID> Instances;
-            // Canonical northing is mirrored in Unreal Y.
-            for (int Index : {0,2,1})
-            {
-                const auto V=D.CreateVertex();P[V]=FVector3f(FProjectWorldCanonicalLoader::CanonicalToUnreal(Bundle,T.Points[Index])-Origin);
-                const auto I=D.CreateVertexInstance(V);N[I]=FVector3f(0,0,1);UV.Set(I,0,FVector2f::ZeroVector);Instances.Add(I);
-            }
-            D.CreatePolygon(G,Instances);
-        }
-        return D;
-    }
-    bool Capture(UWorld& W,const AActor& Building,const FVector& Target,const FString& Path,FJsonObject& Evidence)
-    {
-        FActorSpawnParameters P;P.ObjectFlags=RF_Transient;
-        const FVector Eye=Target+Building.GetActorQuat().RotateVector(FVector(-2000,-2200,1600));
-        auto* Camera=W.SpawnActor<ASceneCapture2D>(Eye,(Target-Eye).Rotation(),P);
-        auto* Light=W.SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-45,-30,0),P);
-        if (!Camera || !Light) return false;
-        ON_SCOPE_EXIT {W.DestroyActor(Camera);W.DestroyActor(Light);};
-        const FVector SpawnDirection=Light->GetActorForwardVector();
-        Evidence.SetStringField(TEXT("spawn_light_direction"),SpawnDirection.ToString());
-        // Spawn composes the native light root's default pitch with the supplied transform.
-        Light->SetActorRotation(FRotator(-45,-30,0));
-        const FVector Intended=FRotator(-45,-30,0).Vector();
-        Evidence.SetStringField(TEXT("actual_light_direction"),Light->GetActorForwardVector().ToString());
-        if (!Light->GetActorForwardVector().Equals(Intended,1.e-8)) return false;
-        Light->GetLightComponent()->SetMobility(EComponentMobility::Movable);Light->GetLightComponent()->SetIntensity(10);
-        auto* C=Camera->GetCaptureComponent2D();auto* RT=NewObject<UTextureRenderTarget2D>(Camera);
-        RT->RenderTargetFormat=RTF_RGBA8;RT->InitAutoFormat(960,640);RT->UpdateResourceImmediate(true);
-        C->TextureTarget=RT;C->bCaptureEveryFrame=false;C->bCaptureOnMovement=false;C->CaptureSource=SCS_FinalColorLDR;
-        C->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
-        TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(&Building);
-        for (auto* Part : Parts) C->ShowOnlyComponent(Part);
-        W.UpdateWorldComponents(false,false);W.SendAllEndOfFrameUpdates();FlushRenderingCommands();
-        for (int I=0;I<4;++I) {C->CaptureScene();FlushRenderingCommands();}
-        TArray<FColor> Pixels;TArray64<uint8> PNG;
-        if (!RT->GameThread_GetRenderTargetResource()->ReadPixels(Pixels)) return false;
-        FImageUtils::PNGCompressImageArray(960,640,Pixels,PNG);
-        if (!FFileHelper::SaveArrayToFile(PNG,*(FPaths::GetPath(Path)/TEXT("original-lighting.png")))) return false;
-        C->ShowOnlyComponents.Empty();C->CaptureScene();FlushRenderingCommands();TArray<FColor> Empty;
-        if (!RT->GameThread_GetRenderTargetResource()->ReadPixels(Empty) || Empty.Num()!=Pixels.Num()) return false;
-        int Different=0;for (int I=0;I<Pixels.Num();++I) Different+=Pixels[I]!=Empty[I];
-        if (Different<1000) return false;
-        // Base color separates missing geometry from the isolated scene's lighting.
-        C->CaptureSource=SCS_BaseColor;C->CaptureScene();FlushRenderingCommands();
-        TArray<FColor> EmptyBase;if (!RT->GameThread_GetRenderTargetResource()->ReadPixels(EmptyBase)) return false;
-        auto PartEvidence=MakeShared<FJsonObject>();
-        for (auto* Part : Parts)
-        {
-            C->ShowOnlyComponents.Empty();C->ShowOnlyComponent(Part);C->CaptureScene();FlushRenderingCommands();
-            TArray<FColor> PartPixels;if (!RT->GameThread_GetRenderTargetResource()->ReadPixels(PartPixels) || PartPixels.Num()!=EmptyBase.Num()) return false;
-            int Visible=0;for (int I=0;I<PartPixels.Num();++I) Visible+=PartPixels[I]!=EmptyBase[I];
-            PartEvidence->SetNumberField(Part->GetName(),Visible);
-            if (Visible<50) return false;
-        }
-        Evidence.SetObjectField(TEXT("base_color_part_pixels"),PartEvidence);
-        C->ShowOnlyComponents.Empty();for (auto* Part : Parts) C->ShowOnlyComponent(Part);
-        C->CaptureScene();FlushRenderingCommands();TArray<FColor> BasePixels;
-        if (!RT->GameThread_GetRenderTargetResource()->ReadPixels(BasePixels)) return false;
-        PNG.Reset();FImageUtils::PNGCompressImageArray(960,640,BasePixels,PNG);
-        if (!FFileHelper::SaveArrayToFile(PNG,*(FPaths::GetPath(Path)/TEXT("geometry.png")))) return false;
-        int Bright=0,Visible=0;
-        for (int I=0;I<Pixels.Num();++I)
-        {Bright+=Pixels[I].R>24 || Pixels[I].G>24 || Pixels[I].B>24;Visible+=BasePixels[I]!=EmptyBase[I];}
-        Evidence.SetNumberField(TEXT("lit_bright_pixels"),Bright);
-        Evidence.SetNumberField(TEXT("base_color_visible_pixels"),Visible);
-        Evidence.SetNumberField(TEXT("empty_control_changed_pixels"),Different);
-        if (Bright<FMath::Max(1000,Visible/2)) return false;
-        PNG.Reset();FImageUtils::PNGCompressImageArray(960,640,Pixels,PNG);return FFileHelper::SaveArrayToFile(PNG,*Path);
-    }
+
 }
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FProjectWorldBuildingAssemblyTest,"Project.World.BuildingAssembly.CanonicalPrototype",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter | EAutomationTestFlags::NonNullRHI)
@@ -236,7 +136,7 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
     GEngine->CreateNewWorldContext(EWorldType::Editor).SetCurrentWorld(World);
     ON_SCOPE_EXIT {if (World) {World->DestroyWorld(false);GEngine->DestroyWorldContext(World);World->RemoveFromRoot();}};
     World->SetFlags(RF_Public|RF_Standalone);UMaterialInterface* Material=UMaterial::GetDefaultMaterial(MD_Surface);
-    auto* Remaining=Put(*World,Prepared.RemainingMassing.MeshDescription,Prepared.RemainingMassing.ActorOrigin,Material,TEXT("UnselectedMassing"));
+    auto* Remaining=ProjectWorldBuildingFixture::Put(*World,Prepared.RemainingMassing.MeshDescription,Prepared.RemainingMassing.ActorOrigin,Material,TEXT("UnselectedMassing"));
     auto* Authored=World->SpawnActor<AActor>();Authored->Tags.Add(TEXT("ProtectedAuthoredControl"));
     Authored->SetActorLocation(Prepared.Transform.GetLocation()+FVector(5000,0,0));const auto AuthoredTransform=Authored->GetActorTransform();
     AActor* Building=nullptr;bool Reused=false;
@@ -269,8 +169,8 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
     if (Changed.Input.SupportSpan>0 && !TestFalse(TEXT("Unsupported support refuses without changing the scene."),ProjectWorldBuildingAssembly::Prepare(Bundle,*Cell,{},Id,Unsupported,Refused,Error))) return false;
     if (!TestTrue(TEXT("Unrelated massing and protected authored actor remain live and unchanged."),IsValid(Remaining) && IsValid(Authored) && Authored->GetActorTransform().Equals(AuthoredTransform))) return false;
     FBox2D GroundBounds(ForceInit);for (const auto& P : Prepared.Footprint) GroundBounds+=P;
-    GroundBounds=GroundBounds.ExpandBy(30);auto Ground=GroundMesh(*Cell,GroundBounds,Bundle,Prepared.Transform.GetLocation(),Error);
-    auto* Terrain=Put(*World,Ground,Prepared.Transform.GetLocation(),Material,TEXT("CanonicalGroundControl"));
+    GroundBounds=GroundBounds.ExpandBy(30);auto Ground=ProjectWorldBuildingFixture::GroundMesh(*Cell,GroundBounds,Bundle,Prepared.Transform.GetLocation(),Error);
+    auto* Terrain=ProjectWorldBuildingFixture::Put(*World,Ground,Prepared.Transform.GetLocation(),Material,TEXT("CanonicalGroundControl"));
     FHitResult Hit;const FVector RoofPoint=Changed.Transform.TransformPosition(FVector(Changed.Input.Width/2,Changed.Input.Depth/2,Changed.Input.Height)*100);
     if (!TestTrue(TEXT("Actual cooked building collision supports its roof."),World->LineTraceSingleByChannel(Hit,RoofPoint+FVector(0,0,200),RoofPoint-FVector(0,0,200),ECC_Visibility) && Hit.GetActor()==Building)) return false;
     FCollisionQueryParams Ignore;Ignore.AddIgnoredActor(Building);Ignore.AddIgnoredActor(Remaining->GetOwner());
@@ -300,7 +200,7 @@ bool FProjectWorldBuildingAssemblyTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Reloaded cooked collision retains actual roof support."),Loaded->LineTraceSingleByChannel(Hit,RoofPoint+FVector(0,0,200),RoofPoint-FVector(0,0,200),ECC_Visibility) && Hit.GetActor()==Building)) return false;
     const FVector Look=ExpectedTransform.TransformPosition(FVector(Changed.Input.Width/2,Changed.Input.Depth/2,Changed.Input.Height/2)*100);
     auto Visual=MakeShared<FJsonObject>();
-    if (!TestTrue(TEXT("All four saved module families render with outward faces; empty geometry refuses."),Capture(*Loaded,*Building,Look,Root/TEXT("building.png"),*Visual))) return false;
+    if (!TestTrue(TEXT("All four saved module families render with outward faces; empty geometry refuses."),ProjectWorldBuildingFixture::Capture(*Loaded,*Building,Look,Root/TEXT("building.png"),*Visual))) return false;
     auto Receipt=MakeShared<FJsonObject>();Receipt->SetStringField(TEXT("feature_id"),Id);Receipt->SetStringField(TEXT("canonical_result_sha256"),D->GetStringField(TEXT("canonical_sha256")));
     Receipt->SetObjectField(TEXT("visual"),Visual);
     Receipt->SetObjectField(TEXT("compiled_unit_volumes_cm3"),Volumes);
@@ -345,13 +245,13 @@ bool FProjectWorldBuildingSavedRenderTest::RunTest(const FString&)
     TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(Building);const auto Bounds=Building->GetComponentsBoundingBox();
     const FString DefaultRoot=Root/TEXT("default"),NeutralRoot=Root/TEXT("neutral");
     IFileManager::Get().MakeDirectory(*DefaultRoot,true);IFileManager::Get().MakeDirectory(*NeutralRoot,true);
-    auto Original=MakeShared<FJsonObject>();const bool OriginalAccepted=Capture(*World,*Building,Bounds.GetCenter(),DefaultRoot/TEXT("building.png"),*Original);
+    auto Original=MakeShared<FJsonObject>();const bool OriginalAccepted=ProjectWorldBuildingFixture::Capture(*World,*Building,Bounds.GetCenter(),DefaultRoot/TEXT("building.png"),*Original);
     Receipt->SetObjectField(TEXT("default_view"),Original);Receipt->SetStringField(TEXT("default_material"),Parts[0]->GetMaterial(0)->GetPathName());
     Receipt->SetStringField(TEXT("default_disposition"),OriginalAccepted ? TEXT("accepted") : TEXT("insufficient_visible_lit_coverage"));
     auto* Neutral=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     if (!TestNotNull(TEXT("Neutral preview references separately installed Engine content."),Neutral)) return false;
     for (auto* Part : Parts) Part->SetMaterial(0,Neutral);
-    auto NeutralEvidence=MakeShared<FJsonObject>();const bool NeutralAccepted=Capture(*World,*Building,Bounds.GetCenter(),NeutralRoot/TEXT("building.png"),*NeutralEvidence);
+    auto NeutralEvidence=MakeShared<FJsonObject>();const bool NeutralAccepted=ProjectWorldBuildingFixture::Capture(*World,*Building,Bounds.GetCenter(),NeutralRoot/TEXT("building.png"),*NeutralEvidence);
     Receipt->SetObjectField(TEXT("neutral_view"),NeutralEvidence);Receipt->SetStringField(TEXT("neutral_material"),Neutral->GetPathName());
     FString Output;FJsonSerializer::Serialize(Receipt,TJsonWriterFactory<>::Create(&Output));FFileHelper::SaveStringToFile(Output,*(Root/TEXT("receipt.json")));
     if (!TestTrue(TEXT("The neutral comparison renders the same saved geometry clearly."),NeutralAccepted)) return false;
@@ -383,7 +283,7 @@ bool FProjectWorldBuildingSavedRenderTest::RunTest(const FString&)
     }
     if (!TestEqual(TEXT("Preview preserves the full instance census."),Count,ExpectedCount)) return false;
     auto Reloaded=MakeShared<FJsonObject>();
-    if (!TestTrue(TEXT("The reloaded neutral candidate renders clearly."),Capture(*World,*Building,Building->GetComponentsBoundingBox().GetCenter(),Root/TEXT("building.png"),*Reloaded))) return false;
+    if (!TestTrue(TEXT("The reloaded neutral candidate renders clearly."),ProjectWorldBuildingFixture::Capture(*World,*Building,Building->GetComponentsBoundingBox().GetCenter(),Root/TEXT("building.png"),*Reloaded))) return false;
     if (!TestTrue(TEXT("The source map remains byte-identical after material comparison and save-as."),FProjectWorldCanonicalLoader::ComputeFileSha256(Filename,Hash) && Hash==D->GetStringField(TEXT("map_sha256")))) return false;
     Receipt->SetObjectField(TEXT("reloaded_view"),Reloaded);Receipt->SetNumberField(TEXT("instances"),Count);
     Receipt->SetStringField(TEXT("candidate_map"),CandidateFile);Receipt->SetStringField(TEXT("candidate_package"),CandidatePackage);

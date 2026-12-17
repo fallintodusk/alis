@@ -2,10 +2,9 @@
 
 ## Boundary
 
-The editor module composes a bounded rectangular building layout and
-realizes it with native instanced Static Mesh components. It places shared ProjectMesh resources in
-the wall, window, floor and roof roles. It does not own
-canonical geography, Terrain modification, massing admission or city publication.
+The runtime module expands an admitted rectangular layout into grouped mesh instances.
+The editor qualifies the kit and the site before World publishes the compact fitted inputs.
+Wall, window, floor and roof roles reference accepted ProjectMesh resources.
 The [standing assembly contract](../decision_record.md) owns the accepted product
 direction and production admission requirements.
 
@@ -19,7 +18,8 @@ planning and realization.
 
 | Part | Owner |
 |---|---|
-| Engine-independent C++20 layout and native realization | [Module](../../Source/ProjectBuildingAssemblyEditor/README.md) |
+| Portable layout and near realization | [Runtime planner](../../Source/ProjectBuildingAssembly/Public/ProjectBuildingAssemblyPlan.h) and [near component](../../Source/ProjectBuildingAssembly/Private/ProjectBuildingProximityComponent.cpp) |
+| Kit qualification and isolated preview | [Editor module](../../Source/ProjectBuildingAssemblyEditor/README.md) |
 | Original procedural test kit and schema | [Data](../../Data/README.md) |
 | Portable and source-bound native verification | [Tests](../../Tests/README.md) |
 
@@ -30,11 +30,16 @@ does not depend on ProjectWorld. Concrete editor composition follows the project
 
 ## Invariants
 
-The layout core has one implementation shared by the host tests and native
-editor module. Its closed dimensions and capacities refuse without a partial
+Runtime, editor and host tests use the same layout implementation.
+Its closed dimensions and capacities refuse without a partial
 plan. Floors meet adjacent walls; a bounded foundation spans the admitted Terrain
-extrema, and the remaining layout stays within the supplied volume. Window
-modules are open frames, not inferred glass or detailed architectural survey.
+extrema. The shell stays within the supplied volume. World checks the full entrance
+approach against mapped obstacles, protected content and final ground. Assembly
+keeps the existing doorway when its measured rise fits the 45 cm walking step.
+For a higher threshold it sizes two treads from the shared floor module if ground,
+grade and instance limits allow. The World producer excludes only admitted sites
+from its massing. A known obstruction keeps that site's massing. Missing required
+evidence stops the operation before publication. Window modules are open frames.
 
 World qualifies a complete inscribed rectangle against the source volume and
 physical Terrain triangles, including total coverage and height extrema. It
@@ -50,10 +55,15 @@ removed. An unowned feature-associated actor refuses replacement.
 
 The World buildings producer can consume this component through its opt-in
 selection contract. World owns selected external actors and remaining blockouts in one layer
-transaction. ProjectMesh owns the shared mesh packages. Assembly validates
-resource references and updates persistent actors; its caller owns
-rollback for updates to external actors. The isolated scene retains its staged
-replacement path. Concrete city/package admission, general footprint decomposition,
+transaction. Each enrolled site exposes a World-owned visual prism and compact
+fitting parameters through the cell feed. Native PCG requests detail at 35 m
+and cleans up past 52.5 m from the site bounds. Assembly loads shared meshes
+on demand and registers transient ISMs. The visible World prism guards entry
+from activation until Assembly confirms the matching revision, render resources
+and query shapes. Occupied detail supplies a footprint-sized activation source
+to World Partition. Once the last pawn leaves, normal proximity cleanup and
+spatial unloading can proceed. ProjectMesh owns the shared mesh packages.
+Concrete city/package admission, general footprint decomposition,
 multivolume buildings and Terrain grading require their own bounded work.
 
 The current kit reader deliberately qualifies the original test kit against a
@@ -76,8 +86,6 @@ Neither is an alternate Mesh Terrain writer here. A future generator needing
 Terrain adaptation must submit qualified intent to the existing canonical owner,
 then consume the resulting final support. This prototype instead reports a bounded
 support refusal; it provides no influence API or hidden correction loop.
-Epic's current documentation may target a newer engine than the project; examples
-and experimental PCG capabilities must be qualified against the actual installed
-engine before adoption. [PCG shape grammar](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-shape-grammar-with-pcg-in-unreal-engine)
-is an available future composition frontend; this bounded layout proof does not
-require a graph asset or a general grammar engine.
+The [UE 5.9 facade comparison](../../Tests/README.md#native-pcg-facade-comparison)
+qualifies native PCG shape grammar against the planner's occupied facade runs.
+Persistent editor realization uses the direct instancing path.

@@ -2,6 +2,8 @@
 // License terms: see repository root LICENSE.
 
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCanonicalCellDocuments.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ProjectWorldCivilGrade.h"
 #include "ProjectWorldRoadContractParsing.h"
 #include "ProjectWorldCanonicalRefinement.h"
@@ -13,60 +15,10 @@
 #include "ProjectWorldVerticalProvenanceParsing.h"
 
 #include "Dom/JsonObject.h"
-#include "HAL/PlatformFileManager.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 
 namespace ProjectWorldCanonical
 {
-	struct FOutputDescriptor
-	{
-		FString Kind;
-		FString Path;
-		FString Sha256;
-		int64 ByteSize = 0;
-	};
-
-	void Reject(
-		FProjectWorldCanonicalValidation& Validation,
-		const TCHAR* Code,
-		const FString& Message,
-		const FString& Detail = FString())
-	{
-		if (!Validation.ErrorCode.IsEmpty())
-		{
-			return;
-		}
-
-		Validation.ErrorCode = Code;
-		Validation.Message = Message;
-		Validation.Detail = Detail;
-	}
-
-	bool LoadJsonObject(
-		const FString& Path,
-		TSharedPtr<FJsonObject>& OutObject,
-		FProjectWorldCanonicalValidation& Validation)
-	{
-		FString Text;
-		if (!FFileHelper::LoadFileToString(Text, *Path))
-		{
-			Reject(Validation, TEXT("input-read"), TEXT("Cannot read canonical JSON."), Path);
-			return false;
-		}
-
-		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
-		if (!FJsonSerializer::Deserialize(Reader, OutObject) || !OutObject.IsValid())
-		{
-			Reject(Validation, TEXT("invalid-json"), TEXT("Canonical JSON is malformed."), Path);
-			return false;
-		}
-
-		return true;
-	}
-
 	bool RequireString(
 		const TSharedPtr<FJsonObject>& Object,
 		const TCHAR* Field,
@@ -283,6 +235,7 @@ bool FProjectWorldCanonicalLoader::Load(
 	FProjectWorldCanonicalValidation& OutValidation)
 {
 	using namespace ProjectWorldCanonical;
+	TRACE_CPUPROFILER_EVENT_SCOPE(ProjectWorld_LoadCanonical);
 	OutBundle = FProjectWorldCanonicalBundle();
 	OutValidation = FProjectWorldCanonicalValidation();
 	OutBundle.CompileResultPath = FPaths::ConvertRelativePathToFull(CompileResultPath);
@@ -330,37 +283,9 @@ bool FProjectWorldCanonicalLoader::Load(
 		return false;
 	}
 
-	for (const TSharedPtr<FJsonValue>& OutputValue : *Outputs)
+	if (!VerifyOutputs(OutputRoot, *Outputs, bRefinement, Descriptors, OutValidation))
 	{
-		const TSharedPtr<FJsonObject>* OutputPtr = nullptr;
-		FOutputDescriptor Descriptor;
-		double Bytes=0;
-		if (!OutputValue->TryGetObject(OutputPtr) || OutputPtr == nullptr ||
-			!RequireString(*OutputPtr, TEXT("kind"), Descriptor.Kind, OutValidation) ||
-			!RequireString(*OutputPtr, TEXT("path"), Descriptor.Path, OutValidation) ||
-			!RequireString(*OutputPtr, TEXT("sha256"), Descriptor.Sha256, OutValidation) ||
-			!(*OutputPtr)->HasTypedField<EJson::Number>(TEXT("byte_size")) ||
-			!(*OutputPtr)->TryGetNumberField(TEXT("byte_size"),Bytes) || !FMath::IsFinite(Bytes) ||
-			Bytes<=0 || Bytes>=static_cast<double>(MAX_int64) || Bytes!=FMath::FloorToDouble(Bytes) ||
-			(Descriptor.Kind != TEXT("compiler_document") && !(bRefinement && Descriptor.Kind == TEXT("source_evidence"))) ||
-			Descriptors.Contains(Descriptor.Path))
-		{
-			Reject(OutValidation, TEXT("output-descriptor"), TEXT("Compiler output descriptor is invalid."));
-			return false;
-		}
-
-		Descriptor.ByteSize=static_cast<int64>(Bytes);
-		FString FullPath;
-		FString ActualHash;
-		if (!ResolveOwnedOutputPath(OutputRoot, Descriptor.Path, FullPath) ||
-			IFileManager::Get().FileSize(*FullPath) != Descriptor.ByteSize ||
-			!ComputeFileSha256(FullPath, ActualHash) ||
-			!ActualHash.Equals(Descriptor.Sha256, ESearchCase::IgnoreCase))
-		{
-			Reject(OutValidation, TEXT("output-integrity"), TEXT("Compiler output does not match its receipt."), Descriptor.Path);
-			return false;
-		}
-		Descriptors.Add(Descriptor.Path, MoveTemp(Descriptor));
+		return false;
 	}
 	OutBundle.VerifiedOutputCount = Descriptors.Num();
 	TSet<FString> EvidencePaths;
@@ -468,35 +393,36 @@ bool FProjectWorldCanonicalLoader::Load(
 	}
 
 	TSet<FString> CoverageCellIds;
-	for (const TSharedPtr<FJsonValue>& CellValue : *Cells)
+	auto PrepareCell = [&](const TSharedPtr<FJsonValue>& CellValue, FCellDocuments& Data,
+		FProjectWorldCanonicalValidation& Error)
 	{
 		const TSharedPtr<FJsonObject>* CoverageCellPtr = nullptr;
 		FString CoverageCellId;
 		FString CellPath;
 		FString CellHash;
 		if (!CellValue->TryGetObject(CoverageCellPtr) || CoverageCellPtr == nullptr ||
-			!RequireString(*CoverageCellPtr, TEXT("cell_id"), CoverageCellId, OutValidation) ||
-			!RequireString(*CoverageCellPtr, TEXT("path"), CellPath, OutValidation) ||
-			!RequireString(*CoverageCellPtr, TEXT("sha256"), CellHash, OutValidation) ||
+			!RequireString(*CoverageCellPtr, TEXT("cell_id"), CoverageCellId, Error) ||
+			!RequireString(*CoverageCellPtr, TEXT("path"), CellPath, Error) ||
+			!RequireString(*CoverageCellPtr, TEXT("sha256"), CellHash, Error) ||
 			CoverageCellIds.Contains(CoverageCellId))
 		{
-			Reject(OutValidation, TEXT("coverage-cell"), TEXT("Coverage cell identity is missing or duplicated."), CoverageCellId);
+			Reject(Error, TEXT("coverage-cell"), TEXT("Coverage cell identity is missing or duplicated."), CoverageCellId);
 			return false;
 		}
 		CoverageCellIds.Add(CoverageCellId);
 
 		const FOutputDescriptor* CellDescriptor = Descriptors.Find(CellPath);
 		FString FullCellPath;
-		TSharedPtr<FJsonObject> CellObject;
+		TSharedPtr<FJsonObject>& CellObject = Data.Manifest;
 		if (CellDescriptor == nullptr || !CellHash.Equals(CellDescriptor->Sha256, ESearchCase::IgnoreCase) ||
 			!ResolveOwnedOutputPath(OutputRoot, CellPath, FullCellPath) ||
-			!LoadJsonObject(FullCellPath, CellObject, OutValidation))
+			!LoadJsonObject(FullCellPath, CellObject, Error))
 		{
-			Reject(OutValidation, TEXT("cell-integrity"), TEXT("Coverage cell does not match the compiler receipt."), CellPath);
+			Reject(Error, TEXT("cell-integrity"), TEXT("Coverage cell does not match the compiler receipt."), CellPath);
 			return false;
 		}
 
-		FProjectWorldCanonicalCell Cell;
+		FProjectWorldCanonicalCell& Cell = Data.Cell;
 		FString CellSchema;
 		FString CellGridId;
 		FString CellProvenance;
@@ -505,22 +431,22 @@ bool FProjectWorldCanonicalLoader::Load(
 		TSharedPtr<FJsonObject> FeatureArtifact;
 		FString TerrainPath;
 		FString FeaturePath;
-		if (!RequireString(CellObject, TEXT("$schema"), CellSchema, OutValidation) ||
-			!RequireInt(CellObject, TEXT("schema_version"), CellSchemaVersion, OutValidation) ||
-			!RequireString(CellObject, TEXT("grid_id"), CellGridId, OutValidation) ||
-			!RequireString(CellObject, TEXT("cell_id"), Cell.CellId, OutValidation) ||
-			!RequireInt(CellObject, TEXT("cell_x"), Cell.CellX, OutValidation) ||
-			!RequireInt(CellObject, TEXT("cell_y"), Cell.CellY, OutValidation) ||
-			!ReadBounds(CellObject, Cell.Bounds, OutValidation) ||
-			!ReadStringArray(CellObject, TEXT("owned_feature_ids"), Cell.OwnedFeatureIds, OutValidation) ||
-			!ReadStringArray(CellObject, TEXT("referenced_feature_ids"), Cell.ReferencedFeatureIds, OutValidation) ||
-			!RequireString(CellObject, TEXT("provenance_result"), CellProvenance, OutValidation) ||
-			!RequireObject(CellObject, TEXT("terrain_artifact"), TerrainArtifact, OutValidation) ||
-			!RequireObject(CellObject, TEXT("feature_artifact"), FeatureArtifact, OutValidation) ||
-			!RequireString(TerrainArtifact, TEXT("path"), TerrainPath, OutValidation) ||
-			!RequireString(TerrainArtifact, TEXT("content_hash"), Cell.Terrain.ArtifactHash, OutValidation) ||
-			!RequireString(FeatureArtifact, TEXT("path"), FeaturePath, OutValidation) ||
-			!RequireString(FeatureArtifact, TEXT("content_hash"), Cell.FeatureArtifactHash, OutValidation))
+		if (!RequireString(CellObject, TEXT("$schema"), CellSchema, Error) ||
+			!RequireInt(CellObject, TEXT("schema_version"), CellSchemaVersion, Error) ||
+			!RequireString(CellObject, TEXT("grid_id"), CellGridId, Error) ||
+			!RequireString(CellObject, TEXT("cell_id"), Cell.CellId, Error) ||
+			!RequireInt(CellObject, TEXT("cell_x"), Cell.CellX, Error) ||
+			!RequireInt(CellObject, TEXT("cell_y"), Cell.CellY, Error) ||
+			!ReadBounds(CellObject, Cell.Bounds, Error) ||
+			!ReadStringArray(CellObject, TEXT("owned_feature_ids"), Cell.OwnedFeatureIds, Error) ||
+			!ReadStringArray(CellObject, TEXT("referenced_feature_ids"), Cell.ReferencedFeatureIds, Error) ||
+			!RequireString(CellObject, TEXT("provenance_result"), CellProvenance, Error) ||
+			!RequireObject(CellObject, TEXT("terrain_artifact"), TerrainArtifact, Error) ||
+			!RequireObject(CellObject, TEXT("feature_artifact"), FeatureArtifact, Error) ||
+			!RequireString(TerrainArtifact, TEXT("path"), TerrainPath, Error) ||
+			!RequireString(TerrainArtifact, TEXT("content_hash"), Cell.Terrain.ArtifactHash, Error) ||
+			!RequireString(FeatureArtifact, TEXT("path"), FeaturePath, Error) ||
+			!RequireString(FeatureArtifact, TEXT("content_hash"), Cell.FeatureArtifactHash, Error))
 		{
 			return false;
 		}
@@ -529,27 +455,34 @@ bool FProjectWorldCanonicalLoader::Load(
 			CellSchemaVersion != 1 || CellGridId != OutBundle.GridId || Cell.CellId != CoverageCellId ||
 			CellProvenance != TEXT("accepted"))
 		{
-			Reject(OutValidation, TEXT("cell-contract"), TEXT("Cell identity, schema, or provenance is invalid."), Cell.CellId);
+			Reject(Error, TEXT("cell-contract"), TEXT("Cell identity, schema, or provenance is invalid."), Cell.CellId);
 			return false;
 		}
 
 		Cell.Terrain.BaseArtifactHash = Cell.Terrain.ArtifactHash;
-		const FOutputDescriptor* TerrainDescriptor = Descriptors.Find(TerrainPath);
-		const FOutputDescriptor* FeatureDescriptor = Descriptors.Find(FeaturePath);
-		FString TerrainFullPath;
-		FString FeatureFullPath;
-		TSharedPtr<FJsonObject> TerrainObject;
+		Data.Terrain = Descriptors.Find(TerrainPath);
+		Data.Features = Descriptors.Find(FeaturePath);
+		Data.Coverage = *CoverageCellPtr;
+		if (Data.Terrain == nullptr || Data.Features == nullptr ||
+			!Cell.Terrain.ArtifactHash.Equals(Data.Terrain->Sha256, ESearchCase::IgnoreCase) ||
+			!Cell.FeatureArtifactHash.Equals(Data.Features->Sha256, ESearchCase::IgnoreCase) ||
+			!ResolveOwnedOutputPath(OutputRoot, TerrainPath, Data.TerrainPath) ||
+			!ResolveOwnedOutputPath(OutputRoot, FeaturePath, Data.FeaturePath))
+		{
+			Reject(Error, TEXT("cell-artifact"), TEXT("Canonical cell artifacts cannot be validated."), Cell.CellId);
+			return false;
+		}
+		return true;
+	};
+
+	auto ConsumeCell = [&](FCellDocuments& Data)
+	{
+		auto& Cell = Data.Cell;
+		auto& TerrainObject = Data.TerrainObject;
+		auto& FeatureObject = Data.FeatureObject;
 		TSharedPtr<FJsonObject> RefinementObject;
-		TSharedPtr<FJsonObject> FeatureObject;
 		TArray<FString> DocumentFeatureIds;
-		if (TerrainDescriptor == nullptr || FeatureDescriptor == nullptr ||
-			!Cell.Terrain.ArtifactHash.Equals(TerrainDescriptor->Sha256, ESearchCase::IgnoreCase) ||
-			!Cell.FeatureArtifactHash.Equals(FeatureDescriptor->Sha256, ESearchCase::IgnoreCase) ||
-			!ResolveOwnedOutputPath(OutputRoot, TerrainPath, TerrainFullPath) ||
-			!ResolveOwnedOutputPath(OutputRoot, FeaturePath, FeatureFullPath) ||
-			!LoadJsonObject(TerrainFullPath, TerrainObject, OutValidation) ||
-			!LoadJsonObject(FeatureFullPath, FeatureObject, OutValidation) ||
-			!ProjectWorldCanonicalRefinement::ResolveBase(OutputRoot, TerrainObject, RefinementObject,
+		if (!ProjectWorldCanonicalRefinement::ResolveBase(OutputRoot, TerrainObject, RefinementObject,
 				[&Descriptors](const FString& Path, const FString& Hash, int64 Size)
 				{
 					const auto* D = Descriptors.Find(Path);
@@ -586,9 +519,14 @@ bool FProjectWorldCanonicalLoader::Load(
 			Reject(OutValidation, TEXT("feature-manifest"), TEXT("Owned feature identities do not match the canonical feature document."), Cell.CellId);
 			return false;
 		}
-		if (!ProjectWorldGroundBaseParsing::ReadTerrain(TerrainObject,CellObject,*CoverageCellPtr,OutBundle,Cell,BaseResultHash,GroundInput,OutValidation,RefinementObject)) return false;
-		LoadedTerrain.Add(Cell.CellId,{TerrainPath,TerrainDescriptor->Sha256,TerrainDescriptor->ByteSize});
+		if (!ProjectWorldGroundBaseParsing::ReadTerrain(TerrainObject,Data.Manifest,Data.Coverage,OutBundle,Cell,BaseResultHash,GroundInput,OutValidation,RefinementObject)) return false;
+		LoadedTerrain.Add(Cell.CellId,{Data.Terrain->Path, Data.Terrain->Sha256, Data.Terrain->ByteSize});
 		OutBundle.Cells.Add(MoveTemp(Cell));
+		return true;
+	};
+	if (!ReadCells(*Cells, PrepareCell, ConsumeCell, OutValidation))
+	{
+		return false;
 	}
 
 	for (const FProjectWorldCanonicalCell& Cell : OutBundle.Cells)
@@ -616,8 +554,15 @@ bool FProjectWorldCanonicalLoader::Load(
 		}
 	}
 
+	OutBundle.MaximumRoadRadiusMeters = 0.0;
 	for (auto& Pair : OutBundle.Features)
 	{
+		if (Pair.Value.FeatureClass == TEXT("road") && OutBundle.MaximumRoadRadiusMeters.IsSet())
+		{
+			const double Width = Pair.Value.WidthMeters;
+			if (FMath::IsFinite(Width) && Width > 0) OutBundle.MaximumRoadRadiusMeters = FMath::Max(OutBundle.MaximumRoadRadiusMeters.GetValue(), Width / 2);
+			else OutBundle.MaximumRoadRadiusMeters.Reset();
+		}
 		FString Identity, Error;
 		if (!ProjectWorldCivilGrade::Validate(OutBundle, Pair.Value, Identity, Error))
 		{ Reject(OutValidation, TEXT("civil-grade-support"), Error, Pair.Key); return false; }

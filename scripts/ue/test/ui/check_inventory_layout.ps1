@@ -52,30 +52,20 @@ if (-not $SkipDump) {
     Write-Host ""
     Write-Host "[1/2] Running widget tree dump test..." -ForegroundColor Yellow
 
-    $testScript = Join-Path $scriptRoot "..\unit\run_cpp_tests_safe.ps1"
+    $testScript = Join-Path $scriptRoot "..\unit\run_single.ps1"
     if (-not (Test-Path $testScript)) {
         Write-Host "  ERROR: Test script not found: $testScript" -ForegroundColor Red
         exit 2
     }
 
-    # Run the DumpTree test in editor automation with a real map.
-    # Inventory dump tests open their own world if needed; -game does not
-    # reliably enumerate these tests in this project automation harness.
-    & $testScript `
-        -TestFilter $testFilter `
-        -Map "/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent" `
-        -TimeoutSeconds $TimeoutSeconds
+    # ProjectUIAutomation selects the game default map for PIE.
+    & $testScript -TestFilter $testFilter -TimeoutSeconds $TimeoutSeconds
 
     $testExitCode = $LASTEXITCODE
 
     if ($testExitCode -eq 124) {
         Write-Host "  TIMEOUT: Test did not complete" -ForegroundColor Red
         exit 124
-    }
-    elseif ($testExitCode -eq 2) {
-        Write-Host "  WARNING: No tests found - check test name" -ForegroundColor Yellow
-        Write-Host "  Expected: $testFilter" -ForegroundColor Gray
-        exit 2
     }
     elseif ($testExitCode -ne 0) {
         Write-Host "  ERROR: Test failed (exit code: $testExitCode)" -ForegroundColor Red

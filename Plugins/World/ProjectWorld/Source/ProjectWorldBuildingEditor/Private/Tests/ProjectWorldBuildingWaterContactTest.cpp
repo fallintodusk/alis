@@ -38,7 +38,7 @@ bool FProjectWorldBuildingWaterContactTest::RunTest(const FString&)
     {
         ProjectWorldBuildingAssembly::FPrepared Plan;
         FString Error;
-        const bool bPrepared = ProjectWorldBuildingAssembly::Prepare(Bundle, Cell, {}, TEXT("building"), {}, Plan, Error, false);
+        const bool bPrepared = ProjectWorldBuildingAssembly::PrepareShell(Bundle, Cell, {}, TEXT("building"), {}, Plan, Error);
         TestEqual(Label, bPrepared, bClear);
         if (bClear && !bPrepared) AddError(Error);
         if (!bClear)

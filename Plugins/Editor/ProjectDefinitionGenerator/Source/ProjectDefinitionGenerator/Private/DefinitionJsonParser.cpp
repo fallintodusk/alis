@@ -2,6 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "DefinitionJsonParser.h"
+#include "Data/ObjectBuildingSection.h"
 #include "DefinitionFieldMappings.h"
 #include "Data/ObjectDefinition.h"
 #include "Data/LootProfileDefinition.h"
@@ -685,6 +686,22 @@ bool FDefinitionJsonParser::ParseJsonToAsset(
 		if (JsonObject->TryGetObjectField(TEXT("sections"), SectionsObj) && SectionsObj && SectionsObj->IsValid())
 		{
 			(*SectionsObj)->TryGetObjectField(TEXT("item"), ItemObj);
+			if (const auto Value = (*SectionsObj)->TryGetField(TEXT("building")))
+			{
+				const TSharedPtr<FJsonObject>* Building = nullptr;
+				FObjectBuildingSection Section;
+				double Bay = 0;
+				if (Value->Type != EJson::Object || !Value->TryGetObject(Building) || !Building || (*Building)->Values.Num() != 2 ||
+					!(*Building)->HasTypedField<EJson::Number>(TEXT("floorHeightMeters")) ||
+					!(*Building)->HasTypedField<EJson::Number>(TEXT("entranceBay")) ||
+					!(*Building)->TryGetNumberField(TEXT("floorHeightMeters"), Section.FloorHeightMeters) ||
+					!(*Building)->TryGetNumberField(TEXT("entranceBay"), Bay) || !FMath::IsFinite(Bay) ||
+					Bay < 0 || Bay > MAX_int32 || Bay != FMath::FloorToDouble(Bay))
+				{ OutError = TEXT("Invalid building floor or entrance definition"); return false; }
+				Section.EntranceBay = static_cast<int32>(Bay);
+				if (!Section.IsValid()) { OutError = TEXT("Invalid building floor or entrance definition"); return false; }
+				ObjDef->Sections.Add(ObjectSectionIds::Building, FInstancedStruct::Make(Section));
+			}
 		}
 
 		// Fallback: top-level "item" (sugar form)

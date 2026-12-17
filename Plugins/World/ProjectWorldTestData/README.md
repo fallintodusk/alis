@@ -1,7 +1,8 @@
 # ProjectWorldTestData
 
-Editor-only owner of deterministic synthetic and captured inputs and their derived Unreal
-fixtures. This plugin is enabled only for Editor targets and must not ship.
+Owns deterministic synthetic and captured inputs and their derived Unreal fixtures.
+Editor tests and explicitly enrolled Development test packages use this content.
+Public releases exclude the plugin.
 
 Ownership:
 

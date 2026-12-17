@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,22 @@ REQUIRED_TEST_SUITE_NAMES = {
     "twin_realization",
     "unreal_realization",
 }
+
+
+def _require_complete_suites(suites: object) -> None:
+    rows = suites if isinstance(suites, list) else []
+    names = [row["name"] for row in rows if isinstance(row, dict)
+             and row.get("status") == "accepted" and isinstance(row.get("name"), str)]
+    if len(rows) != len(names) or sorted(names) != sorted(REQUIRED_TEST_SUITE_NAMES):
+        raise ValidationFailure(
+            "common_checks_incomplete",
+            "The common-check receipt must contain each required suite exactly once and accepted",
+            expected=sorted(REQUIRED_TEST_SUITE_NAMES),
+            actual=sorted(names),
+            row_count=len(rows),
+        )
+
+
 def common_contract_hash(repo_root: Path = REPO_ROOT) -> str:
     return canonical_hash({
         path.relative_to(repo_root).as_posix(): file_hash(path)
@@ -73,12 +90,15 @@ def _preflight_verify_revisions(repo_root: Path = REPO_ROOT) -> None:
 
 
 def _run_test_suites(logs: Path, powershell: str) -> list[dict[str, Any]]:
-    suites = [
+    prerequisites = [
         ("execution_environment", [sys.executable, "-m", "unittest", "discover", "tools/World/ExecutionEnvironment/tests"]),
         ("world_architecture", [sys.executable, "-m", "unittest", "discover", "tools/World/tests"]),
         ("source_ingestion", [sys.executable, "-m", "unittest", "discover", "tools/World/SourceIngestion/tests", "-t", "tools"]),
-        ("canonical_compilation", [sys.executable, "-m", "unittest", "discover", "tools/World/CanonicalCompilation/tests", "-t", "tools"]),
-        ("end_to_end_validation", [sys.executable, "-m", "unittest", "discover", "tools/World/EndToEndValidation/tests"]),
+    ]
+    runner = [sys.executable, "tools/World/tests/run_suite.py"]
+    offline = [
+        ("canonical_compilation", [*runner, "CanonicalCompilation"]),
+        ("end_to_end_validation", [*runner, "EndToEndValidation"]),
         (
             "world_lifecycle_scripts",
             [
@@ -90,6 +110,8 @@ def _run_test_suites(logs: Path, powershell: str) -> list[dict[str, Any]]:
                 str(REPO_ROOT / "scripts" / "ue" / "world" / "test" / "run_all.ps1"),
             ],
         ),
+    ]
+    exclusive = [
         (
             "twin_realization",
             [
@@ -115,15 +137,23 @@ def _run_test_suites(logs: Path, powershell: str) -> list[dict[str, Any]]:
             ],
         ),
     ]
-    results = []
-    for name, command in suites:
+
+    def run(suite: tuple[str, list[str]]) -> dict[str, Any]:
+        name, command = suite
         duration = _run(f"test_{name}", command, logs)
-        results.append({
+        return {
             "name": name,
             "status": "accepted",
             "duration_seconds": duration,
             "log": str(logs / f"test_{name}.log"),
-        })
+        }
+
+    results = [run(suite) for suite in prerequisites]
+    # Ordered results preserve failure precedence. Join all fixtures before starting Unreal.
+    with ThreadPoolExecutor(max_workers=len(offline)) as pool:
+        results.extend(pool.map(run, offline))
+    results.extend(run(suite) for suite in exclusive)
+    _require_complete_suites(results)
     return results
 
 
@@ -179,14 +209,7 @@ def load_common_checks(result_path: Path) -> dict[str, Any]:
         raise ValidationFailure("common_checks_not_accepted", "The common-check receipt is not accepted")
     execution = document.get("evidence", {})
     suites = execution.get("test_suites", [])
-    names = {suite.get("name") for suite in suites if suite.get("status") == "accepted"}
-    if names != REQUIRED_TEST_SUITE_NAMES:
-        raise ValidationFailure(
-            "common_checks_incomplete",
-            "The common-check receipt does not cover the exact required suite set",
-            expected=sorted(REQUIRED_TEST_SUITE_NAMES),
-            actual=sorted(str(name) for name in names),
-        )
+    _require_complete_suites(suites)
     current_contract = common_contract_hash()
     if execution.get("common_contract_sha256") != current_contract:
         raise ValidationFailure(

@@ -114,6 +114,25 @@ Describe 'Canonical participant in the existing outer recovery owner' {
             if($Fault -eq 'selected'){(Get-Content $canonical -Raw) | Should -Be selected}
         }
     }
+    It 'restores both maps after interrupted World requalification without touching other owners' {
+        $open.Remove('CanonicalTransition')
+        $marker = New-ProjectGeneratedContentOuterOperation @open -WorldOnly
+        Set-Content -LiteralPath $project.ActorFile,$project.SecondActorFile -Value 'changed' -NoNewline
+        $null = Invoke-ProjectGeneratedContentOuterRestore -ProjectRoot $project.Root -Marker $marker -EvidenceRoot (Join-Path $project.Root 'tmp/proof')
+        (Get-ProjectWorldOuterTestState -Project $project) | Should -Be $before
+        $script:CanonicalCalls | Should -BeNullOrEmpty
+    }
+    It 'refuses a damaged World-only backup before changing either map' {
+        $open.Remove('CanonicalTransition')
+        $marker = New-ProjectGeneratedContentOuterOperation @open -WorldOnly
+        $snapshot = Join-Path $project.Root $marker.world.snapshot_root
+        $backup = Get-ChildItem -LiteralPath $snapshot -Recurse -File | Where-Object Name -ne 'records.json' | Select-Object -First 1
+        Set-Content -LiteralPath $backup.FullName -Value 'corrupt-backup' -NoNewline
+        { Invoke-ProjectGeneratedContentOuterRestore -ProjectRoot $project.Root -Marker $marker -EvidenceRoot (Join-Path $project.Root 'tmp/proof') } |
+            Should -Throw '*snapshot*inventory*'
+        (Get-ProjectWorldOuterTestState -Project $project) | Should -Be $before
+        Test-ProjectGeneratedContentRecoveryPending -ProjectRoot $project.Root | Should -BeTrue
+    }
     It 'opens a canonical-only operation without a fake material participant' {
         $marker = New-ProjectGeneratedContentOuterOperation @open
         $marker.material | Should -BeNullOrEmpty

@@ -6,6 +6,8 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
+from .roots import WorldDataRootError, plugin_descriptor
+
 
 class ProfileInputError(RuntimeError):
     pass
@@ -53,7 +55,7 @@ def _object_definition_inputs(repo_root: Path, definition_ids: set[str]) -> set[
     result = {manifest_path}
     unresolved = set(definition_ids)
     for asset in manifest.get("assets", []):
-        if not isinstance(asset, dict) or asset.get("asset_class") != "ObjectDefinition":
+        if not isinstance(asset, dict) or asset.get("asset_class") != "/Script/ProjectObject.ObjectDefinition":
             continue
         source_value = asset.get("source_path")
         artifact_value = asset.get("artifact_path")
@@ -82,16 +84,11 @@ def _authored_package_inputs(repo_root: Path, profile_paths: set[Path]) -> set[P
             raise ProfileInputError(
                 f"Authored overlay profile has no world-data owner: {profile_path}"
             )
-        descriptors = [
-            path
-            for path in (repo_root / "Plugins").rglob(f"{plugin_name}.uplugin")
-            if path.stem == plugin_name
-        ]
-        if len(descriptors) != 1:
-            raise ProfileInputError(
-                f"Authored overlay owner must resolve to one plugin: {plugin_name}"
-            )
-        content_root = (descriptors[0].parent / "Content").resolve()
+        try:
+            owner = plugin_descriptor(repo_root, plugin_name)
+        except WorldDataRootError as error:
+            raise ProfileInputError(str(error)) from error
+        content_root = (owner.parent / "Content").resolve()
         package_prefix = f"/{plugin_name}/Authored/"
         for overlay in profile.get("overlays", []):
             package = overlay.get("authored_package") if isinstance(overlay, dict) else None

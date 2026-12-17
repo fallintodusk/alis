@@ -1,4 +1,6 @@
 #include "ProjectBuildingAssemblyRealization.h"
+#include "Interfaces/ProjectBuildingDetailHost.h"
+#include "ProjectBuildingInstanceTransform.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
@@ -17,12 +19,33 @@ namespace ProjectBuildingAssembly
             FTCHARToUTF8 Bytes(*Text);uint8 Hash[20];FSHA1::HashBuffer(Bytes.Get(),Bytes.Length(),Hash);
             return FString::FromHexBlob(Hash,20).ToLower();
         }
-        FTransform InstanceTransform(const FInstance& I)
-        {
-            return FTransform(FRotator(0,I.Yaw,0),FVector(I.X,I.Y,I.Z)*100,
-                FVector(I.Width,I.Depth,I.Height));
-        }
+
     }
+    FProjectBuildingDetailSpec DescribeDetail(const FInput& Input, const FVector4d& Approach, const FString& Revision)
+    {
+        FProjectBuildingDetailSpec D;
+        D.FeatureId = UTF8_TO_TCHAR(Input.FeatureId.c_str());
+        D.Revision = Revision;
+        D.Dimensions = FVector(Input.Width, Input.Depth, Input.Height);
+        D.SupportSpan = Input.SupportSpan;
+        D.PanelWidth = Input.Kit.PanelWidth;
+        D.FloorHeight = Input.Kit.FloorHeight;
+        D.WallThickness = Input.Kit.WallThickness;
+        D.SlabThickness = Input.Kit.SlabThickness;
+        D.FoundationEmbed = Input.Kit.FoundationEmbed;
+        D.MaximumSupportSpan = Input.Kit.MaximumSupportSpan;
+        D.WindowEvery = Input.Kit.WindowEvery;
+        D.MaximumInstances = Input.Kit.MaximumInstances;
+        D.EntranceBay = Input.Kit.EntranceBay;
+        D.ThresholdGround = Approach.X;
+        D.ApproachLow = Approach.Y;
+        D.ApproachHigh = Approach.Z;
+        D.ApproachGrade = Approach.W;
+        for (const auto& Ref : Input.Kit.Modules)
+            D.Modules.Emplace(FSoftObjectPath(UTF8_TO_TCHAR(Ref.ObjectPath.c_str())));
+        return D;
+    }
+
     FString GeometryIdentity(const FString& FeatureId,const FPlan& Plan,const FKit& Kit,const FTransform& Transform)
     {
         const auto T=Transform.GetTranslation();const auto Q=Transform.GetRotation();const auto S=Transform.GetScale3D();
@@ -58,7 +81,7 @@ namespace ProjectBuildingAssembly
         return true;
     }
     bool Apply(UWorld& World,const FString& FeatureId,const FPlan& Plan,const FKit& Kit,
-        const FTransform& Transform,UMaterialInterface* Material,AActor*& OutActor,bool& Reused,FString& Error,const FNativeOptions& Options)
+        const FTransform& Transform,UMaterialInterface* Material,AActor*& OutActor,bool& Reused,FString& Error)
     {
         OutActor=nullptr;Reused=false;
         if (Plan.Instances.empty() || Plan.Instances.size()>65536 || Transform.ContainsNaN() || !Material)
@@ -70,8 +93,7 @@ namespace ProjectBuildingAssembly
             if (!Mesh || Ref.Revision.empty()) { Error = TEXT("An admitted mesh resource is unavailable."); return false; }
             Modules.Add(Mesh);
         }
-        if (Options.bExternalActor && (!Options.ActorGuid.IsValid() || Options.ActorName.IsNone()))
-        {Error=TEXT("Persistent assembly requires stable actor identity.");return false;}
+
         for (const auto& I : Plan.Instances)
             if (static_cast<int>(I.Part)<0 || static_cast<int>(I.Part)>3 ||
                 !FMath::IsFinite(I.X) || !FMath::IsFinite(I.Y) || !FMath::IsFinite(I.Z) ||
@@ -81,15 +103,15 @@ namespace ProjectBuildingAssembly
         const FName FeatureTag(*(FString(FeaturePrefix)+FeatureId));AActor* Previous=nullptr;
         for (TActorIterator<AActor> It(&World);It;++It) if (It->Tags.Contains(FeatureTag))
         {if (Previous) {Error=TEXT("Duplicate assembly ownership.");return false;}Previous=*It;}
-        if (Previous && !Previous->Tags.Contains(GeneratedOwner))
+        if (Previous && (Previous->IsPackageExternal() || !Previous->Tags.Contains(GeneratedOwner)))
         {Error=TEXT("Feature-associated actor is not owned generated assembly.");return false;}
         const FString Identity=GeometryIdentity(FeatureId,Plan,Kit,Transform);
         if (Previous && Matches(*Previous,Identity,Plan,Kit,Transform,Material)) {OutActor=Previous;Reused=true;return true;}
         FActorSpawnParameters Spawn;Spawn.ObjectFlags=RF_Transactional;
-        if (!Previous) {Spawn.OverrideActorGuid=Options.ActorGuid;Spawn.Name=Options.ActorName;}
+
         auto* Actor=World.SpawnActor<AActor>(Spawn);
         if (!Actor) {Error=TEXT("Cannot stage modular actor.");return false;}
-        if (!Previous && Options.bExternalActor) Actor->SetPackageExternal(true);
+
         auto* Root=NewObject<USceneComponent>(Actor,TEXT("AssemblyRoot"),RF_Transactional);Actor->SetRootComponent(Root);
         Actor->AddInstanceComponent(Root);Root->RegisterComponent();Actor->SetActorTransform(Transform);
         for (int Part=0;Part<4;++Part)
@@ -104,24 +126,7 @@ namespace ProjectBuildingAssembly
         }
         Actor->Tags={GeneratedOwner,FeatureTag,FName(*(TEXT("Project.BuildingAssembly.Geometry=")+Identity))};
         if (!Matches(*Actor,Identity,Plan,Kit,Transform,Material)) {World.DestroyActor(Actor);Error=TEXT("Staged assembly does not realize its plan.");return false;}
-        if (Previous && Options.bExternalActor)
-        {
-            TInlineComponentArray<UInstancedStaticMeshComponent*> OldParts(Previous);
-            if (!Previous->IsPackageExternal() || Previous->GetActorGuid()!=Options.ActorGuid || OldParts.Num()!=4 || !Previous->GetRootComponent())
-            {World.DestroyActor(Actor);Error=TEXT("Persistent assembly ownership cannot be updated in place.");return false;}
-            for (int Part=0;Part<4;++Part) if (!OldParts.ContainsByPredicate([&](const auto* C){return C->GetFName()==FName(*FString::Printf(TEXT("Part%d"),Part));}))
-            {World.DestroyActor(Actor);Error=TEXT("Persistent assembly module family is missing.");return false;}
-            Previous->Modify();Previous->SetActorTransform(Transform);Previous->Tags=Actor->Tags;
-            for (int Part=0;Part<4;++Part)
-            {
-                auto* C=*OldParts.FindByPredicate([&](const auto* V){return V->GetFName()==FName(*FString::Printf(TEXT("Part%d"),Part));});
-                C->Modify();C->SetRelativeTransform(FTransform::Identity);C->SetStaticMesh(Modules[Part]);C->SetMaterial(0,Material);C->ClearInstances();
-                for (const auto& I : Plan.Instances) if (static_cast<int>(I.Part)==Part) C->AddInstance(InstanceTransform(I));
-            }
-            World.DestroyActor(Actor);Previous->MarkPackageDirty();
-            if (!Matches(*Previous,Identity,Plan,Kit,Transform,Material)) {Error=TEXT("Transactional assembly update differs from its plan.");return false;}
-            OutActor=Previous;return true;
-        }
+
         if (Previous && !World.DestroyActor(Previous)) {World.DestroyActor(Actor);Error=TEXT("Cannot replace previous assembly.");return false;}
         OutActor=Actor;return true;
     }

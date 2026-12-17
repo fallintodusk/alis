@@ -25,5 +25,8 @@
 			"LoadingPhase": "Default"
 		}
 	],
-	"Plugins": [{ "Name": "ProjectCore", "Enabled": true, "TargetAllowList": ["Editor"] }]
+	"Plugins": [
+		{ "Name": "ProjectCore", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "ProjectElement", "Enabled": true }
+	]
 }

@@ -226,7 +226,9 @@ BrownEarth world-projection candidate.
 
 The production [Concrete parent](../Data/SurfaceRecipes/Aggregate/M_ProjectAggregateTriplanar.surface.json)
 and [default instance](../Data/SurfaceRecipes/Aggregate/MI_ProjectConcrete_Default.surface.json)
-use this triplanar family for stationary building massing. The instance publishes
+use this triplanar family for stationary building massing and instanced building
+modules. An aggregate parent opts into the cooked instanced static mesh shader
+with `instanced_static_meshes`. Its instances inherit that usage. The instance publishes
 the semantic binding consumed by World presentation profiles. Fine relief and broad
 pigment/roughness variation share the same generated bundle and one Slab; ordinary
 mip filtering retains distance filtering without an additional shading layer.

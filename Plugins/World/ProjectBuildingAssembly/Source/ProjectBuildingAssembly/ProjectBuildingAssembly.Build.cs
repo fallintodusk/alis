@@ -6,6 +6,6 @@ public class ProjectBuildingAssembly : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "ProjectCore" });
-        PrivateDependencyModuleNames.Add("ProjectMessaging");
+        PrivateDependencyModuleNames.AddRange(new[] { "PCG", "PhysicsCore", "ProjectMessaging" });
     }
 }

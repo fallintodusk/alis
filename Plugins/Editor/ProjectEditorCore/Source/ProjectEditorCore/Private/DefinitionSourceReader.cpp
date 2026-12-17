@@ -4,6 +4,20 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
 
+TArray<FString> FDefinitionSourceReader::PythonBootstraps()
+{
+	TArray<FString> Bootstraps;
+#ifdef PROJECT_ENGINE_PYTHON
+	Bootstraps.Add(FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT(PROJECT_ENGINE_PYTHON)));
+#endif
+	Bootstraps.Add(TEXT("python3"));
+	Bootstraps.Add(TEXT("python"));
+#if PLATFORM_WINDOWS
+	Bootstraps.Add(TEXT("py"));
+#endif
+	return Bootstraps;
+}
+
 bool FDefinitionSourceReader::SelectPython(TConstArrayView<FString> Bootstraps, FString& Python, FString& Error)
 {
 	Python.Reset();
@@ -41,19 +55,7 @@ bool FDefinitionSourceReader::Read(const FString& Options, TSharedPtr<FJsonObjec
 	static FString SchemaPython;
 	FString Output, Errors;
 	int32 ExitCode = -1;
-	if (!FPaths::FileExists(SchemaPython))
-	{
-		TArray<FString> Bootstraps;
-#if PLATFORM_WINDOWS
-		Bootstraps.Add(FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Win64/python.exe")));
-#endif
-		Bootstraps.Add(TEXT("python3"));
-		Bootstraps.Add(TEXT("python"));
-#if PLATFORM_WINDOWS
-		Bootstraps.Add(TEXT("py"));
-#endif
-		if (!SelectPython(Bootstraps, SchemaPython, Error)) return false;
-	}
+	if (!FPaths::FileExists(SchemaPython) && !SelectPython(PythonBootstraps(), SchemaPython, Error)) return false;
 	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
 	const FString Script = Root / TEXT("scripts/ue/check/data/_lib/definition_sources.py");
 	const FString Args = FString::Printf(TEXT("-E -B \"%s\" --repo \"%s\" %s"), *Script, *Root, *Options);

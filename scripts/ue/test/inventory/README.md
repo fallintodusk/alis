@@ -37,12 +37,9 @@ exact-filter dev loop delivered in Phases 0-3 with a cheap full-sweep.
 
 | Layer | Needs warm persistent editor? | Why |
 |---|---|---|
-| A (tests) | **YES** | Tag-filtered runs dispatch via `iterate.ps1 -Tags` -> `persistent_editor_run.ps1`, which sets the `Automation.TestTagGlobalFilter` CVar. `iterate.ps1` explicitly refuses tag runs against a cold path (there is no cold analog for `SetTagFilter`). Start the editor with `scripts/ue/test/unit/persistent_editor_start.ps1` before running. |
+| A (tests) | **YES** | `verify.ps1` uses `iterate.ps1 -Mode Gate -Tags` with verified prebuilt binaries. The runner [starts or reuses the rendered session](../../../../docs/testing/automation.md#plan-the-editor-batch) and sets the tag filter. |
 | B (dump) | No | Pure Python; reads `Saved/Dumps/Inventory.json` if present. Runs headless. |
-| C (screenshot) | **YES** | Uses `HighResShot` console command dispatched via the warm editor's `command.txt` IPC. SKIPs with exit 2 if no warm editor. |
-
-So in the current implementation, **both Layer A and Layer C require a
-warm editor**. A tick that runs only Layer B can skip it.
+| C (screenshot) | **YES** | Uses the [rendered test session](../../../../docs/testing/automation.md#exact-development-loop). Each `HighResShot` needs its own save confirmation and complete PNG. No session returns 2. |
 
 ### Tag filter syntax (ALIS wrapper contract)
 

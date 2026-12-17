@@ -247,6 +247,11 @@ void FLoadPipelineOrchestrator::HandlePhaseResult(FProjectLoadPhaseExecutor& Exe
 		ProgressTracker->StopPhaseTiming(Phase);
 	}
 
+	if (Result.ErrorCode == ProjectLoadingErrors::Cancelled)
+	{
+		return;
+	}
+
 	if (Result.bSuccess)
 	{
 		if (Result.bSkipped)

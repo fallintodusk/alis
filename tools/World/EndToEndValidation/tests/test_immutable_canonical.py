@@ -21,6 +21,8 @@ PROFILE = ROOT / "Plugins/World/ProjectWorldData/Data/Profiles/EndToEndValidatio
 
 
 class ImmutableCanonicalTests(unittest.TestCase):
+    requires_parent_process = True
+
     @classmethod
     def setUpClass(cls):
         parent = ROOT / "tmp/world/immutable_canonical_tests"
@@ -81,6 +83,8 @@ class ImmutableCanonicalTests(unittest.TestCase):
 
     def test_both_real_authorities_admit_without_acquire_compile_or_promotion(self):
         """Authenticate real base lineage without claiming current selected-child acceptance."""
+        import multiprocessing
+        self.assertIsNone(multiprocessing.parent_process())
         operation = self.operation()
         forbidden = AssertionError("The immutable consumer must not invoke a producer")
         with patch("World.CanonicalCompilation.app.pipeline.compile_world", side_effect=forbidden), \
@@ -94,6 +98,10 @@ class ImmutableCanonicalTests(unittest.TestCase):
             self.assertRegex(city["historical_producer_implementation_sha256"], "^[a-f0-9]{64}$")
             self.assertRegex(city["run_contract_sha256"], "^[a-f0-9]{64}$")
         operation.validate_selection(self.root, self.profile, selection)
+        del selection["profiles"]["manhattan"]
+        with patch.object(operation, "validate_canonical_authority", side_effect=AssertionError("Unnecessary read")), \
+                self.assertRaises(ValidationFailure):
+            operation.validate_selection(self.root, self.profile, selection)
 
     def test_selected_child_cannot_be_silently_certified_as_base_only_consumption(self):
         operation = self.operation()
@@ -130,13 +138,6 @@ class ImmutableCanonicalTests(unittest.TestCase):
                 operation.snapshot_selection(self.root, self.profile, "HEAD", self.profile_path)
         finally:
             archive.write_bytes(original)
-
-    def test_old_city_or_tampered_selection_cannot_cover_current_input(self):
-        operation = self.operation()
-        selection = operation.snapshot_selection(self.root, self.profile, "HEAD", self.profile_path)
-        del selection["profiles"]["manhattan"]
-        with self.assertRaises(ValidationFailure):
-            operation.validate_selection(self.root, self.profile, selection)
 
     def test_upstream_budget_reference_and_selection_changes_refuse_before_bundle_reads(self):
         operation = self.operation()

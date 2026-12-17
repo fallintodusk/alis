@@ -138,6 +138,12 @@ void FReplaceWithDefinitionMenuExtension::ExecuteReplace(const FAssetData& Defin
 
 	// Create factory
 	UProjectObjectActorFactory* Factory = NewObject<UProjectObjectActorFactory>();
+	FText PlacementError;
+	if (!Factory->CanCreateActorFrom(DefinitionAsset, PlacementError))
+	{
+		UE_LOG(LogProjectPlacementEditor, Warning, TEXT("ReplaceWithDefinition: %s"), *PlacementError.ToString());
+		return;
+	}
 
 	// Load the definition asset
 	UObject* Asset = DefinitionAsset.GetAsset();
@@ -199,7 +205,7 @@ void FReplaceWithDefinitionMenuExtension::ExecuteReplace(const FAssetData& Defin
 	GEditor->EndTransaction();
 
 	// Select new actors
-	GEditor->SelectNone(false, true);
+	if (!NewActors.IsEmpty()) GEditor->SelectNone(false, true);
 	for (AActor* NewActor : NewActors)
 	{
 		GEditor->SelectActor(NewActor, true, true);

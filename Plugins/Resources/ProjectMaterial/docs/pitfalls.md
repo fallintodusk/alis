@@ -1,5 +1,15 @@
 # ProjectMaterial pitfalls
 
+## Cooked instances show the default material
+
+A concrete preset rendered on ordinary massing but fell back to the engine
+default on instanced walls. The packaged log identified the missing
+`InstancedStaticMeshes` usage. The base material had been cooked without
+that vertex factory. The aggregate generator now reads the parent recipe's
+usage and verifies it after reload. The owner regression
+`Project.Material.Asphalt.AuthenticatedSample` also rejects a disabled usage
+override on the instance. [Aggregate surface contract](material_generation.md#metric-aggregate-surfaces)
+
 ## Semantic metric preview rejected independent instance values
 
 **Symptom:** A generated terrain instance was valid, but authenticated preview

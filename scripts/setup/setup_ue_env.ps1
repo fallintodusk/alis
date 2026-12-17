@@ -3,7 +3,7 @@
 #   - persistent env UE_PATH (derived cache; resolvers hard-fail on drift)
 #   - local VS Code folder settings and launch tasks
 #   - .claude/settings.local.json (env block + engine-path grants)
-#   - .mcp.json (rebase any engine paths present in machine-local settings)
+#   - the project-local Unreal MCP connection
 # Run once after cloning and after every engine change (the engine-update
 # orchestrator invokes this automatically).
 #

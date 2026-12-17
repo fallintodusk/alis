@@ -54,12 +54,14 @@ The optional affine certificate uses exact rational arithmetic over supplied bin
 coordinates. For each independent query triangle it requires complete reference
 coverage and rejects positive-area overlap between clipped reference pieces;
 matching an area sum alone cannot hide an overlap balanced by a hole.
-Exact clipped-piece bounds skip polygon intersections only for provably disjoint
-positive interiors; every piece-pair comparison still consumes the same work
-budget and counter. Boundary height/contact evaluation remains unchanged. Differences
-between affine fields are measured at every overlap vertex, including boundary
-contacts. The reported maximum rounds upward, so conversion cannot hide a caller's
-threshold violation. Input size and comparison work are bounded; unknown or
+The verifier scales XY to a common integer grid without rounding and uses
+exact fractions at crossings. A pair of clipped pieces needs no further
+clipping if their bounds or a separating edge of the original triangles
+prove that their interiors are disjoint. Each comparison still counts
+toward the work limit. The verifier measures height differences at every
+overlap vertex, including boundary contacts. The reported maximum rounds
+upward so conversion cannot hide a threshold violation. Input size and
+comparison work are bounded. Unknown or
 incomplete evidence refuses. Callers own query union/topology, source qualification
 and height policy. This verifier generates no geometry and has its own consumed
 identity; native generation and legacy geometry identity remain unchanged.

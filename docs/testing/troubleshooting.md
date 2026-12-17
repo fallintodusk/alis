@@ -12,8 +12,10 @@ expected result. Do not rerun a broad suite to discover a focused defect.
 4. Compare with a known-good envelope only when that comparison distinguishes
    an environment failure from a product failure.
 
-Use the protocol in [Scientific Debugging](../agents/scientific_debugging.md)
-when evidence contradicts a previously green gate.
+If a test fails and its product impact is unclear, use
+[When a test fails](../agents/scientific_debugging.md#when-a-test-fails).
+If a passing test missed an observed defect, follow the
+[scientific debugging protocol](../agents/scientific_debugging.md#2-scientific-debugging-protocol).
 
 ## Routes
 

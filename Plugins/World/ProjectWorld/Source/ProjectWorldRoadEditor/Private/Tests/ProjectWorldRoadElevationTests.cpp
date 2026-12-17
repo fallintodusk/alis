@@ -466,6 +466,20 @@ bool FProjectWorldRoadElevationTest::RunTest(const FString& Parameters)
 		Minimum = FMath::Min(Minimum, FProjectWorldCanonicalLoader::UnrealToCanonical(B,
 			FVector(FStaticMeshConstAttributes(Drape).GetVertexPositions()[Id]) + Origin).Z);
 	TestTrue(TEXT("Draping a bridge follows the valley below the 5 m water control."), Minimum < 1);
+	{
+		auto Broken = B;
+		Broken.Features.FindChecked(TEXT("fixture:qualified-bridge")).Representations.Pop();
+		FString CellHash;
+		TestTrue(TEXT("The first cell is valid before a later refusal."),
+			ProjectWorldRoadRealization::HashCellInput(Broken, Broken.Cells[0], L, CellHash, Error));
+		TMap<FString, FString> Prior;
+		Prior.Add(TEXT("accepted"), TEXT("retained"));
+		TestFalse(TEXT("The second cell lacks its road fragment."),
+			ProjectWorldRoadRealization::HashUnitInputs(Broken, L, Prior, Error));
+		TestTrue(TEXT("A later refusal preserves the entire prior output."),
+			Prior.Num() == 1 && Prior.FindRef(TEXT("accepted")) == TEXT("retained"));
+		Error.Reset();
+	}
 	AddProfile(B);
 	TMap<FString, FString> Batch;
 	if (!TestTrue(TEXT("Profile batch identity validates exactly the realized terrain."),

@@ -5,6 +5,7 @@
 
 Describe 'World and ProjectCinematic release source identity' {
     BeforeAll {
+        . (Join-Path $PSScriptRoot 'source_state_fixture.ps1')
         $script:repoRoot = Split-Path -Parent (Split-Path -Parent `
                 (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
         $script:worldRunner = Join-Path $script:repoRoot `
@@ -46,34 +47,17 @@ Describe 'World and ProjectCinematic release source identity' {
             -Name 'Get-CaptureSourceStateDigest'
     }
 
-    It 'computes the same dirty-state digest while revision remains separate' {
-        $projectRoot = $script:repoRoot
-        $worldDigest = Get-PlayableTourSourceStateDigest
-        $captureDigest = Get-CaptureSourceStateDigest
-        $revision = (& git -C $projectRoot rev-parse HEAD).Trim()
-
-        $worldDigest | Should -BeExactly $captureDigest
-        $worldDigest | Should -Match '^[a-f0-9]{64}$'
-        $LASTEXITCODE | Should -Be 0
-        $revision | Should -Match '^[a-f0-9]{40}$'
-    }
-
     It 'detects dirty bytes while clean revision identity stays independent' {
         $ownerRoot = Join-Path $script:repoRoot 'tmp\world\source_identity'
         $testRoot = Join-Path $ownerRoot ([Guid]::NewGuid().ToString('N'))
         try {
-            New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
-            & git -C $testRoot init --quiet
-            & git -C $testRoot config user.name 'ALIS Test'
-            & git -C $testRoot config user.email 'test@invalid.local'
-            [IO.File]::WriteAllText((Join-Path $testRoot 'tracked.txt'), 'revision one')
-            & git -C $testRoot add -- tracked.txt
-            & git -C $testRoot -c core.hooksPath=NUL commit --quiet -m 'revision one'
-            $LASTEXITCODE | Should -Be 0
-
+            Initialize-WorldSourceFixture -Root $testRoot
             $projectRoot = $testRoot
             $firstRevision = (& git -C $projectRoot rev-parse HEAD).Trim()
+            $LASTEXITCODE | Should -Be 0
+            $firstRevision | Should -Match '^[a-f0-9]{40}$'
             $cleanDigest = Get-PlayableTourSourceStateDigest
+            $cleanDigest | Should -Match '^[a-f0-9]{64}$'
             $cleanDigest | Should -BeExactly (Get-CaptureSourceStateDigest)
 
             $untrackedPath = Join-Path $testRoot 'untracked.txt'
@@ -90,7 +74,7 @@ Describe 'World and ProjectCinematic release source identity' {
             $trackedDigest | Should -BeExactly (Get-CaptureSourceStateDigest)
             $trackedDigest | Should -Not -BeExactly $cleanDigest
             & git -C $testRoot add -- tracked.txt
-            & git -C $testRoot -c core.hooksPath=NUL commit --quiet -m 'revision two'
+            & git -C $testRoot commit --quiet -m 'revision two'
             $LASTEXITCODE | Should -Be 0
 
             $secondRevision = (& git -C $projectRoot rev-parse HEAD).Trim()
@@ -105,7 +89,7 @@ Describe 'World and ProjectCinematic release source identity' {
 			& git -C $testRoot add -- new.txt
 			$LASTEXITCODE | Should -Be 0
 			(Get-PlayableTourSourceStateDigest) | Should -BeExactly $newDigest
-			& git -C $testRoot -c core.hooksPath=NUL commit --quiet -m 'same effective tree'
+			& git -C $testRoot commit --quiet -m 'same effective tree'
 			$LASTEXITCODE | Should -Be 0
 			(Get-PlayableTourSourceStateDigest) | Should -BeExactly $newDigest
         }

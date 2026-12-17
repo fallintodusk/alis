@@ -46,9 +46,8 @@ r.AmbientOcclusionIntensity 0.3
 r.Shadow.Virtual.SMRT.RayCountDirectional 4
 r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 2
 
-; Reduce Lumen quality
-r.Lumen.ScreenProbeGather.Quality 1
-r.Lumen.TraceMeshSDFs 0  ; WARNING: lose bounce light!
+; Compare global illumination at the High tier
+sg.GlobalIlluminationQuality 2
 
 ; Reduce AO
 r.AmbientOcclusionLevels 1
@@ -59,7 +58,6 @@ r.AmbientOcclusionLevels 1
 1. Edit DefaultEngine.ini:
    ```ini
    r.Shadow.Virtual.SMRT.RayCountDirectional=4  ; was 8
-   r.Lumen.ScreenProbeGather.Quality=1          ; was 2
    ```
 
 2. World Settings -> AO Quality = 25 (was 50)
@@ -260,7 +258,6 @@ r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=2  ; was 4
 **Tier 2: Moderate impact (-10% quality, +20% FPS)**
 ```ini
 r.Shadow.Virtual.SMRT.RayCountDirectional=4  ; was 8
-r.Lumen.ScreenProbeGather.Quality=1          ; was 2
 r.SSR.Quality=1                               ; was 2
 ```
 
@@ -346,7 +343,7 @@ Stat RHI
 Stat GPU
 
 ; Quality reduction (temporary)
-r.Lumen.ScreenProbeGather.Quality 1
+sg.GlobalIlluminationQuality 2
 r.Shadow.Virtual.SMRT.RayCountDirectional 4
 r.AmbientOcclusionLevels 1
 ```

@@ -143,7 +143,7 @@ namespace ProjectWorldAuthoredOverlay
 	// Resolves one overlay to a world transform, or fails CLOSED. A feature
 	// that disappeared, changed class, or moved beyond its declared tolerance
 	// is reported - never silently re-anchored.
-	bool Resolve(
+	PROJECTWORLDEDITOR_API bool Resolve(
 		const FProjectWorldCanonicalBundle& Bundle,
 		const FProjectWorldAuthoredOverlaySet& Set,
 		const FProjectWorldAuthoredOverlay& Overlay,

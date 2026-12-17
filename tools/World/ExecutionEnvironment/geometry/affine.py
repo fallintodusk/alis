@@ -24,7 +24,9 @@ def _cross(a, b, c):
 
 
 def _signed_area(points):
-    return sum(a[0]*b[1]-a[1]*b[0] for a, b in zip(points, (*points[1:], points[0])))/2 if len(points) > 2 else Fraction(0)
+    if len(points) < 3:
+        return 0
+    return Fraction(sum(a[0]*b[1]-a[1]*b[0] for a, b in zip(points, (*points[1:], points[0]))), 2)
 
 
 def _area(points):
@@ -42,8 +44,8 @@ def _overlap(subject, clip):
         start, start_side = previous[-1], _cross(a, b, previous[-1])
         for end in previous:
             end_side = _cross(a, b, end)
-            if (start_side >= 0) != (end_side >= 0):
-                ratio = start_side/(start_side-end_side)
+            if start_side < 0 < end_side or end_side < 0 < start_side:
+                ratio = Fraction(start_side, start_side-end_side)
                 result.append([start[i]+ratio*(end[i]-start[i]) for i in (0, 1)])
             if end_side >= 0:
                 result.append(end)
@@ -58,11 +60,21 @@ def _overlap(subject, clip):
     return result
 
 
+def _separates(face, other):
+    # A supporting edge can exclude positive overlap even for touching triangles.
+    sign = 1 if _cross(*face) > 0 else -1
+    return any(all(sign * _cross(a, b, point) <= 0 for point in other)
+               for a, b in zip(face, (*face[1:], face[0])))
+
+
 def _height(face, point):
+    for x, y, z in face:
+        if point[0] == x and point[1] == y:
+            return z
     a, b, c = face
     determinant = _cross(a, b, c)
-    u = ((point[0]-a[0])*(c[1]-a[1])-(point[1]-a[1])*(c[0]-a[0]))/determinant
-    v = ((b[0]-a[0])*(point[1]-a[1])-(b[1]-a[1])*(point[0]-a[0]))/determinant
+    u = Fraction(_cross(a, point, c), determinant)
+    v = Fraction(_cross(a, b, point), determinant)
     return a[2]+u*(b[2]-a[2])+v*(c[2]-a[2])
 
 
@@ -88,6 +100,19 @@ def _faces(value, capacity):
     return result
 
 
+def _scale_xy(reference, queries):
+    # Binary coordinates have power-of-two denominators. One shared scale keeps
+    # orientation tests integral until clipping creates a rational intersection.
+    scale = max(v.denominator for faces in (reference, queries)
+                for _, face in faces for x, y, _ in face for v in (x, y))
+    for faces in (reference, queries):
+        for _, face in faces:
+            for point in face:
+                for i in (0, 1):
+                    v = point[i]
+                    point[i] = v.numerator * (scale // v.denominator)
+
+
 def measure_affine_cover(reference, queries, *, offset_m=0., maximum_work=1_000_000):
     """Certify each query's reference cover and bound the entire affine height difference.
 
@@ -97,6 +122,7 @@ def measure_affine_cover(reference, queries, *, offset_m=0., maximum_work=1_000_
     if not _finite(offset_m) or type(maximum_work) is not int or not 1 <= maximum_work <= 1_000_000:
         _refuse('Affine certificate needs a finite offset and explicit bounded work')
     reference, queries = _faces(reference, 65536), _faces(queries, 4096)
+    _scale_xy(reference, queries)
     offset, maximum = Fraction(offset_m), Fraction(0)
     work = pair_tests = piece_tests = vertex_tests = 0
     def tick():
@@ -120,16 +146,18 @@ def measure_affine_cover(reference, queries, *, offset_m=0., maximum_work=1_000_
                 continue
             piece_bounds = (min(p[0] for p in polygon), min(p[1] for p in polygon),
                             max(p[0] for p in polygon), max(p[1] for p in polygon))
-            for previous, previous_bounds in pieces:
+            for previous, previous_bounds, previous_face in pieces:
                 tick()
                 piece_tests += 1
                 if (piece_bounds[0] >= previous_bounds[2] or previous_bounds[0] >= piece_bounds[2] or
                         piece_bounds[1] >= previous_bounds[3] or previous_bounds[1] >= piece_bounds[3]):
                     continue
                 # Positive overlap cannot cancel a missing region in the area sum.
+                if _separates(face, previous_face) or _separates(previous_face, face):
+                    continue
                 if _area(_overlap(polygon, previous)) != 0:
                     _refuse('Affine reference has overlapping positive-area coverage')
-            pieces.append((polygon, piece_bounds))
+            pieces.append((polygon, piece_bounds, face))
             covered += area
         if covered != _area(query):
             _refuse('Affine reference does not completely cover a query triangle')

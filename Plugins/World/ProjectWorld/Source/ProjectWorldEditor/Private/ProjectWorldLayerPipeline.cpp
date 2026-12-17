@@ -3,6 +3,7 @@
 #include "ProjectWorldLayerProducerRegistry.h"
 #include "ProjectWorldRealizationProfile.h"
 #include "ProjectWorldRealizationService.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 namespace
 {
@@ -115,6 +116,7 @@ namespace ProjectWorldLayerPipeline
 				const FProjectWorldLayerInputs Inputs{Bundle, Profile, *Layer, AuthoredOverlays};
 				const FProjectWorldLayerApplyContext Context{
 					World, Inputs, Inventory->FinalDirtyUnits, PresentationMaterials};
+				TRACE_CPUPROFILER_EVENT_SCOPE_TEXT(*(TEXT("ProjectWorld_Apply_") + LayerId));
 				if (!Producer->Apply(Context, *Inventory, OutResult, OutError))
 				{
 					OutError = FString::Printf(TEXT("Layer %s (%s:v%d): %s"),

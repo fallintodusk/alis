@@ -32,6 +32,21 @@ class NativeMcpTest(unittest.TestCase):
         verify(self.client, self.project, self.root, 99)
         self.client.call.assert_called_once_with("list_toolsets", {})
 
+    def test_persistent_session_requires_its_own_listener_and_never_launches_an_editor(self):
+        config = self.root / "mcp.json"
+        config.write_text('{"mcpServers":{"unreal-mcp":{"type":"http","url":"http://127.0.0.1:8000/mcp"}}}')
+        args = SimpleNamespace(config=config, project=self.project, launcher=self.root, config_only=False,
+                               start_if_idle=False, expected_pid=42)
+        with patch("probe_unreal_mcp.Client", return_value=self.client), \
+                patch("probe_unreal_mcp.subprocess.Popen") as launch:
+            with self.assertRaisesRegex(ValueError, "different project, engine build or process"):
+                run(args)
+            self.client.call.assert_not_called()
+            self.client.initialize.side_effect = ConnectionRefusedError()
+            with self.assertRaises(ConnectionRefusedError):
+                run(args)
+            launch.assert_not_called()
+
     def test_wrong_instance_never_dispatches_tool(self):
         for field, value in (("engineDirectory", str(self.root)), ("projectFile", str(self.root / "Other.uproject")),
                              ("engineChangelist", 128), ("engineVersion", "5.8.0-127"), ("processId", 42)):
@@ -61,7 +76,8 @@ class NativeMcpTest(unittest.TestCase):
     def test_owned_editor_finishes_startup_before_discovery(self):
         config = self.root / "mcp.json"
         config.write_text('{"mcpServers":{"unreal-mcp":{"type":"http","url":"http://127.0.0.1:8000/mcp"}}}')
-        args = SimpleNamespace(config=config, project=self.project, launcher=self.root, config_only=False, start_if_idle=True)
+        args = SimpleNamespace(config=config, project=self.project, launcher=self.root, config_only=False,
+                               start_if_idle=True, expected_pid=None)
         child = Mock(pid=99)
         child.poll.side_effect = [None, None, 0]
         child.wait.return_value = 0
@@ -82,6 +98,18 @@ class NativeMcpTest(unittest.TestCase):
             run(args)
         self.assertEqual(self.client.call.call_args_list[0].args, ("list_toolsets", {}))
         child.terminate.assert_not_called()
+
+    def test_rejects_each_retired_route_and_accepts_unrelated_servers(self):
+        config = self.root / "mcp.json"
+        servers = {"unreal-mcp": {"type": "http", "url": "http://127.0.0.1:8000/mcp"},
+                   "docs": {"command": "docs-server"}}
+        config.write_text(json.dumps({"mcpServers": servers}))
+        self.assertEqual(endpoint(config).port, 8000)
+        for name in ("blueprint-mcp", "ue-mcp"):
+            with self.subTest(name=name):
+                config.write_text(json.dumps({"mcpServers": {**servers, name: {"command": "node"}}}))
+                with self.assertRaisesRegex(ValueError, name):
+                    endpoint(config)
 
     def test_rejects_nonlocal_or_stdio_configuration_before_connecting(self):
         path = self.root / "mcp.json"

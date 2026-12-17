@@ -2,6 +2,7 @@
 
 #include "ProjectWorldAuthoredOverlay.h"
 #include "ProjectWorldCanonicalBundle.h"
+#include "ProjectWorldCellBatch.h"
 #include "ProjectWorldGeneratedGeometry.h"
 #include "ProjectWorldLayerInventory.h"
 #include "ProjectWorldLayerPipeline.h"
@@ -92,6 +93,7 @@ namespace
 				Count += It->Tags.Contains(Declaration.OwnedActors.OwnedTags[0]) ? 1 : 0;
 			}
 			Inventory.Metrics.Add(TEXT("cell_actors"), Count);
+			Inventory.PriorBuilderArtifactPaths.Emplace();
 			return true;
 		}
 	};
@@ -232,6 +234,34 @@ bool FProjectWorldLayerHostBoundaryTest::RunTest(const FString& Parameters)
 	Bundle.ProfileId = TEXT("probe_canonical");
 	Bundle.WorldDataPluginName = TEXT("ProjectWorldTestData");
 	Bundle.GridId = TEXT("probe_grid");
+	TArray<FProjectWorldCanonicalCell> Cells;
+	TMap<FString, FString> Hashes;
+	const auto Compute = [](const FProjectWorldCanonicalCell& Cell, FString& Value, FString& Failure)
+	{
+		Value = Cell.CellId;
+		if (Cell.CellX == 2) return false;
+		if (Cell.CellX == 3)
+		{
+			Failure = TEXT("later cell");
+			return false;
+		}
+		return true;
+	};
+	TestTrue(TEXT("No cell work succeeds without output."),
+		ProjectWorldCellBatch::Hash(Cells, Compute, Hashes, Error) && Hashes.IsEmpty());
+	for (int32 Index = 0; Index < 17; ++Index)
+	{
+		Cells.AddDefaulted_GetRef().CellId = FString::FromInt(Index);
+	}
+	TestTrue(TEXT("A partial final batch contributes all hashes."),
+		ProjectWorldCellBatch::Hash(Cells, Compute, Hashes, Error) && Hashes.Num() == Cells.Num());
+	Hashes.Reset();
+	Cells[2].CellX = 2;
+	Cells[3].CellX = 3;
+	TestFalse(TEXT("Failure without diagnostic text still stops the batch."),
+		ProjectWorldCellBatch::Hash(Cells, Compute, Hashes, Error));
+	TestTrue(TEXT("The first refusal wins and only the serial prefix was consumed."),
+		Error.IsEmpty() && Hashes.Num() == 2 && Hashes.Contains(TEXT("0")) && Hashes.Contains(TEXT("1")));
 	for (int32 Index = 0; Index < 2; ++Index)
 	{
 		FProjectWorldCanonicalCell Cell;
@@ -296,6 +326,9 @@ bool FProjectWorldLayerHostBoundaryTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The writer preserves the producer builder declaration."),
 		LayerJson->GetObjectField(TEXT("post_apply_builder"))->GetStringField(TEXT("builder_commandlet")),
 		FString(TEXT("ProbeBuilder")));
+	TestTrue(TEXT("A first build explicitly reports no prior packages."),
+		LayerJson->GetObjectField(TEXT("post_apply_builder"))->HasTypedField<EJson::Array>(TEXT("prior_artifact_paths")) &&
+		LayerJson->GetObjectField(TEXT("post_apply_builder"))->GetArrayField(TEXT("prior_artifact_paths")).IsEmpty());
 	AActor* Ownerless = World->SpawnActor<AActor>();
 	if (!TestNotNull(TEXT("The ownerless control actor exists."), Ownerless))
 	{

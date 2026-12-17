@@ -168,11 +168,47 @@ function Get-UEMachineLocalJsonPlan {
             continue
         }
 
-        $doc = Update-JsonTreeEngineRoots -Node $doc `
-            -NewLauncherRoot $NewLauncherRoot -NewSourceRoot $NewSourceRoot `
-            -PreviousLauncherRoot $PreviousLauncherRoot `
-            -PreviousSourceRoot $PreviousSourceRoot `
-            -JsonPath $item.Path -Blockers $blockers
+        $retired = @("blueprint-mcp", "ue-mcp")
+        if ($item.Kind -eq "mcp") {
+            $servers = $doc.mcpServers
+            if ($servers -isnot [PSCustomObject]) {
+                [void]$blockers.Add("$($item.Path): expected an mcpServers object")
+                continue
+            }
+            $obsolete = @($servers.PSObject.Properties.Name | Where-Object { $_ -cin $retired })
+            foreach ($name in $obsolete) { $servers.PSObject.Properties.Remove($name) }
+            if ($obsolete.Count -and -not $servers.PSObject.Properties["unreal-mcp"]) {
+                $template = Get-Content -LiteralPath "$PSScriptRoot/../config/mcp.json.example" -Raw | ConvertFrom-Json
+                $servers | Add-Member -NotePropertyName "unreal-mcp" -NotePropertyValue $template.mcpServers.'unreal-mcp'
+            }
+        } else {
+            $doc = Update-JsonTreeEngineRoots -Node $doc `
+                -NewLauncherRoot $NewLauncherRoot -NewSourceRoot $NewSourceRoot `
+                -PreviousLauncherRoot $PreviousLauncherRoot `
+                -PreviousSourceRoot $PreviousSourceRoot `
+                -JsonPath $item.Path -Blockers $blockers
+            foreach ($name in @("enabledMcpjsonServers", "disabledMcpjsonServers")) {
+                $list = $doc.PSObject.Properties[$name]
+                if (-not $list -or -not @($list.Value | Where-Object { $_ -cin $retired }).Count) { continue }
+                $kept = @($list.Value | Where-Object { $_ -cnotin $retired })
+                if ($name -eq "enabledMcpjsonServers" -and "unreal-mcp" -cnotin $kept -and
+                    "unreal-mcp" -cnotin $doc.disabledMcpjsonServers) {
+                    $kept += "unreal-mcp"
+                }
+                $list.Value = $kept
+            }
+            if ($doc.permissions) {
+                foreach ($name in @("allow", "ask", "deny")) {
+                    $rules = $doc.permissions.PSObject.Properties[$name]
+                    if ($rules) {
+                        $rules.Value = @($rules.Value | Where-Object {
+                            -not ($_ -cmatch '^mcp__([\w-]+?)(?:__|$)' -and
+                                $Matches[1].Replace('_', '-') -cin $retired)
+                        })
+                    }
+                }
+            }
+        }
 
         if ($item.Kind -eq "settings" -and $doc.PSObject.Properties["env"]) {
             $envNode = $doc.env

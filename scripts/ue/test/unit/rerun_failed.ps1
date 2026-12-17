@@ -1,31 +1,4 @@
-# Rerun only the tests that failed in the most recent run. Failure-
-# recovery entrypoint paired with iterate.ps1 (the dev-loop entrypoint).
-# Dev Loop Contract: docs/agents/canonical.md "Dev Loop Contract".
-#
-# Why (SOLID):
-#   iterate.ps1 is the dev-loop entrypoint; rerun_failed is the failure-
-#   recovery entrypoint. They share no logic - this script only scrapes
-#   logs and composes a filter expression, then delegates dispatch back
-#   to iterate.ps1 -Mode Gate (broad by nature -> explicit override).
-#
-# Reuse (nothing reinvented):
-#   - Pass/Fail regex is the same one already used in
-#     `run_cpp_tests_safe.ps1:149-150` and `persistent_editor_run.ps1:192-193`
-#     (`Test Completed\. Result=\{Fail\}`).
-#   - Dispatch is delegated to iterate.ps1 -Mode Gate so rerun runs through
-#     the same code path as any other gate run (no duplicate polling logic).
-#
-# Source log preference (stop at first found):
-#   1. persistent editor rolling log  scripts/ue/artifacts/persistent/editor.log
-#   2. cold run artifact log          scripts/ue/artifacts/overnight/step-<N>/tests.log
-#   3. user-provided -LogPath
-#
-# Exit codes:
-#   0 = all previously-failed tests now pass (or no failures to rerun; exits 0 with a note)
-#   1 = at least one test still fails
-#   2 = could not locate a log / could not parse any RunTests sentinel
-#   other = propagated from iterate.ps1
-
+# Explicitly rerun failures from a completed automation batch.
 param(
     # Explicit log path override; if not provided, auto-detection is used.
     [string]$LogPath = "",
@@ -70,7 +43,7 @@ Write-Host " SourceLog: $LogPath" -ForegroundColor Gray
 $logLines = Get-Content -Path $LogPath -ErrorAction Stop
 $queueEmpties = @()
 for ($i = 0; $i -lt $logLines.Count; $i++) {
-    if ($logLines[$i] -match "Automation Test Queue Empty") {
+    if ($logLines[$i] -match 'Automation Test Queue Empty [1-9]\d* tests performed\.') {
         $queueEmpties += $i
     }
 }
@@ -112,8 +85,11 @@ if ($count -eq 0) {
 foreach ($p in $failedPaths) { Write-Host "   - $p" -ForegroundColor Gray }
 
 # ---- Compose filter and delegate to iterate.ps1 ----
-# UE accepts ';'-separated filters. Many failures => broad run => -Mode Gate.
-$filter = ($failedPaths -join ';')
+if (@($failedPaths | Where-Object { $_ -match '[;,+^$*"\r\n]' }).Count) {
+    Write-Warning 'Cannot safely rerun an automation path containing selectors.'
+    exit 2
+}
+$filter = ($failedPaths | ForEach-Object { '^' + $_ + '$' }) -join '+'
 
 Write-Host ""
 Write-Host " Dispatching via iterate.ps1 -Mode Gate ..." -ForegroundColor Cyan

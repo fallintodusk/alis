@@ -18,10 +18,10 @@ from World.EndToEndValidation.app import execution
 from World.EndToEndValidation.app import validation
 from World.EndToEndValidation.app.layered_validation import validate_layered_realization
 from World.EndToEndValidation.app.profile_inputs import profile_input_files
+from World.EndToEndValidation.tests.profile_fixture import editable_profile
 from World.EndToEndValidation.app.validation import (
     _canonical_bytes_from_result,
     _validate_manifest_artifact_paths,
-    _validate_canonical_authority_candidate,
     _validate_incremental,
 )
 
@@ -35,6 +35,34 @@ ROAD_DIRTY_UNIT = "gridtwin:x0:y0"
 
 
 class TerritoryMatrixContractTests(unittest.TestCase):
+    def test_saved_projections_share_one_reader_only_for_the_same_leg(self) -> None:
+        with tempfile.TemporaryDirectory(dir=REPO_ROOT / "tmp") as directory:
+            root = Path(directory)
+            profile = root / "realization.json"
+            profile.write_text(json.dumps({"layers": [{"layer_id": "buildings",
+                                                        "generator_id": "project_building_massing"}]}))
+            terrain = {"layer_id": "terrain", "generator_id": "project_mesh_terrain",
+                       "producer_artifact_count": 1, "artifact_count": 3}
+            for ground, buildings in ((True, True), (True, False), (False, True), (False, False)):
+                with self.subTest(terrain=ground, buildings=buildings):
+                    settings = {"map_package": "/Test/Map", "expected_topology": {"canonical_cells": 1},
+                                "expected_layers": [terrain] if ground else []}
+                    run = mock.Mock()
+                    for leg in ("first", "clean"):
+                        result = execution.capture_saved_projections(
+                            "city", leg, settings, root / "result.json", root / "input.json",
+                            {"path": profile.name} if buildings else None, "ProjectWorldTestData",
+                            "powershell", root, root, run)
+                        self.assertEqual(result, (root / f"terrain_projection_{leg}.json" if ground else None,
+                                                  root / f"saved_world_projection_{leg}.json" if buildings else None))
+                        if ground or buildings:
+                            command = run.call_args.args[1]
+                            for path in filter(None, result):
+                                self.assertIn(str(path), command)
+                            self.assertEqual("-RealizationProfile" in command, buildings)
+                            self.assertEqual("-CompileResult" in command, ground)
+                    self.assertEqual(run.call_count, 2 if ground or buildings else 0)
+
     def test_saved_world_projection_rejects_compiled_building_collision_drift(self) -> None:
         with tempfile.TemporaryDirectory(dir=REPO_ROOT / "tmp") as directory:
             root = Path(directory)
@@ -164,7 +192,7 @@ class TerritoryMatrixContractTests(unittest.TestCase):
             with mock.patch.object(execution, "_run", side_effect=AssertionError("upstream command ran")) as upstream:
                 with mock.patch.object(execution, "validate_canonical_authority", side_effect=RuntimeError("authority boundary")):
                     with self.assertRaisesRegex(RuntimeError, "authority boundary"):
-                        execution._run_profile("kazan", settings, root, root, "powershell", "canonical_authority")
+                        execution._prepare_profile("kazan", settings, root, root, "canonical_authority")
             upstream.assert_not_called()
             self.assertTrue((root / "kazan").is_dir())
 
@@ -174,7 +202,7 @@ class TerritoryMatrixContractTests(unittest.TestCase):
             root = Path(directory)
             with mock.patch.object(execution, "_run", side_effect=RuntimeError("source boundary")) as runner:
                 with self.assertRaisesRegex(RuntimeError, "source boundary"):
-                    execution._run_profile("kazan", settings, root, root, "powershell", "full")
+                    execution._prepare_profile("kazan", settings, root, root, "full")
             self.assertEqual("kazan_source", runner.call_args.args[0])
 
     def _receipt(self, leg: str) -> dict:
@@ -345,16 +373,16 @@ class TerritoryMatrixContractTests(unittest.TestCase):
         )
 
     def test_profile_preflight_rejects_multi_cell_incremental_bounds(self) -> None:
-        profile = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
-        profile["profiles"]["kazan"]["incremental_bounds"] = [
-            379800.0, 6184200.0, 379900.0, 6184300.0,
-        ]
-        with tempfile.TemporaryDirectory(dir=PROFILE_PATH.parent) as directory:
-            candidate = Path(directory) / "multi_cell.validation.json"
+        with editable_profile(PROFILE_PATH) as (_, candidate, profile):
+            profile["profiles"]["kazan"]["incremental_bounds"] = [
+                379800.0, 6184200.0, 379900.0, 6184300.0,
+            ]
             candidate.write_text(json.dumps(profile), encoding="utf-8")
             with self.assertRaises(ValidationFailure) as raised:
                 load_profile(candidate)
         self.assertEqual("incremental_scope_invalid", raised.exception.code)
+        self.assertEqual("kazan", raised.exception.details["profile"])
+        self.assertGreater(len(raised.exception.details["impacted_cells"]), 1)
 
     def test_road_locality_selects_a_cell_with_canonical_road_content(self) -> None:
         with tempfile.TemporaryDirectory(dir=REPO_ROOT / "tmp") as directory:
@@ -389,23 +417,15 @@ class TerritoryMatrixContractTests(unittest.TestCase):
             )
 
     def test_realization_profile_must_match_owner_map_and_profile_id(self) -> None:
-        profile = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
-        settings = profile["profiles"]["kazan"]
-        realization_root = PROFILE_PATH.parent.parent / "Realization"
-        with tempfile.TemporaryDirectory(dir=realization_root) as directory:
-            root = Path(directory)
-            realization = root / "wrong.realization.json"
-            realization.write_text(json.dumps({
-                "profile_id": "wrong",
-                "world_data_plugin": "ProjectWorldData",
-                "map_package": settings["map_package"],
-            }), encoding="utf-8")
-            settings["realization_profile"] = realization.relative_to(REPO_ROOT).as_posix()
-            candidate = root / "wrong.validation.json"
-            candidate.write_text(json.dumps(profile), encoding="utf-8")
+        with editable_profile(PROFILE_PATH) as (root, candidate, profile):
+            realization = root / profile["profiles"]["kazan"]["realization_profile"]
+            document = json.loads(realization.read_text(encoding="utf-8"))
+            document["canonical_profile_id"] = "wrong"
+            realization.write_text(json.dumps(document), encoding="utf-8")
             with self.assertRaises(ValidationFailure) as raised:
                 load_profile(candidate)
         self.assertEqual("realization_profile_mismatch", raised.exception.code)
+        self.assertEqual("kazan", raised.exception.details["profile"])
 
     def test_clean_rebuild_removes_complete_layer_artifact_roots(self) -> None:
         settings = load_profile(PROFILE_PATH)["profiles"]["synthetic"]
@@ -610,86 +630,48 @@ class TerritoryMatrixContractTests(unittest.TestCase):
             base = root / "base"
             incremental = root / "incremental"
             cells = [
-                {"cell_id": f"cell-{index}", "path": f"canonical/cells/{index}.json"}
+                {"cell_id": f"grid:x{index}:y0", "path": f"canonical/cells/{index}.json"}
                 for index in range(210)
             ]
             rebuilt = cells[0]["cell_id"]
             reused = [cell["cell_id"] for cell in cells[1:]]
-            output = {
-                "path": cells[1]["path"],
-                "sha256": "e" * 64,
-            }
+            outputs = [{"path": cell["path"], "sha256": "e" * 64} for cell in cells]
             for target in (base, incremental):
                 (target / "canonical").mkdir(parents=True)
                 (target / "reports").mkdir(parents=True)
                 (target / "compile_result.json").write_text(
-                    json.dumps({"outputs": [output]}), encoding="utf-8"
+                    json.dumps({"outputs": outputs}), encoding="utf-8"
                 )
             (base / "canonical" / "coverage.json").write_text(
-                json.dumps({"cells": cells}), encoding="utf-8"
+                json.dumps({"grid_id": "grid", "cells": cells}), encoding="utf-8"
             )
             (incremental / "reports" / "metrics.json").write_text(
                 json.dumps({"duration_ms": 1000, "feature_processed_count": 0}), encoding="utf-8"
             )
-            (incremental / "reports" / "diff.json").write_text(
-                json.dumps({"terrain_rebuilt_cells": [rebuilt], "reused_cells": reused}),
-                encoding="utf-8",
-            )
+            diff_path = incremental / "reports" / "diff.json"
+            diff = {"mode": "incremental", "rebuilt_cells": [rebuilt], "terrain_rebuilt_cells": [rebuilt],
+                    "feature_rebuilt_cells": [], "reused_cells": reused}
+            diff_path.write_text(json.dumps(diff), encoding="utf-8")
             (incremental / "reports" / "validation.json").write_text(
                 json.dumps({"checks": [{"check": "boundary", "details": {"mismatches": 0}}]}),
                 encoding="utf-8",
             )
-            result = _validate_incremental(base, incremental, 300.0)
-        self.assertEqual(rebuilt, result["rebuilt_cell"])
-
-    def test_fresh_compile_must_semantically_equal_the_canonical_authority(self) -> None:
-        with tempfile.TemporaryDirectory(dir=REPO_ROOT / "tmp") as directory:
-            root = Path(directory)
-            candidate_root = root / "candidate"
-            canonical_result = root / "materialized" / "compile_result.json"
-            for path in (candidate_root / "canonical" / "terrain", canonical_result.parent / "canonical" / "terrain"):
-                path.mkdir(parents=True, exist_ok=True)
-            coverage = {
-                "profile_id": "territory",
-                "world_data_plugin": "ProjectWorldData",
-                "grid_id": "grid",
-                "grid": {"origin": [0, 0]},
-                "cells": [{"cell_id": "grid:x0:y0", "path": "canonical/cells/cell_x0_y0.json"}],
-                "feature_count": 1,
-                "rejected_feature_count": 0,
-                "semantic_hash": "a" * 64,
-            }
-            artifact = b"same-semantic-terrain"
-            digest = hashlib.sha256(artifact).hexdigest()
-            output = {"path": "canonical/terrain/cell_x0_y0.json", "sha256": digest}
-            for target in (candidate_root, canonical_result.parent):
-                (target / "canonical" / "coverage.json").write_text(json.dumps(coverage), encoding="utf-8")
-                (target / output["path"]).write_bytes(artifact)
-            candidate = {"inputs_hash": "c" * 64, "outputs": [output]}
-            (candidate_root / "compile_result.json").write_text(json.dumps(candidate), encoding="utf-8")
-            canonical_result.write_text(
-                json.dumps({"inputs_hash": "b" * 64, "outputs": [output]}), encoding="utf-8"
-            )
-            authority = {
-                "inputs_hash": "b" * 64,
-                "compile_result_sha256": execution.file_hash(canonical_result),
-            }
-            result = _validate_canonical_authority_candidate(candidate_root, canonical_result, authority)
-            self.assertEqual("b" * 64, result["inputs_hash"])
-            self.assertTrue(result["provenance_drift"])
-            (candidate_root / output["path"]).write_bytes(b"changed-terrain")
-            (candidate_root / "compile_result.json").write_text(json.dumps(candidate), encoding="utf-8")
+            result = _validate_incremental(base, incremental, 300.0, (0, 0))
+            self.assertEqual(rebuilt, result["rebuilt_cell"])
+            self.assertEqual(209, result["reused_count"])
+            for change in ({"terrain_rebuilt_cells": ["missing"], "rebuilt_cells": ["missing"]},
+                           {"reused_cells": reused[:-1] + [reused[0]]}, {"reused_cells": reused[:-1] + [rebuilt]},
+                           {"terrain_rebuilt_cells": [reused[0]], "rebuilt_cells": [reused[0]],
+                            "reused_cells": [rebuilt, *reused[1:]]}):
+                with self.subTest(change=change), self.assertRaises(ValidationFailure):
+                    diff_path.write_text(json.dumps({**diff, **change}), encoding="utf-8")
+                    _validate_incremental(base, incremental, 300.0, (0, 0))
+            diff_path.write_text(json.dumps(diff), encoding="utf-8")
+            outputs[-1]["sha256"] = "d" * 64
+            (incremental / "compile_result.json").write_text(json.dumps({"outputs": outputs}), encoding="utf-8")
             with self.assertRaises(ValidationFailure) as raised:
-                _validate_canonical_authority_candidate(candidate_root, canonical_result, authority)
-            self.assertEqual("canonical_candidate_artifact_hash_mismatch", raised.exception.code)
-            (candidate_root / output["path"]).write_bytes(artifact)
-            coverage["semantic_hash"] = "d" * 64
-            (candidate_root / "canonical" / "coverage.json").write_text(
-                json.dumps(coverage), encoding="utf-8"
-            )
-            with self.assertRaises(ValidationFailure) as raised:
-                _validate_canonical_authority_candidate(candidate_root, canonical_result, authority)
-        self.assertEqual("canonical_candidate_mismatch", raised.exception.code)
+                _validate_incremental(base, incremental, 300.0, (0, 0))
+            self.assertEqual("untouched_core_changed", raised.exception.code)
 
 
 if __name__ == "__main__":

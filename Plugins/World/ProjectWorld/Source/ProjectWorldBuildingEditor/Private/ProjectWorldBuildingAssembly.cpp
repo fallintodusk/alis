@@ -3,6 +3,7 @@
 #include "ProjectWorldAuthoredOverlay.h"
 #include "ProjectWorldGeneratedActors.h"
 #include "Polygon2.h"
+#include "LevelInstance/LevelInstanceSubsystem.h"
 
 namespace ProjectWorldBuildingAssembly
 {
@@ -41,7 +42,7 @@ namespace ProjectWorldBuildingAssembly
         }
 
         bool ClearOfCellWater(const FProjectWorldCanonicalBundle& Bundle, const TArray<FString>& FeatureIds,
-            const FPolygon2d& Footprint, const FBox2D& Bounds, FString& Error)
+            const FPolygon2d& Footprint, const FBox2D& Bounds, FString& Error, bool* Contact = nullptr)
         {
             for (const FString& Id : FeatureIds)
             {
@@ -56,6 +57,7 @@ namespace ProjectWorldBuildingAssembly
                             continue;
                         if (Polygon.Holes.ContainsByPredicate([&](const auto& Hole) { return OpenRing(Hole).Contains(Footprint); }))
                             continue;
+                        if (Contact) *Contact = true;
                         Error = TEXT("Fitted foundation touches mapped Water.");
                         return false;
                     }
@@ -80,15 +82,163 @@ namespace ProjectWorldBuildingAssembly
                     Error = TEXT("Water has no supported canonical footprint.");
                     return false;
                 }
-                if (bContact) { Error = TEXT("Fitted foundation touches mapped Water."); return false; }
+                if (bContact) { if (Contact) *Contact = true; Error = TEXT("Fitted foundation touches mapped Water."); return false; }
             }
             return true;
         }
     }
 
-    bool Prepare(const FProjectWorldCanonicalBundle& Bundle,const FProjectWorldCanonicalCell& Cell,
+    static bool RectangleSupport(const TArray<FProjectWorldSurfaceTriangle>& Surface, const TArray<FVector2D>& Quad,
+        double ExpectedArea, double& Minimum, double& Maximum, double& Area, FString& Error, double* MaxGrade = nullptr)
+    {
+        const int Faces[2][3]={{0,2,1},{0,3,2}};
+        Minimum = MAX_dbl;
+        Maximum = -MAX_dbl;
+        Area = 0;
+        if (MaxGrade) *MaxGrade = 0;
+        for (const auto& Face : Faces)
+        {
+            FProjectWorldSurfaceTriangle Foot;
+            for (int I=0;I<3;++I) Foot.Points[I]=FVector(Quad[Face[I]],0);
+            for (const auto& Ground : Surface)
+            {
+                TArray<FVector2D> Overlap;
+                if (!ProjectWorldTerrainSurface::IntersectXY(Ground,Foot,Overlap,Error)) return false;
+                const double PieceArea=ProjectWorldTerrainSurface::Area(Overlap);
+                if (PieceArea<=0) continue;
+                Area += PieceArea;
+                if (MaxGrade)
+                {
+                    const FVector Normal = FVector::CrossProduct(Ground.Points[1] - Ground.Points[0], Ground.Points[2] - Ground.Points[0]);
+                    const double Grade = Normal.Size2D() / FMath::Abs(Normal.Z);
+                    if (!FMath::IsFinite(Grade)) { Error = TEXT("Unknown entrance approach grade."); return false; }
+                    *MaxGrade = FMath::Max(*MaxGrade, Grade);
+                }
+                for (const auto& P : Overlap)
+                {
+                    double Z=0;
+                    if (!ProjectWorldTerrainSurface::Height(Ground,P,Z,Error) || !FMath::IsFinite(Z))
+                        { Error = TEXT("Unknown physical Terrain support."); return false; }
+                    Minimum=FMath::Min(Minimum,Z);Maximum=FMath::Max(Maximum,Z);
+                }
+            }
+        }
+        if (!FMath::IsFinite(Minimum) || !FMath::IsFinite(Maximum) ||
+            FMath::Abs(Area-ExpectedArea)>FMath::Max(1.e-7,ExpectedArea*1.e-8))
+            { Error = TEXT("Terrain triangles do not completely cover the foundation."); return false; }
+        return true;
+    }
+
+    EAccessResult FitEntranceAccess(const FProjectWorldCanonicalBundle& Bundle, const FProjectWorldCanonicalCell& Cell,
+        const FProjectWorldAuthoredOverlaySet& Overlays, FPrepared& Fit, FString& Error)
+    {
+        using namespace UE::Geometry;
+        const double Width = Fit.Plan.EntranceWidth;
+        const double Depth = ProjectBuildingAssembly::EntranceApproachDepth;
+        const double Left = Fit.Plan.EntranceCenter - Width / 2;
+        TArray<FVector2D> Corners;
+        FBox2D Bounds(ForceInit);
+        for (const FVector2D Local : {FVector2D(Left, 0), FVector2D(Left + Width, 0),
+            FVector2D(Left + Width, -Depth), FVector2D(Left, -Depth)})
+        {
+            const FVector2D Point(FProjectWorldCanonicalLoader::UnrealToCanonical(Bundle,
+                Fit.Transform.TransformPosition(FVector(Local * 100, 0))));
+            if (!(Point.X > Cell.Bounds.X && Point.X < Cell.Bounds.Z && Point.Y > Cell.Bounds.Y && Point.Y < Cell.Bounds.W))
+            { Error = TEXT("Approach extends beyond the supported cell."); return EAccessResult::KeepMassing; }
+            Corners.Add(Point);
+            Bounds += Point;
+        }
+        if (!Bundle.MaximumRoadRadiusMeters.IsSet()) { Error = TEXT("Unknown road reach for approach clearance."); return EAccessResult::InvalidInput; }
+        const FBox2D SearchCells = Bounds.ExpandBy(Bundle.MaximumRoadRadiusMeters.GetValue());
+        if (SearchCells.Min.X <= Cell.Bounds.X || SearchCells.Min.Y <= Cell.Bounds.Y ||
+            SearchCells.Max.X >= Cell.Bounds.Z || SearchCells.Max.Y >= Cell.Bounds.W)
+        { Error = TEXT("Approach requires adjacent-cell road clearance."); return EAccessResult::KeepMassing; }
+        const FPolygon2d Envelope(Corners);
+        bool bWaterContact = false;
+        if (!ClearOfCellWater(Bundle, Cell.OwnedFeatureIds, Envelope, Bounds, Error, &bWaterContact) ||
+            !ClearOfCellWater(Bundle, Cell.ReferencedFeatureIds, Envelope, Bounds, Error, &bWaterContact)) return bWaterContact ? EAccessResult::KeepMassing : EAccessResult::InvalidInput;
+        const auto Touches = [&](const auto& Polygon)
+        {
+            return FBox2D(Polygon.Outer).Intersect(Bounds) && OpenRing(Polygon.Outer).Overlaps(Envelope);
+        };
+        // Owned and referenced features together include geometry crossing into this canonical cell.
+        TArray<FString> Obstacles = Cell.OwnedFeatureIds;
+        Obstacles.Append(Cell.ReferencedFeatureIds);
+        for (const FString& Id : Obstacles)
+        {
+            if (Id == Fit.FeatureId) continue;
+            const auto* Found = Bundle.Features.Find(Id);
+            if (!Found) { Error = TEXT("Missing mapped approach feature: ") + Id; return EAccessResult::InvalidInput; }
+            const auto& Feature = *Found;
+            bool bContact = false;
+            if (Feature.FeatureClass == TEXT("building") || Feature.FeatureClass == TEXT("constructed_surface"))
+            {
+                bContact = Feature.GeometryPolygons.ContainsByPredicate(Touches);
+                for (const auto& Volume : Feature.BuildingVolumes)
+                    bContact |= Volume.GeometryPolygons.ContainsByPredicate(Touches);
+                if (Feature.GeometryPolygons.IsEmpty()) { Error = TEXT("Missing mapped obstacle polygon: ") + Id; return EAccessResult::InvalidInput; }
+            }
+            else if (Feature.FeatureClass == TEXT("road"))
+            {
+                const double Radius = Feature.WidthMeters / 2;
+                if (!FMath::IsFinite(Radius) || Radius <= 0) { Error = TEXT("Unknown road width: ") + Id; return EAccessResult::InvalidInput; }
+                const FBox2D Search = Bounds.ExpandBy(Radius);
+                if (Feature.GeometryType == TEXT("LineString")) bContact = RibbonTouches(Feature.GeometryPoints, Radius, Envelope, Search);
+                else if (Feature.GeometryType == TEXT("MultiLineString")) bContact = Feature.GeometryParts.ContainsByPredicate(
+                    [&](const auto& Part) { return RibbonTouches(Part, Radius, Envelope, Search); });
+                else { Error = TEXT("Unknown road footprint: ") + Id; return EAccessResult::InvalidInput; }
+            }
+            if (bContact) { Error = TEXT("Entrance approach overlaps mapped geometry: ") + Id; return EAccessResult::KeepMassing; }
+        }
+        for (const auto& Overlay : Overlays.Overlays)
+        {
+            FBox2D Protected(ForceInit);
+            if (Overlay.Anchor.Kind == EProjectWorldAnchorKind::Mask)
+            {
+                if (!Overlay.Anchor.Excludes.Contains(TEXT("buildings"))) continue;
+                const auto& B = Overlay.Anchor.BoundsMeters;
+                Protected = FBox2D(FVector2D(B.X, B.Y), FVector2D(B.Z, B.W));
+            }
+            else
+            {
+                FProjectWorldAnchorResolution Anchor;
+                FBox Placed(ForceInit);
+                if (!ProjectWorldAuthoredOverlay::Resolve(Bundle, Overlays, Overlay, Anchor, Error)) return EAccessResult::InvalidInput;
+                if (!ULevelInstanceSubsystem::GetLevelInstanceBoundsFromPackage(FTransform(Anchor.WorldRotation, Anchor.WorldLocation),
+                    FName(*Overlay.AuthoredPackage), Placed) || !Placed.IsValid || Placed.GetExtent().ContainsNaN())
+                { Error = TEXT("Unknown protected level extent: ") + Overlay.OverlayId; return EAccessResult::InvalidInput; }
+                Protected += FVector2D(FProjectWorldCanonicalLoader::UnrealToCanonical(Bundle, Placed.Min));
+                Protected += FVector2D(FProjectWorldCanonicalLoader::UnrealToCanonical(Bundle, Placed.Max));
+            }
+            if (Protected.Intersect(Bounds)) { Error = TEXT("Entrance approach overlaps protected extent: ") + Overlay.OverlayId; return EAccessResult::KeepMassing; }
+        }
+        double Minimum, Maximum, Area, Grade;
+        TArray<FProjectWorldSurfaceTriangle> Surface;
+        if (!ProjectWorldTerrainSurface::Triangles(Cell, Bounds, Surface, Error) ||
+            !RectangleSupport(Surface, Corners, Width * Depth, Minimum, Maximum, Area, Error, &Grade)) return EAccessResult::InvalidInput;
+        const double StepDepth = 2 * ProjectBuildingAssembly::EntranceTreadDepth;
+        Corners[2] = FMath::Lerp(Corners[1], Corners[2], StepDepth / Depth);
+        Corners[3] = FMath::Lerp(Corners[0], Corners[3], StepDepth / Depth);
+        if (!RectangleSupport(Surface, Corners, Width * StepDepth, Minimum, Maximum, Area, Error)) return EAccessResult::InvalidInput;
+        const FVector2D Threshold = (Corners[0] + Corners[1]) / 2;
+        double ThresholdZ;
+        if (ProjectWorldTerrainSurface::TrySampleField(Surface, Threshold, ProjectWorldTerrainSurface::MaximumFieldTriangles, ThresholdZ, Error)
+                != ProjectWorldTerrainSurface::EFieldSampleResult::Sampled)
+        { Error = TEXT("Missing final ground at the entrance threshold. ") + Error; return EAccessResult::InvalidInput; }
+        std::string Why;
+        Fit.Approach = FVector4d(ThresholdZ - Fit.SupportMaximum, Minimum - Fit.SupportMaximum, Maximum - Fit.SupportMaximum, Grade);
+        if (!ProjectBuildingAssembly::FitEntrance(Fit.Input, Fit.Approach.X, Fit.Approach.Y, Fit.Approach.Z, Fit.Approach.W, Fit.Plan, Why))
+        {
+            Error = FString::Printf(TEXT("%s (tread ground %.3f..%.3f m relative to foundation, approach grade %.3f)."),
+                UTF8_TO_TCHAR(Why.c_str()), Minimum - Fit.SupportMaximum, Maximum - Fit.SupportMaximum, Grade);
+            return EAccessResult::KeepMassing;
+        }
+        return EAccessResult::Admitted;
+    }
+
+    bool PrepareShell(const FProjectWorldCanonicalBundle& Bundle,const FProjectWorldCanonicalCell& Cell,
         const FProjectWorldAuthoredOverlaySet& Overlays,const FString& FeatureId,
-        const ProjectBuildingAssembly::FKit& Kit,FPrepared& Out,FString& Error,bool bBuildRemainingMassing)
+        const ProjectBuildingAssembly::FKit& Kit,FPrepared& Out,FString& Error)
     {
         Out={};FPrepared Candidate;const auto* Feature=Bundle.Features.Find(FeatureId);
         const auto Refuse=[&](const TCHAR* Reason){Error=Reason;return false;};
@@ -136,33 +286,10 @@ namespace ProjectWorldBuildingAssembly
         const UE::Geometry::FPolygon2d Fitted(Candidate.Footprint);
         if (!ClearOfCellWater(Bundle, Cell.OwnedFeatureIds, Fitted, Bounds, Error) ||
             !ClearOfCellWater(Bundle, Cell.ReferencedFeatureIds, Fitted, Bounds, Error)) return false;
-        TArray<FProjectWorldSurfaceTriangle> Surface;
-        if (!ProjectWorldTerrainSurface::Triangles(Cell,Bounds,Surface,Error)) return false;
-        const int Faces[2][3]={{0,2,1},{0,3,2}};
-        double Minimum=MAX_dbl,Maximum=-MAX_dbl,Area=0;
-        for (const auto& Face : Faces)
-        {
-            FProjectWorldSurfaceTriangle Foot;
-            for (int I=0;I<3;++I) Foot.Points[I]=FVector(Candidate.Footprint[Face[I]],0);
-            for (const auto& Ground : Surface)
-            {
-                TArray<FVector2D> Overlap;
-                if (!ProjectWorldTerrainSurface::IntersectXY(Ground,Foot,Overlap,Error)) return false;
-                const double PieceArea=ProjectWorldTerrainSurface::Area(Overlap);
-                if (PieceArea<=0) continue;
-                Area+=PieceArea;
-                for (const auto& P : Overlap)
-                {
-                    double Z=0;
-                    if (!ProjectWorldTerrainSurface::Height(Ground,P,Z,Error) || !FMath::IsFinite(Z))
-                        return Refuse(TEXT("Unknown physical Terrain support."));
-                    Minimum=FMath::Min(Minimum,Z);Maximum=FMath::Max(Maximum,Z);
-                }
-            }
-        }
-        if (!FMath::IsFinite(Minimum) || !FMath::IsFinite(Maximum) ||
-            FMath::Abs(Area-W*D)>FMath::Max(1.e-7,W*D*1.e-8))
-            return Refuse(TEXT("Terrain triangles do not completely cover the foundation."));
+        double Minimum, Maximum, Area;
+        TArray<FProjectWorldSurfaceTriangle> Foundation;
+        if (!ProjectWorldTerrainSurface::Triangles(Cell,Bounds,Foundation,Error) ||
+            !RectangleSupport(Foundation,Candidate.Footprint,W*D,Minimum,Maximum,Area,Error)) return false;
         Candidate.FeatureId=FeatureId;Candidate.TerrainArtifact=Cell.Terrain.ArtifactHash;
         Candidate.SupportMinimum=Minimum;Candidate.SupportMaximum=Maximum;Candidate.CoveredArea=Area;
         auto& Input=Candidate.Input;Input.FeatureId=TCHAR_TO_UTF8(*FeatureId);
@@ -172,12 +299,23 @@ namespace ProjectWorldBuildingAssembly
         const FVector UnrealOrigin=FProjectWorldCanonicalLoader::CanonicalToUnreal(Bundle,FVector(Origin,Maximum));
         const FVector Axis=FProjectWorldCanonicalLoader::CanonicalToUnreal(Bundle,FVector(Origin+U,Maximum))-UnrealOrigin;
         Candidate.Transform=FTransform(FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Axis.Y,Axis.X)),0),UnrealOrigin);
-        if (!bBuildRemainingMassing) {Out=MoveTemp(Candidate);return true;}
+        Out=MoveTemp(Candidate);return true;
+    }
+
+    bool Prepare(const FProjectWorldCanonicalBundle& Bundle,const FProjectWorldCanonicalCell& Cell,
+        const FProjectWorldAuthoredOverlaySet& Overlays,const FString& FeatureId,
+        const ProjectBuildingAssembly::FKit& Kit,FPrepared& Out,FString& Error)
+    {
+        Out = {};
+        FPrepared Candidate;
+        if (!PrepareShell(Bundle, Cell, Overlays, FeatureId, Kit, Candidate, Error) ||
+            FitEntranceAccess(Bundle, Cell, Overlays, Candidate, Error) != EAccessResult::Admitted) return false;
+
         TSet<FString> Selected={FeatureId};
         if (!ProjectWorldBuildingMeshBuilder::BuildCell(Bundle,Cell,Overlays,FProjectWorldBuildingSettings(),
             Candidate.RemainingMassing,Error,&Selected)) return false;
         if (Candidate.RemainingMassing.AssemblyExcludedFeatures!=TArray<FString>{FeatureId})
-            return Refuse(TEXT("Selected massing exclusion differs from the assembly input."));
+            { Error = TEXT("Selected massing exclusion differs from the assembly input."); return false; }
         Out=MoveTemp(Candidate);return true;
     }
 }

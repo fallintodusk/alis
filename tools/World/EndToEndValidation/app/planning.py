@@ -272,9 +272,10 @@ def format_plan(plan: dict[str, object], base: str) -> str:
     unrecorded = ", ".join(plan["unrecorded_verifies"]) or "none"
     return "\n".join((
         f"World pipeline plan from {base} ({plan['changed_path_count']} changed paths)",
-        f"Inner loop: {plan['inner_loop']}",
+        f"During edits: {plan['inner_loop']} exact owner test, then L1 for affected boundaries.",
         f"L1 required: {'yes' if plan['l1_required'] else 'no'} - {plan['l1_reason']}",
-        f"L2 matrices: {matrices} - {plan['l2_reason']}",
+        f"At slice exit, L2 matrix candidates: {matrices} - {plan['l2_reason']}",
+        "Runtime-only changes with unchanged generation contracts use focused uncooked admission.",
         f"L3 candidate owners: {owners}",
         f"L4 required: {'yes' if plan['l4_required'] else 'no'} - {plan['l4_reason']}",
         f"Verifies: {verifies}",

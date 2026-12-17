@@ -15,22 +15,11 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 
-def node():
-    here, depth, mode = Path(sys.argv[-3]), int(sys.argv[-2]), sys.argv[-1]
-    (here / f'{depth}.pid').write_text(str(os.getpid()))
-    print(f'owned node {depth}', flush=True)
-    if depth:
-        subprocess.Popen([sys.executable, '-B', __file__, '--node', str(here), str(depth - 1), mode])
-        if mode == 'escape':
-            deadline = time.monotonic() + 4
-            while not (here / '0.pid').exists() and time.monotonic() < deadline:
-                time.sleep(.02)
-            return
-    time.sleep(60)
-
-
 @unittest.skipUnless(os.name == 'nt', 'Windows Job containment contract')
 class OwnedExecutionTests(unittest.TestCase):
+    # Keep real process startup deadlines separate from the archive worker pool.
+    requires_parent_process = True
+
     def setUp(self):
         parent = ROOT / 'tmp/world/end_to_end_validation/owned-host-tests'
         parent.mkdir(parents=True, exist_ok=True)
@@ -59,22 +48,25 @@ class OwnedExecutionTests(unittest.TestCase):
                     refinement_target._run('tree', command, self.here, timeout=5)
             except Exception as error:
                 errors.append(str(error))
-        command = [sys.executable, '-B', __file__, '--node', str(self.here), '2', mode]
+        node = Path(__file__).resolve().with_name('owned_process_node.py')
+        command = [sys.executable, '-S', '-B', str(node), str(self.here), '2', mode]
         sentinel = subprocess.Popen([sys.executable, '-B', '-c', 'import time; time.sleep(60)'])
         worker = threading.Thread(target=execute)
         try:
             worker.start()
+            # Even an early assertion must let the bounded supervisor release its logs.
+            self.addCleanup(worker.join, 35)
             deadline = time.monotonic() + 4.5
-            while len(list(self.here.glob('*.pid'))) != 3 and time.monotonic() < deadline:
+            while len(markers := list(self.here.glob('*.pid'))) != 3 and time.monotonic() < deadline:
                 time.sleep(.02)
-            for path in sorted(self.here.glob('*.pid')):
+            for path in sorted(markers):
                 handle = self.kernel.OpenProcess(0x100001, False, int(path.read_text()))
                 # A fast intermediate parent may already be gone; the grandchild must exist.
                 if handle:
                     handles.append(handle)
                 elif path.stem == '0':
                     self.fail('grandchild disappeared before its owner deadline')
-            self.assertEqual(3, len(list(self.here.glob('*.pid'))), 'complete tree was not started')
+            self.assertEqual(3, len(markers), 'complete tree was not started')
             worker.join(15)
             self.assertFalse(worker.is_alive(), 'owner exceeded deadline and drain grace')
             self.assertTrue(errors, 'live descendants or timeout were silently accepted')
@@ -113,7 +105,4 @@ class OwnedExecutionTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    if '--node' in sys.argv:
-        node()
-    else:
-        unittest.main()
+    unittest.main()

@@ -866,6 +866,9 @@ bool UDefinitionActorSyncSubsystem::ApplyDefinitionToActor(AActor* Actor, UPrima
 		return false;
 	}
 
+	if (const auto* Object = Cast<UObjectDefinition>(Def); Object && Object->HasSection(ObjectSectionIds::Building))
+		return false;
+
 	// Check if actor implements IDefinitionApplicable interface
 	if (!Actor->Implements<UDefinitionApplicable>())
 	{

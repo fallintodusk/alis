@@ -9,6 +9,7 @@ import zipfile
 from World.ExecutionEnvironment.api import ExecutionEnvironmentError, exclusive_file_lock
 from World.SourceIngestion.api import validate_document as validate_source
 from ...app.contracts import CompilerError, canonical_hash, file_hash, read_json, resolve_owned_path
+from ...app.feature_validation import feature_batch, worker_count
 from .contracts import existing_result, request_input_descriptors, strict_json_document, validate_document, validate_native_snapshot
 from .identity import request_is_current
 from .surface_publication import prepare_surface_refinement
@@ -49,26 +50,29 @@ def _archive_result(bundle, name, digest, count):
     inputs = request_input_descriptors(request)
     if not set(inputs) <= {entry['path'] for entry in entries}:
         _refuse('Effective refinement omits a declared retained input')
-    for entry in entries:
-        payload = bundle.read(entry['path'])
-        if (not entry['path'].endswith('.json') or len(payload) != entry['byte_size'] or
-                hashlib.sha256(payload).hexdigest() != entry['sha256']):
-            _refuse('Effective output is not a pinned canonical document')
-        descriptor, role = inputs.get(entry['path'], (None, None))
-        if descriptor is not None and any(entry[key] != descriptor[key] for key in ('sha256', 'byte_size')):
-            _refuse('Retained refinement input disagrees with its request descriptor')
-        if role == 'native':
-            validate_native_snapshot(payload, descriptor)
-        else:
-            document = _validate_payload(payload, entry['path'])
-            if role == 'basin' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/identified-basin-input-v1.json':
-                _refuse('Retained basin input differs from its declared role')
-            if role == 'ground' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/ground-base-input-v1.json':
-                _refuse('Retained Ground input differs from its declared role')
-            if role == 'authored' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/authored-overlay-v2.json':
-                _refuse('Retained authored input differs from its declared role')
-            if role == 'shore' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/shore-transition-input-v1.json':
-                _refuse('Retained shore input differs from its declared role')
+    with feature_batch(_validate_payload, worker_count(entries)) as submit:
+        for entry in entries:
+            payload = bundle.read(entry['path'])
+            if (not entry['path'].endswith('.json') or len(payload) != entry['byte_size'] or
+                    hashlib.sha256(payload).hexdigest() != entry['sha256']):
+                _refuse('Effective output is not a pinned canonical document')
+            descriptor, role = inputs.get(entry['path'], (None, None))
+            if descriptor is not None and any(entry[key] != descriptor[key] for key in ('sha256', 'byte_size')):
+                _refuse('Retained refinement input disagrees with its request descriptor')
+            if descriptor is None and entry['path'].startswith('canonical/features/'):
+                submit(payload, entry['path'])
+            elif role == 'native':
+                validate_native_snapshot(payload, descriptor)
+            else:
+                document = _validate_payload(payload, entry['path'])
+                if role == 'basin' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/identified-basin-input-v1.json':
+                    _refuse('Retained basin input differs from its declared role')
+                if role == 'ground' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/ground-base-input-v1.json':
+                    _refuse('Retained Ground input differs from its declared role')
+                if role == 'authored' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/authored-overlay-v2.json':
+                    _refuse('Retained authored input differs from its declared role')
+                if role == 'shore' and document.get('$schema') != 'https://alis.world/schemas/world-compiler/shore-transition-input-v1.json':
+                    _refuse('Retained shore input differs from its declared role')
     return result
 
 

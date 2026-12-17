@@ -197,6 +197,12 @@ split boundaries exist.
 
 ### Dev Loop Contract (dev-mode default)
 
+Before Unreal tests, validation, generation or capture, agents must
+[plan the editor batch](../testing/automation.md#plan-the-editor-batch).
+Ensure one verified offscreen automation session per checkout for compatible
+work. Reuse it across tasks and leave it ready for the next agent. Respect
+owner-required isolation and keep the operator's editor independent.
+
 Enforced at three layers: docs (this section), script refusal
 ([run_single.ps1](../../scripts/ue/test/unit/run_single.ps1),
 [iterate.ps1](../../scripts/ue/test/unit/iterate.ps1),
@@ -225,16 +231,19 @@ Unreal execution remains a separate focused smoke for the process adapter.
   `ProjectIntegrationTests.UI.Framework.Inventory.CellDropTarget.BuilderWrapsEveryCell`).
   Exactness is recognized by matching the filter as a complete quoted
   literal in test source. That haystack covers `Plugins/Test` AND every
-  plugin-owned `Tests/` directory (e.g. ProjectWorldEditor
-  `Private/Tests`), so plugin-owned exact IDs never need a `-Mode Gate`
+  plugin-owned `Tests/` directory and `Source/*Tests/` module, so
+  plugin-owned exact IDs never need a `-Mode Gate`
   override just to be recognized.
 - Broad filters are forbidden in normal iteration:
-  wildcards (`*`), comma/semicolon unions, `Group:` / `Filter:` prefixes,
+  wildcards (`*`), unions (`+`, comma or semicolon), `Group:` / `Filter:` prefixes,
   short prefix paths that match many tests (`ProjectIntegrationTests.UI`),
   and bare tag expressions.
 - Broad verification is allowed only at end-of-slice, CI, or explicit user
   request. It must go through `-Mode Gate` or `-AllowBroadFilter` so the
   expensive choice is visible and intentional.
+- At a gate, group compatible exact tests in [one rendered request](../testing/automation.md#acceptance-gates)
+  with `-Mode Gate -ExactTests`. The runner must verify every requested ID.
+  Keep tests that require independent startup or separate evidence isolated.
 - After a small code change, run only the most directly affected test or
   the smallest explicit set. If uncertain, pick the smaller targeted test
   first and widen only if it fails or the user asks.
@@ -255,8 +264,14 @@ Unreal execution remains a separate focused smoke for the process adapter.
 
 ### Checkpoint scope and gate escalation
 
-An operator review boundary is authority, not a suggestion. When the requested
-sequence says to show, inspect, or review a candidate before approval:
+An approved engine or producer update includes local regeneration of affected
+outputs and their manifests through the owning pipeline after its checks pass.
+Include every affected consumer of a shared output. Preserve authored inputs
+and approved geographic selections. Changing those decisions, adding new
+territories or publishing a release requires its own scope.
+
+An explicit request to inspect a candidate before promotion takes precedence.
+For that review checkpoint, follow this sequence.
 
 1. Freeze the current separation of concerns and acceptance criteria before
    implementation. A regression envelope is not a second implementation
@@ -304,22 +319,13 @@ criteria pass, stop changing that area.
 
 ### Evidence-driven debugging
 
-When reality contradicts a green gate, an acceptance surface proves wrong,
-or two implementation hypotheses are falsified:
-
-- STOP speculative fixes.
-- Preserve and measure the broken artifact.
-- Acceptance measures the output consumed at the boundary.
-- One hypothesis / one discriminating experiment at a time.
-- Caches never veto explicit dirtiness.
-- Correctness metrics compare output to authority; hashes prove identity only.
-- Observe a correctness gate fail before trusting its pass.
-- Reproduce the smallest fixture under the exact failing execution envelope
-  (executable, flags, RHI/headless mode) before varying domain inputs.
-- For unproven third-party/engine semantics, inspect the exact installed source.
-
-Reading [Scientific debugging](scientific_debugging.md) is MANDATORY under those
-triggers, before changing behavior.
+When a test fails and its product impact is unclear, first use
+[When a test fails](scientific_debugging.md#when-a-test-fails) to decide whether
+the fix belongs in the product, its test, or a proposed feature.
+When observed behavior contradicts a test result, the test measures the wrong
+property, or two implementation hypotheses have failed, follow the
+[scientific debugging protocol](scientific_debugging.md#2-scientific-debugging-protocol)
+before changing behavior.
 
 ### Gate scope and missing acceptance dimensions
 
@@ -432,23 +438,9 @@ wrapper contract is substring-only single-token.
 
 ### Deep-dive notes
 
-- Dev loop: single-test filter on a warm editor via
-  [run_cpp_tests_safe.ps1](../../scripts/ue/test/unit/run_cpp_tests_safe.ps1)
-  (auto-detects the persistent editor via PID file). For strict exact-only
-  dispatch use
-  [run_single.ps1](../../scripts/ue/test/unit/run_single.ps1);
-  for the default dev entrypoint with filter-shape validation and
-  (Phase 1+) compile-mode selection use
-  [iterate.ps1](../../scripts/ue/test/unit/iterate.ps1).
-- Persistent editor trio:
-  [persistent_editor_start.ps1](../../scripts/ue/test/unit/persistent_editor_start.ps1),
-  [persistent_editor_run.ps1](../../scripts/ue/test/unit/persistent_editor_run.ps1),
-  [persistent_editor_stop.ps1](../../scripts/ue/test/unit/persistent_editor_stop.ps1).
-  File-IPC via `command.txt` polled by `ProjectIntegrationTestsModule`.
-  Cold-to-warm measured 3.2x on 2026-04-23 (cold 42.9s, warm 13.5s on an
-  exact single test; warm+LC 25.0s; broad gate 24.1s for 83 tests).
-  `iterate.ps1` auto-detects the persistent editor via the PID file and
-  prints a tip on the cold path pointing at the start script.
+- [Unreal test automation](../testing/automation.md) owns the exact
+  commands, persistent session lifecycle, compile modes, rendering
+  requirements, evidence and recovery.
 - Union filters (`ProjectIntegrationTests.UI` etc.): CI / nightly only.
 - Sabotage verification (MANDATORY for new tests): mute one specific
   emit/line, run the test, confirm a specific-message failure, restore.
@@ -486,52 +478,17 @@ SOT first because that is not the ALIS default. Procedure:
 
 ### Dev loop pitfalls (verified 2026-04-23)
 
-Empirical gotchas seen during the speedup pass. Read before your first
-LC or cold-path run in a new workspace.
-
-1. **PDB stripped after a packaging run = LC silently disabled for that module.**
-   The packaging flow defaults to `-nodebuginfo` which removes the base
-   `UnrealEditor-<Module>.pdb`. Next LC attempt against that module logs
-   `LogLiveCodingServer: Warning: No PDB file found for module ... Live
-   coding will be disabled for this module.` Followed by
-   `LogLiveCoding: Error: Live coding canceled`, which `livecoding_sync.ps1`
-   correctly treats as LC_TIMEOUT after 60s. `iterate.ps1` then aborts
-   with exit 5 (stale-state protection working as designed). **Fix:**
-   rebuild the affected module before resuming LC:
-   ```powershell
-   scripts/ue/build/rebuild_module_safe.ps1 -ModuleName ProjectIntegrationTests
-   ```
-   Module rebuild can take 2-10 min (first attempt sometimes timeouts at
-   the default 600s and auto-retries; this is the `rebuild_module_safe.ps1`
-   circuit breaker doing its job, not a hang).
-
-2. **First LC patch after a module rebuild is slower (~24s vs ~14s steady-state).**
-   Expected: LC internal caches prime on the first compile. Do NOT
-   interpret a 24s first run as a regression; look at runs 2+.
-
-3. **First cold run in a session is a filesystem/shader-cache warmup outlier.**
-   Seen 2026-04-23: cold runs 73.9s / 42.3s / 42.9s. Run 1 was ~73s,
-   runs 2+ were ~43s. Measurement rules already say "exclude the first
-   run after editor start" - this applies to cold sets too.
-
-4. **Broad gate cost is 20-30s on this repo, not 60-70s.**
-   The original speedup plan estimated `ProjectIntegrationTests.UI`
-   broad-filter gate at 60-70s. Empirically (83 tests, warm editor) it
-   is ~24s. Still not right for dev iteration, but the cost delta vs
-   exact warm is smaller than the original plan implied.
-
-5. **Tag CVar is BasicString substring, not boolean.** Covered in section 7
-   "Single-token CLI filter" above but worth repeating here: `-Tags
-   "Fast && !Slow"` matches nothing because `&&` becomes a literal. Pass
-   one token; compose via the pool prefix.
-
-6. **Static initializers are NOT reached by Live Coding.** LC patches
-   function bodies. Removing a `REGISTER_SIMPLE_AUTOMATION_TEST_TAGS`
-   call and LC-patching does NOT drop the test from the tag set -
-   requires a cold editor restart. Implications: tag registration
-   sabotage tests can only run cold.
-
-7. **NEVER `TaskStop` / Ctrl-C / kill `rebuild_module_safe.ps1` mid-build.**
+1. **Missing symbols after packaging.** A stripped module PDB can disable
+   Live Coding for that module. Stop the editor and rebuild the affected
+   module before restarting. For example, use
+   `scripts/ue/build/rebuild_module_safe.ps1 -ModuleName ProjectIntegrationTests`.
+2. **Separate startup and steady-state measurements.** Record the first
+   result, later dispatches and compilation separately. Include shutdown
+   in total wall time. Compare equivalent cache and rendering conditions.
+3. **Static initializers require a restart.** Changes to test registration
+   and tags need a rebuild and a fresh editor. A function body patch cannot
+   exercise registration changes.
+4. **NEVER `TaskStop` / Ctrl-C / kill `rebuild_module_safe.ps1` mid-build.**
    The script wraps `Build.bat` -> `cmd.exe` -> `dotnet UnrealBuildTool.dll`.
    Killing the PowerShell wrapper does NOT cascade into the cmd / dotnet
    children - they keep running, and UBT holds the **global UE build
@@ -620,21 +577,11 @@ Non-goal: do NOT duplicate drag/drop coverage already in
 When Layer A lands, `verify.ps1`'s default `-TagExpression` switches from
 `"Inventory"` to `"Phase5"` in the same landing commit.
 
-#### Phase 1b Live Coding failure handling - manual only
+#### Live Coding failure handling
 
-Decided 2026-04-23. When Live Coding returns any non-OK terminal status
-(LC_FAILED / LC_TIMEOUT / LC_UNAVAILABLE), `iterate.ps1` aborts with
-exit 5 and prints the 4-step manual recovery (stop editor / rebuild
-module / restart editor / rerun iterate). No automatic "stop->rebuild->
-restart" orchestration sequence.
-
-Reason: stale-state dispatch is forbidden (Phase 1 hard invariant), and
-the automatic recovery flow would need robust handling for partial
-failures (UBT lock contention, editor crashes mid-build, etc.) - real
-engineering that is not justified by the incident rate. The 4-step
-manual path is simple, honest, and rare enough to be acceptable.
-
-Revisit if the manual recovery becomes a daily pain point.
+A failed or ambiguous compilation must stop dispatch. Recovery is manual
+so an interrupted build cannot silently run stale code. Follow the
+[development loop](../testing/automation.md#exact-development-loop).
 
 #### AutomationDriver migration - dual-run for one release cycle
 

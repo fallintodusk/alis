@@ -1,51 +1,17 @@
-# Optimization: Nanite Foliage & Ray Tracing
+# Hardware ray tracing in City17
 
-**Problem**: Using **Ray Tracing** combined with **Nanite** on small, dense foliage (Grass, Flowers, Small Bushes) causes severe performance degradation and high VRAM usage.
+City17 excludes instanced static meshes from the hardware ray tracing scene. This affects repeated building parts, props and foliage. They still render in the main view, but their contribution to hardware-traced lighting and reflections can change. UE controls inclusion with `r.RayTracing.Geometry.InstancedStaticMeshes`. The engine default is 1. [Project setting](../../Config/DefaultEngine.ini)
 
-**Symptoms**:
-*   FPS drops significantly when looking at fields of grass.
+The original Shipping incident recorded shader binding table growth from 3,072 to 5,120 geometry segments during movement, followed by a prolonged stall and process loss in exclusive fullscreen. A graphics driver reset was never confirmed.
 
-## The Cause
-Ray Tracing requires building an **Acceleration Structure (BVH)** in the GPU memory.
-*   **Nanite** generates millions of tiny instances (grass blades).
-*   If **"Support Ray Tracing"** is ON, the engine allocates VRAM for *each* of these tiny instances to calculate accurate ray-traced shadows and reflections.
-*   This leads to massive **Overdraw** and **VRAM saturation**, even though the visual difference on a blade of grass is negligible.
+## Qualifying the engine default
 
-## The Fix
+Compare values 0 and 1 in the same packaged build on the same GPU and driver. Enter City17 through the main menu, collect the nearby items, and sprint and jump through streaming cells. Confirm exclusive fullscreen at the swap chain, the active DX12 hardware ray tracing settings, and the player's movement. Record when the geometry segment count increases relative to travel and movement.
 
-For **Small Foliage** (Grass, Flowers, Bushes, Debris):
+Compare GPU and frame times over the moving interval. Capture consecutive frames at the same stationary viewpoint for lighting, reflections and shadows. Check the game exit code, device-removal diagnostics and Windows display events independently. Retire the override after the Shipping candidate exercises the original mid-movement allocation and exits cleanly. [Epic ray tracing performance guide](https://dev.epicgames.com/documentation/unreal-engine/ray-tracing-performance-guide-in-unreal-engine)
 
-1.  Open the **Static Mesh** in the Editor.
-2.  Search for **Ray Tracing**.
-3.  **Uncheck** `Support Ray Tracing` (or `Visible in Ray Tracing`).
-4.  **Save** and **Apply**.
+For Development CSV captures on UE 5.9, add `-csvNoProcessingThread` to both runs. The default CSV worker can fault in allocator cleanup after the game requests exit. Verify capture output and the process return code. Use an ordinary unprofiled exit as a control.
 
-**Result**:
-*   The object is removed from the heavy Ray Tracing structure.
-*   It is still rendered by Nanite.
-*   Shadows fallback to **Virtual Shadow Maps** (which are cheaper and look great for foliage).
-*   **VRAM Usage** drops significantly.
+## Lumen quality
 
-## Quick Diagnostic Commands (UE 5.7)
-Use these console commands to check if disabling Ray Tracing for foliage improves performance globally before applying changes to individual meshes.
-
-*   **Test**: `r.RayTracing.Geometry.InstancedStaticMeshes.LowScaleCullRadius 5000`
-    *   *Effect*: Removes small instanced objects (like grass) from Ray Tracing beyond 50 meters. If FPS increases, apply the fix above.
-*   **Full Disable Test**: `r.RayTracing.Geometry.InstancedStaticMeshes.Enabled 0`
-    *   *Effect*: Completely disables Ray Tracing for all instanced foliage.
-
-## Best Practices: Ray Tracing Whitelist
-
-Use this rule of thumb to decide which assets need Ray Tracing:
-
-### Enable Ray Tracing For:
-*   **Architecture**: Walls, Floors, Ceilings (Critical for Lumen GI).
-*   **Large Hero Assets**: Statues, Vehicles, Main Character.
-*   **Reflective Shiny Objects**: Mirrors, Wet Surfaces, Metal, Glass.
-*   **Large Trees**: Thick trunks and main branches (for accurate casting of large shadows).
-
-### Disable Ray Tracing For:
-*   **Dense Ground Cover**: Grass, Weeds, Clovers.
-*   **Scatter Assets**: Pebbles, Debris, Papers, Trash.
-*   **Distant Foliage**: Background trees on mountains.
-*   **Rough/Matte Small Props**: Things that don't have distinct reflections.
+The renderer selects Lumen through `r.DynamicGlobalIlluminationMethod`. The project's scalability tiers control diffuse indirect lighting. To check reflection denoising in the running build, query `r.Lumen.Reflections.Temporal`. Changing instanced geometry affects the scene that rays hit. It does not select a denoiser. [Scalability settings](../../Config/DefaultScalability.ini) / [Epic Lumen performance guide](https://dev.epicgames.com/documentation/unreal-engine/lumen-performance-guide-for-unreal-engine)

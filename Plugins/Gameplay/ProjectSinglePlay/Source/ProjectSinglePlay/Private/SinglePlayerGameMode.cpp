@@ -6,11 +6,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "WorldPartition/WorldPartition.h"
 #include "Engine/GameInstance.h"
 #include "Engine/AssetManager.h"
 #include "Modules/ModuleManager.h"
-#include "Spawning/ObjectSpawnUtility.h"
-#include "Data/ObjectDefinition.h"
 #include "ProjectServiceLocator.h"
 #include "Services/ILoadingService.h"
 #include "Types/ProjectLoadRequest.h"
@@ -140,61 +139,6 @@ void ASinglePlayerGameMode::InitGame(const FString& MapName, const FString& Opti
 	}
 }
 
-APawn* ASinglePlayerGameMode::SpawnDefaultPawnAtTransform_Implementation(
-	AController* NewPlayer, const FTransform& SpawnTransform)
-{
-	// Character definition selection is independent from gameplay mode/difficulty.
-	if (!ActiveCharacterDefinitionId.IsValid())
-	{
-		UE_LOG(LogProjectSinglePlay, Error,
-			TEXT("SpawnDefaultPawn: No valid CharacterDefinition; refusing non-definition fallback"));
-		return nullptr;
-	}
-
-	UE_LOG(LogProjectSinglePlay, Log, TEXT("SpawnDefaultPawn: CharacterDefinition=%s"),
-		*ActiveCharacterDefinitionId.ToString());
-
-	FText SpawnError;
-	AActor* SpawnedActor = ProjectObjectSpawn::SpawnFromDefinition(
-		GetWorld(),
-		ActiveCharacterDefinitionId,
-		SpawnTransform,
-		FActorSpawnParameters(),
-		&SpawnError);
-
-	if (APawn* SpawnedPawn = Cast<APawn>(SpawnedActor))
-	{
-		UE_LOG(LogProjectSinglePlay, Log,
-			TEXT("SpawnDefaultPawn: Spawned %s from definition"),
-			*SpawnedPawn->GetClass()->GetName());
-		return SpawnedPawn;
-	}
-
-	if (SpawnedActor)
-	{
-		UE_LOG(LogProjectSinglePlay, Error,
-			TEXT("SpawnDefaultPawn: Definition %s spawned non-pawn class %s; destroying the stray actor"),
-			*ActiveCharacterDefinitionId.ToString(),
-			*SpawnedActor->GetClass()->GetPathName());
-		SpawnedActor->Destroy();
-		return nullptr;
-	}
-
-	UE_LOG(LogProjectSinglePlay, Error,
-		TEXT("SpawnDefaultPawn: Definition spawn FAILED: %s. Fix the definition JSON."),
-		*SpawnError.ToString());
-	return nullptr;
-}
-
-UClass* ASinglePlayerGameMode::GetDefaultPawnClassForController_Implementation(AController* InController)
-{
-	// AGameModeBase checks this hook for a non-null value before it dispatches
-	// SpawnDefaultPawnAtTransform. The returned APawn class is only a dispatch
-	// sentinel: this GameMode never asks the engine to instantiate it, and the
-	// definition remains the sole source of the concrete pawn class.
-	return ActiveCharacterDefinitionId.IsValid() ? APawn::StaticClass() : nullptr;
-}
-
 void ASinglePlayerGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
@@ -226,6 +170,18 @@ void ASinglePlayerGameMode::BeginPlay()
 
 void ASinglePlayerGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
 {
+	// Native map loading logs in local players before partition subsystems begin play.
+	UWorld* World = GetWorld();
+	const auto* Partition = World->GetWorldPartition();
+	if (NewPlayer && !NewPlayer->GetPawn() && Partition && Partition->IsStreamingEnabled() && !World->HasBegunPlay())
+	{
+		World->OnWorldBeginPlay.AddWeakLambda(this, [this, Player = TWeakObjectPtr<APlayerController>(NewPlayer)]()
+		{
+			if (auto* Controller = Player.Get(); Controller && !Controller->GetPawn())
+				HandleStartingNewPlayer_Implementation(Controller);
+		});
+		return;
+	}
 	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
 
 	if (!IsValid(NewPlayer))
