@@ -79,9 +79,9 @@ def mirror_exclude_rules():
     return read_rules(REPO_ROOT / "scripts/git/mirror/mirror.exclude")
 
 
-class PublicSourceProjectionTests(unittest.TestCase):
+class PublicDocumentationTests(unittest.TestCase):
 
-    def test_public_front_door_routes_and_commands_exist(self):
+    def test_public_documentation_links_resolve(self):
         missing = []
         for relative in (
             "README.md",
@@ -105,6 +105,11 @@ class PublicSourceProjectionTests(unittest.TestCase):
                 if target and not (document.parent / target).exists()
             )
         self.assertEqual([], missing)
+
+
+class PublicSourceProjectionTests(unittest.TestCase):
+
+    def test_public_entrypoints_exist(self):
         for required in (
             "scripts/git/mirror/install_developer_payload.ps1",
             "scripts/config/ue_path.conf.example",
@@ -213,7 +218,6 @@ class PublicSourceProjectionTests(unittest.TestCase):
         for pattern in MODULE.PUBLIC_BINARY_IGNORE_LINES:
             self.assertIn(pattern, ignore)
         readme = (self.root / "README.md").read_text(encoding="utf-8")
-        self.assertIn(MODULE.PUBLIC_GITHUB_ROOT + "/releases/latest", readme)
         self.assertRegex(readme, r"\[[^\]]+\]\(SECURITY\.md\)")
         self.assertTrue((self.root / "SECURITY.md").is_file())
         for relative_path in MODULE.REQUIRED_PUBLIC_COMMUNITY_PATHS:
@@ -270,22 +274,32 @@ class PublicSourceProjectionTests(unittest.TestCase):
         ):
             MODULE.project(self.root)
 
+    def test_projection_accepts_readme_without_clone_or_release_links(self):
+        path = self.root / "README.md"
+        text = (
+            f"[Discussions]({MODULE.PUBLIC_GITHUB_ROOT}/discussions)\n"
+            "[Private reporting](SECURITY.md)\n"
+        )
+        path.write_text(text, encoding="utf-8")
+        SANITIZER.sanitize_file(self.root, path)
+        MODULE.project(self.root)
+        self.assertEqual(text, path.read_text(encoding="utf-8"))
+
     def test_projection_repairs_sanitized_public_project_routes(self):
         path = self.root / "README.md"
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                MODULE.PUBLIC_GITHUB_ROOT, "https://github.com/<user>/alis"
-            ),
-            encoding="utf-8",
+        template = (
+            "[Clone](https://github.com/<user>/alis.git)\n"
+            "[Download](https://github.com/<user>/alis/releases/latest)\n"
+            "[Security](SECURITY.md)\n"
         )
-
+        path.write_text(template, encoding="utf-8")
         MODULE.project(self.root)
 
-        readme = path.read_text(encoding="utf-8")
-        for suffix in (".git", "/releases/latest"):
-            self.assertIn(MODULE.PUBLIC_GITHUB_ROOT + suffix, readme)
-        self.assertRegex(readme, r"\[[^\]]+\]\(SECURITY\.md\)")
-        self.assertNotIn("https://github.com/<user>/alis", readme)
+        expected = template.replace("https://github.com/<user>/alis", MODULE.PUBLIC_GITHUB_ROOT)
+        self.assertEqual(expected, path.read_text(encoding="utf-8"))
+        path.write_text(template, encoding="utf-8")
+        with self.assertRaisesRegex(MODULE.ProjectionError, "Placeholder GitHub route"):
+            MODULE.verify(self.root)
 
     def test_projection_redacts_private_documentation_examples(self):
         render = self.root / "docs/config/render/render.md"

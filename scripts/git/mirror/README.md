@@ -74,6 +74,22 @@ This matches the long-term direction:
 
 If a workflow requires secrets, keep them outside the repository and inject them separately at runtime or in CI.
 
+## Documentation and publication checks
+
+The root README must link to [the security policy](../../../SECURITY.md).
+The snapshot builder checks that link and the required community files before
+export. [Public source projection](prepare_public_source.py) checks them again
+after sanitization. It restores the public project URL in README links that
+contain the anonymized GitHub owner and rejects a remaining project placeholder.
+
+The README and onboarding guides decide where to present clone and download
+links. The [documentation tests](tests/test_public_source_projection.py)
+check local link targets in the public entry documents independently of
+projection. Run both checks from the repository root with
+`python -m unittest scripts/git/mirror/tests/test_public_source_projection.py`.
+Use the [mirror dry run](#make-wrapper) to verify the exported snapshot before
+publication.
+
 ## Safety Model
 
 The flow is intentionally isolated:

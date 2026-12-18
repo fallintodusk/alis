@@ -1,6 +1,19 @@
-# ALIS
+# <a name="alis"></a>ALIS &mdash; World&nbsp;Reborn
 
-World Reborn
+ALIS is an open-source survival game prototype that recreates real places
+in Unreal Engine.
+
+<p align="center">
+  <br>
+  <strong>
+    <a href="#quick-start">&#x25B6;&#xFE0E;&nbsp;Quick&nbsp;Start</a>&nbsp;&nbsp;|&nbsp;
+    <a href="#world-reconstruction">&#x25CE;&nbsp;World&nbsp;Reconstruction</a>&nbsp;&nbsp;|&nbsp;
+    <a href="#repository">&#x25C8;&nbsp;Repository</a>&nbsp;&nbsp;|&nbsp;
+    <a href="#project">&#x25C6;&nbsp;Project</a>&nbsp;&nbsp;|&nbsp;
+    <a href="#community">&#x1F499;&nbsp;Community</a>
+  </strong>
+  <br><br>
+</p>
 
 <p align="center">
   <kbd>
@@ -17,54 +30,61 @@ World Reborn
     </picture></a>
     <br><br><b>Build the Game</b> - world generation<br><br>
   </kbd>
+  <br><br>
 </p>
 
-ALIS is an open-source survival game prototype that recreates real places
-in Unreal Engine.
+## <a name="quick-start"></a>&#x25B6;&#xFE0E; Quick Start
 
-## Contents
+| <h3>:video_game: Play ALIS</h3> | <h3>:hammer_and_wrench: Develop ALIS</h3> |
+|:---:|:---:|
+| Play on Windows without installing Unreal&nbsp;Engine. | Use the exact release tag and matching developer&nbsp;files. |
+| [**Player guide**](docs/quickstart/player/README.md) | [**Developer guide**](docs/quickstart/developer/README.md) |
 
-- [Quick Start](#quick-start)
-- [Repository](#repository)
-- [World Reconstruction](#world-reconstruction)
-- [Project and community](#project-and-community)
+<br>
 
-## Quick Start
+## <a name="world-reconstruction"></a>&#x25CE; World Reconstruction
 
-Choose the [player or developer guide](docs/quickstart/README.md).
-Download the Windows build and matching developer files from the
-[latest release](https://github.com/fallintodusk/alis/releases/latest).
+ALIS recreates real places at roughly **1:1 horizontal scale**,
+bringing real-world geography into a playable world.
 
-## Repository
-
-| Area | Owner |
+| Component | How it works |
 |---|---|
-| Game composition | [Source](Source/README.md) |
-| Runtime and editor components | [Plugins](Plugins/README.md) |
-| Technical documentation | [Docs](docs/README.md) |
-| Development automation | [Scripts](scripts/README.md) |
-| Standalone development tools | [Tools](tools/README.md) |
+| **Geography** | [OpenStreetMap](Plugins/World/ProjectWorldData/README.md#geographic-data-sources) provides roads, buildings and waterways.<br>Map data &copy; [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)). |
+| **Elevation** | [Copernicus DEM GLO-30](tools/World/SourceIngestion/elevation_sources.md#copernicus-glo-30) provides surface elevations. |
+| **Generation** | The [world compiler](tools/World/CanonicalCompilation/README.md#flow) transforms geographic data into world cells. [World generation guide](docs/quickstart/developer/world-generation.md) |
+| **Traceability** | [Source records](Plugins/World/ProjectWorldData/README.md#trace-a-mapped-feature) distinguish mapped dimensions from inferred ones. |
 
-Clone the [ALIS repository](https://github.com/fallintodusk/alis.git) from GitHub.
+<br>
 
-## World Reconstruction
+## <a name="repository"></a>&#x25C8; Repository
 
-ALIS reconstructs real places at roughly 1:1 horizontal scale. It combines
-OpenStreetMap roads, buildings and waterways with surface elevations from
-Copernicus DEM GLO-30. A deterministic compiler turns dated snapshots into
-georeferenced cells. Unreal Engine streams the resulting world as you move.
+| Directory | Responsibility |
+|---|---|
+| [Plugins](Plugins/README.md) | World generation, gameplay systems, character behavior, UI and editor tools |
+| [Tools](tools/README.md) | Map data processing, world compilation, Rust build service and launcher integration docs |
+| [Source](Source/README.md) | Game startup, plugin integration and Unreal build targets |
+| [Config](Config/) | Unreal Engine settings, input mappings, gameplay tags and device profiles |
+| [Scripts](scripts/README.md) | Build automation, validation, automated tests and release packaging |
+| [Docs](docs/README.md) | Architecture, developer guides, testing strategy and release procedures |
 
-The [source records](Plugins/World/ProjectWorldData/README.md#trace-a-mapped-feature)
-let you trace a building to its mapped outline and see which dimensions
-the compiler inferred.
+<br>
 
-Explore [geographic sources and reconstruction limits](Plugins/World/ProjectWorldData/README.md#geographic-data-sources)
-or follow the [world generation guide](docs/quickstart/developer/world-generation.md).
+## <a name="project-and-community"></a><a name="project"></a>&#x25C6; Project
 
-Map data &copy; [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
-([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)).
+| Resource | What it covers |
+|---|---|
+| [Vision](VISION.md) | How ALIS connects survival gameplay, real places and practical skills |
+| [Licensing](LICENSE) | Which licenses apply to each component and how to check third-party terms |
+| [Branding](TRADEMARKS.md) | When you can use the ALIS name and logo in forks, videos and other projects |
+| [Security](SECURITY.md) | Which versions receive fixes and how to report a vulnerability privately |
 
-## Project and community
+<br>
 
-[Vision](VISION.md) | [Community pact](ALIS_PACT.md) | [License](LICENSE) |
-[Report a vulnerability privately](SECURITY.md)
+## <a name="community"></a>&#x1F499; Community
+
+| Resource | How to participate |
+|---|---|
+| [Discussions](https://github.com/fallintodusk/alis/discussions) | Ask for help, share ideas or discuss a proposed change |
+| [Issues](https://github.com/fallintodusk/alis/issues/new/choose) | Report a reproducible gameplay, build or tooling problem |
+| [Contributing](CONTRIBUTING.md) | Prepare, test and submit a pull request |
+| [Community pact](ALIS_PACT.md) | Read the project's commitments to players, contributors and server hosts |

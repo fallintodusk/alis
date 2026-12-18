@@ -321,9 +321,6 @@ def verify(root: Path) -> None:
     if ignore_text.count(expected_block) != 1:
         raise ProjectionError("Public binary payload ignore policy is absent or duplicated")
     readme = (root / "README.md").read_text(encoding="utf-8-sig")
-    for suffix in (".git", "/releases/latest"):
-        if PUBLIC_GITHUB_ROOT + suffix not in readme:
-            raise ProjectionError(f"Required public GitHub route is absent: {suffix}")
     verify_community(readme, lambda relative: (root / relative).is_file())
     if "https://github.com/<user>/alis" in readme:
         raise ProjectionError("Placeholder GitHub route remains in the public README")
