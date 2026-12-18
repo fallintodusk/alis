@@ -1,14 +1,16 @@
 # Territory Generation
 
-Lean entry point for world reconstruction. Open only the contract section or
-owner README needed for the current task; do not load the deep contract as a
-default session bootstrap.
+## Contents
+
+- [Route by task](#route-by-task)
+- [Owner map](#owner-map)
 
 ## Route by task
 
 | Task | Single source of truth |
 |---|---|
 | Full architecture, ownership, data flow, and operator observability | [Architecture](architecture/README.md) |
+| Mapped features, elevation limits and source records by territory | [Geographic data sources](../../ProjectWorldData/README.md#geographic-data-sources) |
 | Generation order, identity, geospatial authority, error budget | [Territory contract](territory_contract.md#purpose) |
 | Logic/data ownership and persistent canonical authority | [Territory contract](territory_contract.md#ownership-layers) |
 | Ground authority, separate feature representations and authored Terrain adjustment | [Terrain and feature separation](territory_contract.md#terrain-and-feature-separation) |

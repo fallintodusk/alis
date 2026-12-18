@@ -53,10 +53,18 @@ which geography is playable and never duplicates geographic authority.
 
 ## Geospatial authority
 
-The accepted horizontal authority is WGS84 (`EPSG:4326`). Canonical
-compilation uses UTM zone 39N (`EPSG:32639`), and Unreal derives local
-centimetres from accepted projected coordinates. Raw Unreal transforms are
-never geographic authority.
+The [compiler](../../../../tools/World/CanonicalCompilation/app/projection.py)
+projects WGS84 coordinates (`EPSG:4326`) into the metric coordinate reference
+system (CRS) selected by each territory's grid. The
+[Kazan grid](../../ProjectWorldData/Data/Profiles/CanonicalCompilation/kazan_territory_v1.compile.json)
+uses UTM zone 39N (`EPSG:32639`). The
+[Manhattan grid](../../ProjectWorldData/Data/Profiles/CanonicalCompilation/manhattan_showcase_v1.compile.json)
+uses UTM zone 18N (`EPSG:32618`). Both use EGM2008 heights (`EPSG:3855`).
+Unreal derives local centimetres from the accepted projected coordinates.
+Raw Unreal transforms are never geographic authority.
+
+Approximately 1:1 scale refers to horizontal distances. Elevation accuracy
+and inferred feature dimensions require separate evidence.
 
 The named Kazan v1 control and territory centre is Spasskaya Tower:
 
@@ -1288,9 +1296,9 @@ runs are destructive only inside their locked transaction and ALWAYS restore
 the exact pre-run generated tree before returning accepted or rejected
 evidence. They run before enrollment because their immutable evidence
 authorizes the later mutation; nothing may regenerate after enrollment, or
-the enrolled pair is invalidated. Enrollment covers every current scope
-explicitly: the Kazan territory map scopes and the shared presentation-profile
-scope. The frozen acceptance sequence is:
+the enrolled pair is invalidated. [Enrollment](../../../../tools/World/EndToEndValidation/app/enrollment.py)
+checks the selected production map, its generated layers and its registration
+as a consumer of the shared presentation profile.
 
 The test-level selection SOT is
 [World Pipeline Test Layers](../../../../docs/testing/world_pipeline_layers.md).
@@ -1308,8 +1316,7 @@ shipping inclusion, packaged runtime, or rendered-performance boundaries.
 
 ```text
 one common Check receipt
--> one Kazan territory Matrix gate, internally destructive and externally
-   observational, using that receipt
+-> one territory Matrix gate using that receipt, restoring the generated tree
 -> final enrollment (the last generated-tree mutation)
 -> durable read-only authority audit (references the E2E run IDs;
    records final active-set SHA-256, every active manifest
@@ -1527,7 +1534,7 @@ Explicit transaction recovery:
 
 World JSON and every derived Unreal representation live under their declared
 data owner: `ProjectWorldTestData` for synthetic tests and `ProjectWorldData`
-for Kazan. `ProjectWorld` owns the schemas, definition types,
+for production territories. `ProjectWorld` owns the schemas, definition types,
 generation/realization logic, serialization contracts, replication support,
 runtime services, and validation. Data plugins own data and content only;
 they must not fork a generator or contain custom world logic.
@@ -1581,7 +1588,7 @@ adapter evidence live under `ProjectWorldTestData`.
 ### Manifest authority location
 
 - Concrete durable authority roots belong to data plugins:
-  `Plugins/World/ProjectWorldData/Data/Manifests/` for Kazan and
+  `Plugins/World/ProjectWorldData/Data/Manifests/` for production territories and
   `Plugins/World/ProjectWorldTestData/Data/Manifests/` for synthetic tests.
   `ProjectWorld` owns the manifest schemas and lifecycle logic, never concrete
   manifest instances.
@@ -1724,16 +1731,15 @@ runtime, presentation, validation, control, and budget JSON belongs under
 `Plugins/World/ProjectWorldData/Data/`. Generic tools consume explicit
 repository-relative paths. Reusable realization commands and helpers require
 explicit owner-relative map and profile inputs; they never default to a
-concrete data or test-data plugin. The superseded 36-cell tool-owned profiles
-were removed and must not be restored. The accepted Slice 1 executable
-contracts are
+concrete data or test-data plugin. Do not restore the superseded 36-cell
+tool-owned profiles. The territory inputs are
 [`kazan_territory_v1.source.json`](../../ProjectWorldData/Data/Profiles/SourceIngestion/kazan_territory_v1.source.json),
 [`kazan_territory_v1.compile.json`](../../ProjectWorldData/Data/Profiles/CanonicalCompilation/kazan_territory_v1.compile.json),
 [`kazan_territory_v1.control.json`](../../ProjectWorldData/Data/Controls/kazan_territory_v1.control.json),
 and
 [`kazan_territory_v1.budget.json`](../../ProjectWorldData/Data/Profiles/Budgets/kazan_territory_v1.budget.json).
-The validation profile remains absent until the first accepted compile can
-provide non-invented per-leg counts and its synthetic twin.
+The [validation scope](../../ProjectWorldData/Data/Profiles/README.md#validation-scope)
+identifies which territories and fixtures each Matrix route exercises.
 
 Grid invariant (the deepest contract): every Kazan profile shares ONE
 byte-identical grid block - `EPSG:32639`, origin `[379760, 6184170]`, 30 m

@@ -476,11 +476,9 @@ ifeq ($(IS_WSL),1)
 	if [ "$(MIRROR_EPHEMERAL_PREVIEW)" = "1" ]; then set -- "$$@" --ephemeral-preview; fi; \
 	if [ "$(MIRROR_FORCE)" = "1" ]; then set -- "$$@" --force; fi; \
 	if [ -n "$(MIRROR_ARGS)" ]; then set -- "$$@" $(MIRROR_ARGS); fi; \
-	echo "[INFO] mirror args: $$*"; \
 	bash "$$CMD" "$$@"
 else
 	@echo [INFO] mirror target uses PowerShell wrapper on Windows
-	@echo [INFO] mirror remote: $(EFFECTIVE_MIRROR_REMOTE_URL)
 ifneq ($(strip $(RTAG)),)
 ifeq ($(strip $(MIRROR_BRANCH)$(MIRROR_EXCLUDE_FILE)$(MIRROR_FORBIDDEN_PATTERNS_FILE)$(MIRROR_DEVELOPER_RELEASE_DIR)$(MIRROR_DEVELOPER_VERSION)$(MIRROR_DEVELOPER_PART_SIZE_MIB)$(MIRROR_DRY_RUN)$(MIRROR_EPHEMERAL_PREVIEW)$(MIRROR_FORCE)$(MIRROR_ARGS)),)
 	@echo [INFO] mirror mode: reviewed release publication
@@ -491,7 +489,6 @@ else
 endif
 else
 	@echo [INFO] mirror mode: generic
-	@echo [INFO] mirror args: --remote-url "$(EFFECTIVE_MIRROR_REMOTE_URL)" $(if $(MIRROR_BRANCH),--branch "$(MIRROR_BRANCH)" )$(if $(MIRROR_EXCLUDE_FILE),--exclude-file "$(MIRROR_EXCLUDE_FILE)" )$(if $(MIRROR_FORBIDDEN_PATTERNS_FILE),--forbidden-patterns-file "$(MIRROR_FORBIDDEN_PATTERNS_FILE)" )$(MIRROR_DEVELOPER_ARGS)$(if $(filter 1,$(MIRROR_DRY_RUN)),--dry-run,--push) $(if $(filter 1,$(MIRROR_EPHEMERAL_PREVIEW)),--ephemeral-preview )$(if $(filter 1,$(MIRROR_FORCE)),--force )$(MIRROR_ARGS)
 	@powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ".\\scripts\\git\\mirror\\mirror_to_github.ps1" --remote-url "$(EFFECTIVE_MIRROR_REMOTE_URL)" $(if $(MIRROR_BRANCH),--branch "$(MIRROR_BRANCH)" )$(if $(MIRROR_EXCLUDE_FILE),--exclude-file "$(MIRROR_EXCLUDE_FILE)" )$(if $(MIRROR_FORBIDDEN_PATTERNS_FILE),--forbidden-patterns-file "$(MIRROR_FORBIDDEN_PATTERNS_FILE)" )$(MIRROR_DEVELOPER_ARGS)$(if $(filter 1,$(MIRROR_DRY_RUN)),--dry-run,--push) $(if $(filter 1,$(MIRROR_EPHEMERAL_PREVIEW)),--ephemeral-preview )$(if $(filter 1,$(MIRROR_FORCE)),--force )$(MIRROR_ARGS)
 endif
 endif

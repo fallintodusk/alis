@@ -706,8 +706,8 @@ name alone does NOT gate publication -- plugin `Data/` JSON schemas and
 data-driven generator inputs (loot, dialogue, UI layouts, vitals) are
 intentionally public references, as is source that lives in a folder named
 `Data`. Only forbidden file TYPES (UE assets, binaries, media, key material) are
-stripped from those dirs, enforced by `validate_filtered_tree`. A generic
-binary-content guard in the validator (`grep -I` NUL-byte detection) fails any
+stripped from those dirs, enforced by `validate_mirror.py`. A generic
+binary-content guard in the validator (NUL-byte detection) fails any
 non-empty binary file regardless of extension, so "text data only" is enforced by
 content, not just an extension denylist. Do NOT re-add a blanket
 `Plugins/**/Data/**` exclude: it silently dropped both generator JSON and
@@ -716,11 +716,11 @@ hard rules:
 
 1. No Git LFS pointers in the mirror. A pointer whose object was never
    uploaded to the mirror remote triggers GH008 ("unknown Git LFS objects")
-   and rejects the ENTIRE push. Defenses, both in `mirror_to_github.sh`:
-   `neutralize_lfs_attributes` strips `filter=lfs` from the snapshot
+   and rejects the ENTIRE push. The mirror uses two defenses.
+   `mirror_snapshot.py` strips `filter=lfs` from the snapshot
    `.gitattributes` so any surviving LFS-tracked file commits as a plain blob;
-   `validate_filtered_tree` then hard-fails on any file whose full SHAPE is a
-   real LFS pointer, via `is_lfs_pointer_file` (line 1 == the version header,
+   `validate_mirror.py` then hard-fails on any file whose full SHAPE is a
+   real LFS pointer, via `POINTER` (line 1 == the version header,
    line 2 == `oid sha256:<64 hex>`, line 3 == `size <int>`, CR stripped for
    CRLF). Shape-matching is deliberate: an anywhere-in-file substring match
    false-positives on every file that merely names the signature (this doc, the
@@ -732,7 +732,7 @@ hard rules:
 
 2. No binary media in the mirror. Raster images, video, audio, 3D, and source
    art are excluded by extension in `mirror.exclude` AND hard-failed by
-   `validate_filtered_tree`. SVG is intentionally allowed (it is text).
+   `validate_mirror.py`. SVG is intentionally allowed (it is text).
    README/doc images are embedded via absolute `https://fall.is/...` URLs;
    the site repo (fall.is) is the media single source of truth. Never use a
    repo-relative binary path in a mirrored doc.

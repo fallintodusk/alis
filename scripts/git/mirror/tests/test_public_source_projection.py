@@ -1,5 +1,4 @@
 import contextlib
-import importlib.util
 import hashlib
 import io
 import json
@@ -9,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from fnmatch import fnmatchcase
 from pathlib import Path
 from unittest import mock
 
@@ -18,17 +16,12 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 MODULE_PATH = REPO_ROOT / "scripts" / "git" / "mirror" / "prepare_public_source.py"
 sys.path.insert(0, str(MODULE_PATH.parent))
 from stage_public_world_manifests import stage
+from mirror_snapshot import read_rules, mirror_excluded, neutralize_lfs_attributes
+from validate_mirror import inspect_file, inventory
 
-SPEC = importlib.util.spec_from_file_location("prepare_public_source", MODULE_PATH)
-MODULE = importlib.util.module_from_spec(SPEC)
-assert SPEC.loader is not None
-sys.modules[SPEC.name] = MODULE
-SPEC.loader.exec_module(MODULE)
-SANITIZER_PATH = REPO_ROOT / "scripts" / "git" / "mirror" / "sanitize_public_text.py"
-SANITIZER_SPEC = importlib.util.spec_from_file_location("sanitize_public_text", SANITIZER_PATH)
-SANITIZER = importlib.util.module_from_spec(SANITIZER_SPEC)
-assert SANITIZER_SPEC.loader is not None
-SANITIZER_SPEC.loader.exec_module(SANITIZER)
+import prepare_public_source as MODULE
+import sanitize_public_text as SANITIZER
+
 # The definition the sanitizer consumes; its file is asserted to be governance's.
 GOVERNANCE = SANITIZER.machine_local_paths
 GOVERNANCE_PATH = REPO_ROOT / "scripts" / "ue" / "check" / "governance" / "machine_local_paths.py"
@@ -82,25 +75,8 @@ PRIVATE_MARKDOWN = {
 }
 
 
-def mirror_exclude_rules() -> tuple[list[str], list[str]]:
-    # Same parsing as build_filtered_snapshot() in mirror_to_github.sh:
-    # fnmatch rules over repo-relative POSIX paths; "!rule" re-includes.
-    excluded, kept = [], []
-    for raw_line in (REPO_ROOT / "scripts/git/mirror/mirror.exclude").read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        keep = line.startswith("!")
-        line = (line[1:] if keep else line).replace("\\", "/")
-        (kept if keep else excluded).append(line + "**" if line.endswith("/") else line)
-    return excluded, kept
-
-
-def mirror_excluded(path: str, rules: tuple[list[str], list[str]]) -> bool:
-    excluded, kept = rules
-    return any(fnmatchcase(path, rule) for rule in excluded) and not any(
-        fnmatchcase(path, rule) for rule in kept
-    )
+def mirror_exclude_rules():
+    return read_rules(REPO_ROOT / "scripts/git/mirror/mirror.exclude")
 
 
 class PublicSourceProjectionTests(unittest.TestCase):
@@ -210,6 +186,7 @@ class PublicSourceProjectionTests(unittest.TestCase):
     def test_projection_disables_private_plugin_and_routes_to_public_worlds(self):
         MODULE.project(self.root)
 
+        self.assertNotIn(b"\r", (self.root / "Alis.uproject").read_bytes())
         descriptor = json.loads((self.root / "Alis.uproject").read_text(encoding="utf-8"))
         for plugin_name in (
             "City17",
@@ -237,11 +214,45 @@ class PublicSourceProjectionTests(unittest.TestCase):
             self.assertIn(pattern, ignore)
         readme = (self.root / "README.md").read_text(encoding="utf-8")
         self.assertIn(MODULE.PUBLIC_GITHUB_ROOT + "/releases/latest", readme)
-        self.assertIn("[Security Policy](SECURITY.md)", readme)
+        self.assertRegex(readme, r"\[[^\]]+\]\(SECURITY\.md\)")
         self.assertTrue((self.root / "SECURITY.md").is_file())
         for relative_path in MODULE.REQUIRED_PUBLIC_COMMUNITY_PATHS:
             self.assertTrue((self.root / relative_path).is_file(), relative_path)
         self.assertNotIn("https://github.com/<user>/alis", readme)
+
+    def test_mirror_rejects_binary_pointer_and_forbidden_paths(self):
+        path = self.root / "sample.data"
+        header = b"version https://git-lfs.github.com/spec/v1\r\n"
+        path.write_bytes(header + b"Documentation only\n")
+        inspect_file(self.root, path.name)
+        for data, reason in ((b"x" * 9000 + b"\0", "Binary-like"),
+                             (header + b"oid sha256:" + b"a" * 64 + b"\r\nsize 5\r\n", "LFS pointer")):
+            path.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, reason):
+                inspect_file(self.root, path.name)
+        for name in ("Plugins/X/Y/Resources/icon", "example.PnG"):
+            bad = self.root / name
+            bad.parent.mkdir(parents=True, exist_ok=True)
+            bad.touch()
+            with self.assertRaisesRegex(ValueError, "Forbidden"):
+                list(inventory(self.root))
+            bad.unlink()
+            if bad.parent != self.root:
+                bad.parent.rmdir()
+
+    def test_lfs_attribute_filter_preserves_text_policy(self):
+        path = self.root / ".gitattributes"
+        path.write_text("*.data filter=lfs diff=lfs merge=lfs\n*.py text eol=lf\n", encoding="utf-8")
+        neutralize_lfs_attributes(self.root)
+        self.assertEqual("*.data -text\n*.py text eol=lf\n", path.read_text(encoding="utf-8"))
+
+    def test_security_route_depends_on_destination(self):
+        for label in ("Security Policy", "Report a vulnerability privately"):
+            MODULE.verify_community(f"[{label}](SECURITY.md)", lambda _: True)
+        for invalid in ("SECURITY.md", "[Security Policy](other.md)", "![image](SECURITY.md)",
+                        "[ ](SECURITY.md)", "[Policy](https://example.invalid/SECURITY.md)"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(MODULE.ProjectionError, "route"):
+                MODULE.verify_community(invalid, lambda _: True)
 
     def test_projection_refuses_missing_security_policy(self):
         (self.root / "SECURITY.md").unlink()
@@ -273,7 +284,7 @@ class PublicSourceProjectionTests(unittest.TestCase):
         readme = path.read_text(encoding="utf-8")
         for suffix in (".git", "/releases/latest"):
             self.assertIn(MODULE.PUBLIC_GITHUB_ROOT + suffix, readme)
-        self.assertIn("[Security Policy](SECURITY.md)", readme)
+        self.assertRegex(readme, r"\[[^\]]+\]\(SECURITY\.md\)")
         self.assertNotIn("https://github.com/<user>/alis", readme)
 
     def test_projection_redacts_private_documentation_examples(self):
@@ -412,6 +423,7 @@ class PublicSourceProjectionTests(unittest.TestCase):
         MODULE.rebind_generated_definition_sources(self.root)
 
         self.assertEqual(normalized, source.read_bytes())
+        self.assertNotIn(b"\r", manifest_path.read_bytes())
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(
             hashlib.sha256(normalized).hexdigest(), manifest["assets"][0]["source_sha256"]

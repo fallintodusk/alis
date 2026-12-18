@@ -13,10 +13,12 @@ publish broken code, so the check refuses it and the path is fixed at source.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from functools import partial
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "ue" / "check" / "governance"))
 import machine_local_paths  # noqa: E402
@@ -70,33 +72,46 @@ def sanitize_text(text: str, suffix: str) -> str:
     return text
 
 
-def sanitize_file(root: pathlib.Path, path: pathlib.Path) -> None:
+def sanitize_file(root: pathlib.Path, path: pathlib.Path) -> bool:
     if not path.is_file():
-        return
+        return False
     rel = path.relative_to(root).as_posix()
     # The mirror tooling carries its identity patterns itself.
     if rel.startswith("scripts/git/mirror/"):
-        return
+        return False
     suffix = path.suffix.lower()
     if suffix not in TEXT_SUFFIXES and not path.name.lower().startswith("readme"):
-        return
+        return False
     try:
         original = path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        return
+        return False
     text = sanitize_text(original, suffix)
     if text == original:
-        return
+        return False
     newline = "\r\n" if "\r\n" in original else "\n"
     with open(path, "w", encoding="utf-8", newline=newline) as handle:
         handle.write(text)
+    return True
 
 
-def sanitize_tree(root: pathlib.Path) -> None:
-    # Files are independent, so their reads overlap in threads (see
-    # residual_machine_paths).
-    with ThreadPoolExecutor(max_workers=16) as pool:
-        list(pool.map(lambda path: sanitize_file(root, path), list(root.rglob("*"))))
+# Bound CPU-heavy regular expression passes independently of the Git checkout.
+WORKERS = min(8, os.cpu_count() or 1)
+
+
+def sanitize_tree(root: pathlib.Path, progress=None) -> int:
+    paths = [path for path in root.rglob("*") if path.is_file()]
+
+    def count_rewrites(results):
+        if progress:
+            results = progress("Sanitize files", results, len(paths))
+        return sum(results)
+
+    sanitize = partial(sanitize_file, root)
+    if len(paths) < 128:
+        return count_rewrites(map(sanitize, paths))
+    with ProcessPoolExecutor(max_workers=WORKERS) as pool:
+        return count_rewrites(pool.map(sanitize, paths, chunksize=8))
 
 
 def machine_path_lines_in(path: pathlib.Path) -> list[int]:

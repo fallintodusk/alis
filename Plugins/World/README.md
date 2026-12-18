@@ -9,7 +9,7 @@ data, synthetic fixtures, and optional World integrations.
 | Inspect the menu World plugin | [MainMenuWorld](MainMenuWorld/README.md) |
 | Understand or extend reusable World realization | [ProjectWorld](ProjectWorld/README.md) |
 | Maintain the replaceable MeshPartition terrain adapter | [ProjectWorldMeshTerrain](ProjectWorldMeshTerrain/README.md) |
-| Inspect concrete Kazan and Manhattan source or generated authority | [ProjectWorldData](ProjectWorldData/README.md) |
+| Find territory profiles and generated world data | [ProjectWorldData](ProjectWorldData/README.md) |
 | Run deterministic synthetic World fixtures | [ProjectWorldTestData](ProjectWorldTestData/README.md) |
 | Extend building assembly | [ProjectBuildingAssembly](ProjectBuildingAssembly/README.md) |
 | Maintain environmental time and optional demo controls | [ProjectTime](ProjectTime/README.md) |

@@ -4,6 +4,16 @@ Owns the deterministic transformation from accepted provider-preserving
 receipts into provider-neutral ALIS terrain and feature cells. It does not
 acquire provider data or create Unreal assets.
 
+## Contents
+
+- [Flow](#flow)
+- [Layout](#layout)
+- [Commands](#commands)
+- [Profiles and incremental compilation](#profiles-and-incremental-compilation)
+- [Grids and provenance](#grids-and-provenance)
+- [OSM feature interpretation](#osm-feature-interpretation)
+- [Promotion and verification](#promotion-and-verification)
+
 ## Flow
 
 ```text
@@ -78,6 +88,8 @@ that need their own pool finish before up to eight workers start. Keep
 mutable caches and locks inside each test's temporary directory. Concurrent
 writers in one test share that directory.
 
+## Profiles and incremental compilation
+
 P0 and representative compiler profiles are independent runtime SOTs. They
 may share an immutable provider snapshot and grid, but they keep separate
 profile identities, source receipts, outputs, and acceptance routes.
@@ -136,6 +148,8 @@ Dependent output invalidation therefore does not imply fitting work is fully
 local; the existing complete Water prepass is retained.
 Compilation writes to staging, validates the complete output, and atomically
 promotes `compile_result.json` last.
+
+## Grids and provenance
 
 Production terrain uses one pinned GDAL warped VRT over the profile's fixed
 canonical alignment-cell domain and reads only selected pixel windows. Growing
@@ -203,20 +217,41 @@ share exact clipped endpoints. Polygonal water is stored once under its owner;
 adjacent cells reference that authority and must derive the same exact
 quantized segment on their common cell edge.
 
+## OSM feature interpretation
+
+The [feature adapter](app/adapters.py) records the source element's type
+and ID with its provider, release and snapshot. It estimates road width
+from the highway class even when OSM supplies a `width` tag.
+
+For each building volume the adapter resolves two dimensions independently.
+
+| Dimension | Preferred tag | Estimate | Default |
+|---|---|---|---|
+| Top above ground | `height` | `building:levels` times 3 m | Class-based height |
+| Base above ground | `min_height` | `building:min_level` times 3 m | 0 m |
+
+The parser reads bare numbers as metres and accepts an optional `m` suffix.
+OSM [allows feet and inches](https://wiki.openstreetmap.org/wiki/Key:height).
+The adapter cannot parse that notation, so it tries the level count and
+then the default. Each volume records the basis for both dimensions.
+
 ### Building massing
 
-Canonical Building compilation terminates provider-specific 3D semantics.
-Explicit valid building-relation membership wins; otherwise a part is admitted
-only when exactly one outline contains it. Ambiguous and orphan parts are
-diagnosed rather than guessed. A logical Building keeps its outline as semantic
-identity and owns a deterministic ordered `effective_volumes` set. Each volume
-contains provider-neutral geometry plus resolved `min_height_m` and `height_m`.
-Complete valid part coverage selects the part volumes without also extruding the
-outline. Missing parts select one qualified outline volume. Incomplete coverage
-uses that same outline-only fallback when its vertical range is valid; otherwise
-the logical massing is rejected. Production containment first uses a spatial
-index to bound candidates and then applies exact `ST_Covers`; the index is an
-optimization, not an alternate geometric authority.
+SourceIngestion [preserves outline and part roles](../SourceIngestion/app/osm_building_relations.py)
+from `type=building` relations. The [building compiler](app/buildings.py)
+uses the relation ID to group its outlines and parts. Only parts without
+explicit membership qualify for spatial association. A spatial index narrows
+the candidates before an exact `ST_Covers` check. All containing outlines
+must resolve to one logical building. The compiler reports ambiguous parts,
+orphan parts and relations missing an outline.
+
+Each logical building keeps its relation or outline ID and an ordered list
+of volumes. When valid parts cover the footprint, only the parts supply
+volumes. If coverage is incomplete or a part fails the vertical range check,
+ALIS uses the outlines alone. It rejects the building if the selected
+volumes fail validation. This fallback is specific to ALIS.
+The [OSM Simple 3D Buildings convention](https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings)
+excludes the outline from 3D rendering when parts exist.
 
 With building preparation enabled, an authored site override can set
 `height_m` on a building with one effective volume. Preparation records
@@ -311,6 +346,8 @@ World execution environment's Python:
 ```powershell
 python -B -m unittest tools.World.CanonicalCompilation.tests.test_water_terrain_dependencies
 ```
+
+## Promotion and verification
 
 Metrics and the final result are observational and excluded from D1. The
 coverage semantic hash is D0; canonical JSON and deterministic reports are

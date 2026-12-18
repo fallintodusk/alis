@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from stage_public_world_manifests import StageError, read_public_manifest_set
@@ -74,7 +75,7 @@ def project_descriptor(root: Path) -> None:
             matches[0]["Enabled"] = False
         else:
             document.setdefault("Plugins", []).append({"Name": plugin_name, "Enabled": False})
-    path.write_text(json.dumps(document, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(document, indent=2, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n")
 
 
 def public_gitignore(root: Path) -> None:
@@ -278,8 +279,19 @@ def rebind_generated_definition_sources(
                 )
             asset["source_sha256"] = hashlib.sha256(normalized).hexdigest()
         manifest_path.write_text(
-            json.dumps(manifest, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
+            json.dumps(manifest, indent=2, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n"
         )
+
+
+def verify_community(readme: str, is_file: Callable[[str], bool]) -> None:
+    labels = re.findall(r"(?<![!\\])\[([^\[\]\r\n]+)\]\(SECURITY\.md\)", readme)
+    if not any(label.strip() for label in labels):
+        raise ProjectionError("Required public security policy route is absent in README.md (SECURITY.md)")
+    if not is_file("SECURITY.md"):
+        raise ProjectionError("Public security policy is absent")
+    for relative_path in REQUIRED_PUBLIC_COMMUNITY_PATHS:
+        if not is_file(relative_path):
+            raise ProjectionError(f"Required public community file is absent: {relative_path}")
 
 
 def verify(root: Path) -> None:
@@ -312,13 +324,7 @@ def verify(root: Path) -> None:
     for suffix in (".git", "/releases/latest"):
         if PUBLIC_GITHUB_ROOT + suffix not in readme:
             raise ProjectionError(f"Required public GitHub route is absent: {suffix}")
-    if "[Security Policy](SECURITY.md)" not in readme:
-        raise ProjectionError("Required public security policy route is absent")
-    if not (root / "SECURITY.md").is_file():
-        raise ProjectionError("Public security policy is absent")
-    for relative_path in REQUIRED_PUBLIC_COMMUNITY_PATHS:
-        if not (root / relative_path).is_file():
-            raise ProjectionError(f"Required public community file is absent: {relative_path}")
+    verify_community(readme, lambda relative: (root / relative).is_file())
     if "https://github.com/<user>/alis" in readme:
         raise ProjectionError("Placeholder GitHub route remains in the public README")
 

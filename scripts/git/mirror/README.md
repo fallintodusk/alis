@@ -3,8 +3,10 @@
 Utilities in this folder publish a filtered snapshot of the ALIS repository to a separate public mirror repository.
 
 Files:
-- `mirror_to_github.sh`: main mirror script. Battle-tested flow copied from the async mirror pattern and adapted for ALIS validation.
-- `mirror_to_github.ps1`: Windows wrapper that runs the Bash script through WSL.
+- [Mirror driver](mirror_to_github.sh) owns release admission, baseline comparison and publication.
+- [Windows entrypoint](mirror_to_github.ps1) runs Git Bash with native Git and Python.
+- [Snapshot builder](mirror_snapshot.py) selects paths, checks community links and prepares the projected tree.
+- [Final validation](validate_mirror.py) checks public files before the driver contacts a remote.
 - `mirror_to_github.bat`: simple batch entrypoint for Windows shells.
 - `compose_developer_payload.py`: builds the authority-driven binary complement
   for public developers.
@@ -75,12 +77,21 @@ If a workflow requires secrets, keep them outside the repository and inject them
 ## Safety Model
 
 The flow is intentionally isolated:
-1. Reads tracked file paths from `HEAD`.
-2. Applies `mirror.exclude` before export, then checks out only surviving files from a temporary `HEAD` index.
-3. Preserves the canonical `Alis.uproject` in the filtered snapshot so the public mirror shows the real plugin graph.
-4. Runs hard validation against forbidden paths, binary file types, forbidden text patterns, and machine-local paths.
-5. Creates a temporary git repository.
-6. Commits filtered snapshot in the temp repo.
+1. Reads tracked paths from the selected commit (HEAD by default).
+2. Applies `mirror.exclude` and checks the README link to `SECURITY.md` and required community files before export.
+3. Exports selected commit files through a disposable index with automatic
+   CRLF conversion disabled and LF as the default. Repository attributes
+   still apply. Worktree exports normalize CRLF on paths marked `eol=lf`
+   in the disposable copy before validation. Generated projection JSON uses LF
+   on every platform.
+4. Sanitizes and projects the snapshot, then checks forbidden paths, binary
+   content, LFS pointers, forbidden text and machine-local paths. Validation
+   records the Git blob ID of each inspected file in temporary storage.
+5. Creates a temporary Git repository without machine templates and stages
+   the snapshot without global attributes or excludes.
+6. Compares every staged path and blob ID with the validated inventory.
+   Missing, extra or transformed files stop the run before commit or acceptance.
+   A new commit must reference the verified tree before publication.
 7. Pushes to `--remote-url` only if `--push` is provided.
 8. Deletes temp folder on exit.
 
@@ -97,12 +108,12 @@ Disposable state:
 - the temporary mirror repo created for each run.
 
 Normal behavior:
-1. fetch mirror branch tip into the temp repo;
-2. copy filtered snapshot over it;
-3. use `git add -A` + `git diff --cached --quiet` to decide whether anything changed.
+1. fetch the mirror branch tip into the validated snapshot's temporary repository
+2. load the baseline into the index without checking out remote files
+3. compare the verified tree from `git write-tree` with the baseline tree.
 
 Result:
-- no SHA manifest is used for the normal git mirror flow;
+- an identical tree returns `no-change` and keeps the existing commit;
 - no persistent local mirror checkout is required;
 - the remote mirror branch is the baseline.
 
@@ -160,10 +171,9 @@ Windows wrapper:
 .\scripts\git\mirror\mirror_to_github.ps1 --remote-url git@github.com:org/repo.git --push
 ```
 
-For a Windows linked worktree, the wrapper passes its verified Git directory
-to WSL. The Bash mirror uses that context only for source Git reads and payload
-selection; its new public repository keeps separate Git state. The linked
-worktree's `.git` metadata is never rewritten.
+Windows requires Git for Windows and Python 3 on PATH. Native Git resolves
+linked worktrees. Only SSH transport uses WSL. The driver reports elapsed
+time for each preparation phase and keeps source and mirror indexes separate.
 
 ## Developer Project Release
 

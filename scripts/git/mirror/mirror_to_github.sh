@@ -4,10 +4,15 @@
 # - code, docs, and scripts are mirrorable unless they contain concrete secret/licensing risk
 # - secrets must stay outside the repository and outside the mirror
 set -euo pipefail
+RUN_START=$SECONDS
 
-if [[ -n "${MIRROR_GIT_SSH_COMMAND:-}" ]]; then
-  export GIT_SSH_COMMAND="$MIRROR_GIT_SSH_COMMAND"
-fi
+case "$OSTYPE" in
+  msys*|cygwin*) PYTHON=python ;;
+  *) PYTHON=python3
+     if [[ -n "${MIRROR_GIT_SSH_COMMAND:-}" ]]; then
+       export GIT_SSH_COMMAND="$MIRROR_GIT_SSH_COMMAND"
+     fi ;;
+esac
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -29,7 +34,6 @@ DEVELOPER_ASSET_ROOT=""
 REPORT_PATH=""
 OFFICIAL_RELEASE=0
 OFFICIAL_BASE_SHA=""
-CLEAN_PREVALIDATED="${MIRROR_CLEAN_PREVALIDATED:-0}"
 
 usage() {
   cat <<'USAGE'
@@ -72,16 +76,16 @@ USAGE
 }
 
 info() {
-  printf '[INFO] %s\n' "$*"
+  printf '[%(%H:%M:%S)T] [INFO] %s\n' -1 "$*"
 }
 
 fail() {
-  printf '[FAIL] %s\n' "$*" >&2
+  printf '[%(%H:%M:%S)T] [FAIL] %s\n' -1 "$*" >&2
   exit 1
 }
 
 warn() {
-  printf '[WARN] %s\n' "$*" >&2
+  printf '[%(%H:%M:%S)T] [WARN] %s\n' -1 "$*" >&2
 }
 
 write_report() {
@@ -90,8 +94,9 @@ write_report() {
   local source_tree="$3"
   local files_changed="$4"
   local push_result="$5"
+  info "Writing privacy report for $push_result"
   mkdir -p "$(dirname -- "$report_path")"
-  python3 - "$report_path" "$source_revision" "$source_tree" "$BRANCH" \
+  "$PYTHON" - "$report_path" "$source_revision" "$source_tree" "$BRANCH" \
     "$files_changed" "$push_result" "${REMOTE_URL:-none}" <<'PY'
 import json
 import sys
@@ -109,7 +114,7 @@ report = {
     "remote": remote,
     "issue_count": 0,
 }
-Path(path).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+Path(path).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 PY
 }
 
@@ -135,13 +140,7 @@ PROJECT_EMPTY_HOOKS="$(mktemp -d "$PROJECT_TMP_ROOT/project-empty-hooks.XXXXXX")
 trap 'rm -rf "$PROJECT_EMPTY_HOOKS" 2>/dev/null || true' EXIT
 
 git_safe() {
-  if [[ -n "${MIRROR_SOURCE_GIT_DIR:-}" && "${1:-}" == "-C" &&
-        "${2:-}" == "${MIRROR_SOURCE_REPO_ROOT:-}" ]]; then
-    GIT_DIR="$MIRROR_SOURCE_GIT_DIR" GIT_WORK_TREE="$MIRROR_SOURCE_REPO_ROOT" \
-      git -c core.fsmonitor=false -c core.hooksPath="$PROJECT_EMPTY_HOOKS" -c core.longpaths=true "$@"
-  else
-    git -c core.fsmonitor=false -c core.hooksPath="$PROJECT_EMPTY_HOOKS" -c core.longpaths=true "$@"
-  fi
+  git -c core.fsmonitor=false -c core.hooksPath="$PROJECT_EMPTY_HOOKS" -c core.longpaths=true "$@"
 }
 
 compose_developer_payload() {
@@ -161,12 +160,7 @@ compose_developer_payload() {
     compose_args+=(--allow-dirty)
   fi
   info "Composing developer payload for public revision $public_revision"
-  if [[ -n "${MIRROR_SOURCE_GIT_DIR:-}" && "$DEVELOPER_ASSET_ROOT" == "$REPO_ROOT" ]]; then
-    GIT_DIR="$MIRROR_SOURCE_GIT_DIR" GIT_WORK_TREE="$REPO_ROOT" \
-      python3 "$SCRIPT_DIR/compose_developer_payload.py" "${compose_args[@]}"
-  else
-    python3 "$SCRIPT_DIR/compose_developer_payload.py" "${compose_args[@]}"
-  fi
+  "$PYTHON" "$SCRIPT_DIR/compose_developer_payload.py" "${compose_args[@]}"
 }
 
 resolve_file() {
@@ -176,7 +170,7 @@ resolve_file() {
     printf '\n'
     return 0
   fi
-  if [[ "$input" = /* ]]; then
+  if [[ "$input" = /* || "$input" = [A-Za-z]:[\\/]* ]]; then
     printf '%s\n' "$input"
     return 0
   fi
@@ -189,302 +183,6 @@ resolve_file() {
     return 0
   fi
   printf '%s\n' "$input"
-}
-
-build_filtered_snapshot() {
-  local repo_root="$1"
-  local exclude_file="$2"
-  local filtered_dir="$3"
-  local temp_root="$4"
-  local source_revision="$5"
-  local tracked_paths_file="$temp_root/tracked_paths.nul"
-  local allowed_paths_file="$temp_root/allowed_paths.nul"
-  local head_index_file="$temp_root/head.index"
-
-  if [[ "$ALLOW_DIRTY" -eq 1 ]]; then
-    info "Selecting current tracked/untracked non-ignored worktree files that survive blacklist rules"
-    git_safe -C "$repo_root" ls-files --cached --others --exclude-standard -z > "$tracked_paths_file"
-  else
-    info "Selecting tracked source files that survive blacklist rules"
-    git_safe -C "$repo_root" ls-tree -r --name-only -z "$source_revision" > "$tracked_paths_file"
-  fi
-
-  python3 - "$exclude_file" "$tracked_paths_file" "$allowed_paths_file" "$repo_root" "$ALLOW_DIRTY" <<'PY'
-import pathlib
-import sys
-from fnmatch import fnmatchcase
-
-exclude_file, tracked_paths_file, allowed_paths_file = sys.argv[1:4]
-patterns = []
-kept = []
-
-with open(exclude_file, "r", encoding="utf-8") as handle:
-    for raw_line in handle:
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        keep = line.startswith("!")
-        line = (line[1:] if keep else line).replace("\\", "/")
-        if line.endswith("/"):
-            line += "**"
-        (kept if keep else patterns).append(line)
-
-raw_paths = open(tracked_paths_file, "rb").read().split(b"\0")
-allowed = []
-for raw_path in raw_paths:
-    if not raw_path:
-        continue
-    rel_path = raw_path.decode("utf-8", errors="surrogateescape").replace("\\", "/")
-    if any(fnmatchcase(rel_path, pattern) for pattern in patterns) and not any(
-        fnmatchcase(rel_path, pattern) for pattern in kept
-    ):
-        continue
-    if not (pathlib.Path(sys.argv[4]) / rel_path).exists() and sys.argv[5] == "1":
-        continue
-    allowed.append(raw_path)
-
-with open(allowed_paths_file, "wb") as handle:
-    if allowed:
-        handle.write(b"\0".join(allowed))
-PY
-
-  mkdir -p "$filtered_dir"
-  if [[ "$ALLOW_DIRTY" -eq 1 ]]; then
-    rsync -a --from0 --files-from="$allowed_paths_file" "$repo_root/" "$filtered_dir/"
-  else
-    : > "$head_index_file"
-    GIT_INDEX_FILE="$head_index_file" git_safe -C "$repo_root" read-tree "$source_revision"
-    if [[ -s "$allowed_paths_file" ]]; then
-      GIT_INDEX_FILE="$head_index_file" git_safe -C "$repo_root" checkout-index -q -z --stdin --prefix="$filtered_dir/" < "$allowed_paths_file"
-    fi
-  fi
-}
-
-sanitize_filtered_tree() {
-  python3 "$SCRIPT_DIR/sanitize_public_text.py" "$1"
-}
-
-neutralize_lfs_attributes() {
-  local filtered_dir="$1"
-
-  # The public mirror is code+docs only and ships no Git LFS store. Any
-  # LFS-tracked file that legitimately survives filtering (e.g. a small doc
-  # or README image) must be committed as a plain blob. Leaving `filter=lfs` in
-  # the mirrored `.gitattributes` makes `git add` emit an LFS pointer whose
-  # object is never pushed, which GitHub rejects with GH008. Strip the LFS
-  # directives but keep binary/eol normalization.
-  python3 - "$filtered_dir" <<'PY'
-import pathlib
-import sys
-
-root = pathlib.Path(sys.argv[1])
-lfs_tokens = {"filter=lfs", "merge=lfs", "diff=lfs"}
-binary_markers = {"-text", "text", "binary"}
-
-for path in root.rglob(".gitattributes"):
-    if not path.is_file():
-        continue
-
-    try:
-        original = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        continue
-
-    newline = "\r\n" if "\r\n" in original else "\n"
-    trailing_newline = original.endswith("\n")
-
-    out_lines = []
-    changed = False
-    for line in original.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or "=lfs" not in line:
-            out_lines.append(line)
-            continue
-
-        tokens = line.split()
-        kept = [token for token in tokens if token not in lfs_tokens]
-        # Keep dropped LFS binaries marked as binary so the public mirror does
-        # not CRLF-mangle them after losing the LFS filter.
-        if not any(marker in kept for marker in binary_markers):
-            kept.append("-text")
-
-        new_line = " ".join(kept)
-        if new_line != line:
-            changed = True
-        out_lines.append(new_line)
-
-    if not changed:
-        continue
-
-    text = newline.join(out_lines)
-    if trailing_newline:
-        text += newline
-
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
-PY
-}
-
-# True only when a file IS a genuine Git LFS pointer, matched by full pointer
-# shape - NOT by mentioning the signature anywhere. Per the LFS spec the
-# canonical sha256 pointer is exactly:
-#   line 1: version https://git-lfs.github.com/spec/v1
-#   line 2: oid sha256:<64 lowercase hex>
-#   line 3: size <integer>
-# Markdown/scripts/docs that merely quote this text (this script, canonical.md
-# section 8.6, the foliage-recovery todo) never match all three lines and pass.
-# CR is stripped so CRLF checkouts on Windows still match. The lines are read
-# with the shell's own read, so no process starts per file. A real pointer of
-# ANY extension fails. (Exotic pointers with custom ext-* lines are not matched
-# here; GH008 on push is the backstop for that rare case.)
-is_lfs_pointer_file() {
-  local item="$1"
-  local line1="" line2="" line3=""
-  { IFS= read -r line1; IFS= read -r line2; IFS= read -r line3; } 2>/dev/null < "$item" || true
-  line1="${line1%$'\r'}"; line2="${line2%$'\r'}"; line3="${line3%$'\r'}"
-
-  [[ "$line1" == "version https://git-lfs.github.com/spec/v1" ]] &&
-  [[ "$line2" =~ ^oid[[:space:]]+sha256:[0-9a-f]{64}$ ]] &&
-  [[ "$line3" =~ ^size[[:space:]]+[0-9]+$ ]]
-}
-
-# Lists path:line for each match on NUL-separated stdin paths, never the matched
-# text: this gate must not copy a rejected value into logs or temp files.
-scan_forbidden_text() {
-  xargs -0 -r -P "$2" -n 256 sh -c \
-    'LC_ALL=C grep -I -n -H --line-buffered -E -f "$0" -- "$@"; [ $? -le 1 ]' "$1" |
-    cut -d: -f1,2
-}
-
-validate_filtered_tree() {
-  local filtered_dir="$1"
-  local forbidden_patterns_file="$2"
-  local fail_flag=0
-  local rel_path=""
-  local rel_path_lc=""
-  local item=""
-  local line=""
-  local private_patterns_compiled="$TEMP_ROOT/mirror-forbidden-private.regex"
-  local text_patterns_compiled="$TEMP_ROOT/mirror-forbidden.regex"
-  local public_patterns_path="$filtered_dir/scripts/git/mirror/forbidden_text_patterns.regex"
-  local binary_list="$TEMP_ROOT/mirror_binary_files.nul"
-  local matches="$TEMP_ROOT/mirror_forbidden_matches.txt"
-  # Content checks run grep once per batch of files, in parallel, never once per
-  # file: under WSL the tree sits on a mounted Windows drive, where every process
-  # start and file access is a slow round trip.
-  local jobs
-  jobs="$(nproc 2>/dev/null || echo 4)"
-
-  while IFS= read -r -d '' item; do
-    rel_path="${item#$filtered_dir/}"
-    rel_path_lc="${rel_path,,}"
-
-    case "$rel_path_lc" in
-      binaries|binaries/*|build|build/*|content|content/*|deriveddatacache|deriveddatacache/*|intermediate|intermediate/*|saved|saved/*|releases|releases/*|artifacts|artifacts/*|localappdata|localappdata/*|langchain_env|langchain_env/*|plugins/*/binaries|plugins/*/binaries/*|plugins/*/intermediate|plugins/*/intermediate/*|plugins/*/resources|plugins/*/resources/*|plugins/*/thirdparty|plugins/*/thirdparty/*)
-        printf '[FAIL] Forbidden path survived filtering: %s\n' "$rel_path" >&2
-        fail_flag=1
-        ;;
-    esac
-
-    if [[ -f "$item" ]]; then
-      case "$rel_path_lc" in
-        *.uasset|*.umap|*.ubulk|*.uexp|*.uptnl|*.ushaderbytecode|*.utoc|*.ucas|*.pak|*.dll|*.exe|*.pdb|*.obj|*.lib|*.so|*.dylib|*.app|*.ipa|*.kdbx|*.pem|*.pfx|*.p12|*.key|*.png|*.jpg|*.jpeg|*.gif|*.webp|*.bmp|*.tga|*.tiff|*.exr|*.ico|*.psd|*.xcf|*.ai|*.fbx|*.blend|*.3ds|*.glb|*.gltf|*.wav|*.mp3|*.ogg|*.flac|*.mp4|*.mov|*.avi|*.webm)
-          printf '[FAIL] Forbidden file type survived filtering: %s\n' "$rel_path" >&2
-          fail_flag=1
-          ;;
-      esac
-    fi
-  done < <(find "$filtered_dir" -mindepth 1 -print0)
-
-  # Generic binary guard: the public mirror is source/docs/text data only.
-  # grep -I treats a NUL-containing file as binary and yields no match, so -L
-  # lists ANY non-empty binary file regardless of extension. This is what makes
-  # "text data only" true rather than trusting the extension denylist alone (an
-  # unknown-extension binary under a now-published Data/ dir, etc.). Empty
-  # pattern '' matches every line (incl. blank), so a blank-line-only text file
-  # passes; only NUL/binary content fails. NOTE: UTF-16 files contain NUL bytes
-  # and will fail here by design -- keep mirrored text UTF-8. A batch that cannot
-  # read a file (grep status 2) fails the guard.
-  if ! find "$filtered_dir" \( -type f -size +0c -o -type l -xtype f \) -print0 |
-      xargs -0 -r -P "$jobs" -n 256 sh -c 'LC_ALL=C grep -LIZ -e "" -- "$@"; [ $? -le 1 ]' sh \
-        > "$binary_list"; then
-    printf '[FAIL] Binary guard could not read every file.\n' >&2
-    fail_flag=1
-  fi
-  while IFS= read -r -d '' item; do
-    [[ -s "$item" ]] || continue
-    printf '[FAIL] Binary-like file survived filtering: %s\n' "${item#$filtered_dir/}" >&2
-    fail_flag=1
-  done < "$binary_list"
-  rm -f "$binary_list"
-
-  # The private list always runs, so an empty public list cannot disable it. CR is
-  # stripped because this gitignored file has no eol normalization, and grep would
-  # otherwise treat it as part of each pattern and silently match nothing.
-  tr -d '\r' < "$PRIVATE_FORBIDDEN_PATTERNS_FILE" | grep -Ev '^[[:space:]]*(#|$)' > "$private_patterns_compiled"
-  cp "$private_patterns_compiled" "$text_patterns_compiled"
-  if [[ -f "$forbidden_patterns_file" ]]; then
-    grep -Ev '^[[:space:]]*(#|$)' "$forbidden_patterns_file" >> "$text_patterns_compiled" || true
-  fi
-  # Every surviving file is scanned: the binary guard above keeps the tree
-  # text-only, so a file extension can never carry a private value past here.
-  # The public pattern file matches its own shapes, so it alone is held to the
-  # private list only. A batch that cannot read a file (grep status 2) fails the scan.
-  if ! {
-      find "$filtered_dir" -type f ! -ipath "$public_patterns_path" -print0 |
-        scan_forbidden_text "$text_patterns_compiled" "$jobs" &&
-      find "$filtered_dir" -type f -ipath "$public_patterns_path" -print0 |
-        scan_forbidden_text "$private_patterns_compiled" "$jobs"
-    } > "$matches"; then
-    printf '[FAIL] Forbidden-content scan could not read every file.\n' >&2
-    fail_flag=1
-  fi
-  if [[ -s "$matches" ]]; then
-    fail_flag=1
-    while IFS= read -r line; do
-      printf '[FAIL] Forbidden content matched at %s\n' "${line#$filtered_dir/}" >&2
-    done < <(LC_ALL=C sort -t: -k1,1 -k2,2n "$matches")
-  fi
-  rm -f "$private_patterns_compiled" "$text_patterns_compiled" "$matches"
-
-  # Machine-local paths: the governance definition, applied to the final tree so
-  # projected files and files of any type are covered, not only rewritten docs.
-  if ! python3 "$SCRIPT_DIR/sanitize_public_text.py" --check "$filtered_dir"; then
-    fail_flag=1
-  fi
-
-  # Hard guard: a Git LFS pointer that leaked into the snapshot (object not
-  # smudged at checkout, or attributes missed) would publish broken pointer
-  # text and can trigger GH008 on push. Refuse it explicitly. Detection matches
-  # full pointer SHAPE (see is_lfs_pointer_file), never a mention of the
-  # signature, so docs/scripts/todos that quote the format stay public. The Git
-  # LFS specification requires pointer files to be smaller than 1024 bytes, so
-  # only those files are read.
-  while IFS= read -r -d '' item; do
-    if is_lfs_pointer_file "$item"; then
-      rel_path="${item#$filtered_dir/}"
-      printf '[FAIL] Git LFS pointer survived filtering: %s\n' "$rel_path" >&2
-      fail_flag=1
-    fi
-  done < <(find "$filtered_dir" -type f -size -1024c -print0)
-
-  # Character-set policy: no foreign-script symbols/comments (Cyrillic, CJK) in
-  # published docs/text or surviving paths. Reuses the governance validator
-  # (validate_text_format) so local checks and the mirror share one rule. The
-  # filtered snapshot is exactly what will be published. Disallowed blocks are
-  # extensible data in that script; paths are strict ASCII.
-  local text_format_checker="$REPO_ROOT/scripts/ue/check/governance/validate_text_format.py"
-  if [[ -f "$text_format_checker" ]]; then
-    local tf_out
-    if ! tf_out="$(python3 "$text_format_checker" --root "$filtered_dir" --all-text 2>&1)"; then
-      printf '%s\n' "$tf_out" >&2
-      fail_flag=1
-    fi
-  fi
-
-  if [[ "$fail_flag" -ne 0 ]]; then
-    fail "Filtered mirror tree failed validation."
-  fi
 }
 
 while (($# > 0)); do
@@ -614,21 +312,18 @@ if ! [[ "$DEVELOPER_PART_SIZE_MIB" =~ ^[0-9]+$ ]] || ((DEVELOPER_PART_SIZE_MIB <
 fi
 
 require_cmd git
-require_cmd rsync
 require_cmd mktemp
 require_cmd date
 require_cmd find
 require_cmd grep
-require_cmd python3
+require_cmd "$PYTHON"
 
-if [[ -n "${MIRROR_SOURCE_REPO_ROOT:-}" ]]; then
-  [[ "$SCRIPT_DIR" == "$MIRROR_SOURCE_REPO_ROOT/scripts/git/mirror" &&
-     -d "${MIRROR_SOURCE_GIT_DIR:-}" ]] || fail "Invalid linked worktree Git handoff."
-  REPO_ROOT="$(git_safe -C "$MIRROR_SOURCE_REPO_ROOT" rev-parse --show-toplevel 2>/dev/null || true)"
-  [[ "$REPO_ROOT" == "$MIRROR_SOURCE_REPO_ROOT" ]] || fail "Linked worktree Git identity drift."
-else
-  REPO_ROOT="$(git_safe -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
-fi
+ACTION=dry-run
+if [[ "$DO_PUSH" -eq 1 ]]; then ACTION=push; fi
+if [[ -z "$REMOTE_URL" ]]; then ACTION=ephemeral-preview; fi
+info "Mirror started (mode=$ACTION branch=$BRANCH)"
+info "Checking source revision, exclusions and required privacy rules"
+REPO_ROOT="$(git_safe -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
 [[ -n "$REPO_ROOT" ]] || fail "Could not detect repository root from script location"
 DEVELOPER_ASSET_ROOT="${DEVELOPER_ASSET_ROOT:-$REPO_ROOT}"
 if [[ "$ALLOW_DIRTY" -eq 1 ]]; then
@@ -663,83 +358,78 @@ fi
 grep -Eqv '^[[:space:]]*(#|$)' "$PRIVATE_FORBIDDEN_PATTERNS_FILE" ||
   fail "Private forbidden patterns file has no active patterns: $PRIVATE_FORBIDDEN_PATTERNS_FILE"
 
-if [[ "$ALLOW_DIRTY" -eq 0 ]] && [[ "$CLEAN_PREVALIDATED" -ne 1 ]]; then
-  STAGED_CHANGES="$(git_safe -C "$REPO_ROOT" diff --cached --name-only)"
-  UNSTAGED_CHANGES="$(git_safe -C "$REPO_ROOT" diff --name-only)"
-  UNTRACKED_CHANGES="$(git_safe -C "$REPO_ROOT" ls-files --others --exclude-standard)"
-
-  if [[ -n "$STAGED_CHANGES$UNSTAGED_CHANGES$UNTRACKED_CHANGES" ]]; then
-    printf '[FAIL] Source repository has local changes. Mirror aborted.\n' >&2
-    if [[ -n "$STAGED_CHANGES" ]]; then
-      printf '[FAIL] Staged files detected:\n%s\n' "$STAGED_CHANGES" >&2
-    fi
-    if [[ -n "$UNSTAGED_CHANGES" ]]; then
-      printf '[FAIL] Uncommitted files detected:\n%s\n' "$UNSTAGED_CHANGES" >&2
-    fi
-    if [[ -n "$UNTRACKED_CHANGES" ]]; then
-      printf '[FAIL] Untracked files detected:\n%s\n' "$UNTRACKED_CHANGES" >&2
-    fi
+if [[ "$ALLOW_DIRTY" -eq 0 ]]; then
+  info "Checking for staged, unstaged and untracked changes"
+  STATUS="$(git_safe -C "$REPO_ROOT" status --porcelain=v1 --untracked-files=all)"
+  if [[ -n "$STATUS" ]]; then
+    printf '[FAIL] Source repository has local changes:\n%s\n' "$STATUS" >&2
     fail "Commit/stash changes first, or re-run with --force."
   fi
+  info "Source is clean. Exporting commit ${SOURCE_REVISION:0:12}"
+else
+  info "Exporting current worktree including local changes (base ${SOURCE_REVISION:0:12})"
 fi
 
 TEMP_ROOT="$(mktemp -d "$PROJECT_TMP_ROOT/repo-mirror.XXXXXX")"
 FILTERED_DIR="$TEMP_ROOT/filtered"
-MIRROR_DIR="${CANDIDATE_DIR:-$TEMP_ROOT/mirror}"
+MIRROR_DIR="${CANDIDATE_DIR:-$FILTERED_DIR}"
 
 cleanup() {
-  rm -rf "$TEMP_ROOT" 2>/dev/null || true
-  rm -rf "$PROJECT_EMPTY_HOOKS" 2>/dev/null || true
+  local status=$? start=$SECONDS
+  info "Removing temporary mirror files"
+  rm -rf "$TEMP_ROOT" "$PROJECT_EMPTY_HOOKS" || warn "Could not remove all temporary mirror files"
+  info "Cleanup took $((SECONDS - start))s. Total mirror time $((SECONDS - RUN_START))s (exit=$status)"
+  return "$status"
 }
 trap cleanup EXIT
 
 if [[ -n "$CANDIDATE_DIR" ]] && [[ -e "$CANDIDATE_DIR" ]] && [[ -n "$(find "$CANDIDATE_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
   fail "Candidate directory must be absent or empty: $CANDIDATE_DIR"
 fi
-mkdir -p "$FILTERED_DIR" "$MIRROR_DIR"
-
-build_filtered_snapshot "$REPO_ROOT" "$EXCLUDE_FILE" "$FILTERED_DIR" "$TEMP_ROOT" "$SOURCE_REVISION"
-info "Sanitizing filtered mirror tree for public anonymity"
-sanitize_filtered_tree "$FILTERED_DIR"
-
-info "Applying deterministic public project/config projection"
-PROJECTION_ARGS=(--root "$FILTERED_DIR" --source-root "$REPO_ROOT")
-if [[ "$ALLOW_DIRTY" -eq 0 ]]; then
-  PROJECTION_ARGS+=(--source-revision "$SOURCE_REVISION")
+mkdir -p "$FILTERED_DIR"
+SNAPSHOT_ARGS=("$REPO_ROOT" "$FILTERED_DIR" "$PROJECT_EMPTY_HOOKS" "$EXCLUDE_FILE" "$SOURCE_REVISION")
+if [[ "$ALLOW_DIRTY" -eq 1 ]]; then
+  SNAPSHOT_ARGS+=(--dirty)
 fi
 if [[ -n "$PUBLIC_WORLD_MANIFEST_ROOT" ]]; then
-  PROJECTION_ARGS+=(--world-manifest-root "$PUBLIC_WORLD_MANIFEST_ROOT")
+  SNAPSHOT_ARGS+=(--world-manifest-root "$PUBLIC_WORLD_MANIFEST_ROOT")
 fi
-python3 "$SCRIPT_DIR/prepare_public_source.py" "${PROJECTION_ARGS[@]}"
+"$PYTHON" -B "$SCRIPT_DIR/mirror_snapshot.py" "${SNAPSHOT_ARGS[@]}"
+"$PYTHON" -B "$SCRIPT_DIR/validate_mirror.py" "$FILTERED_DIR" \
+  "$PRIVATE_FORBIDDEN_PATTERNS_FILE" "$FORBIDDEN_PATTERNS_FILE" "$TEMP_ROOT/validated.json"
 
-info "Neutralizing Git LFS attributes for code-only public mirror"
-neutralize_lfs_attributes "$FILTERED_DIR"
+if [[ -n "$CANDIDATE_DIR" ]]; then
+  info "Copying the validated tree into the requested candidate directory"
+  "$PYTHON" -c 'import shutil, sys; shutil.copytree(*sys.argv[1:], dirs_exist_ok=True)' \
+    "$FILTERED_DIR" "$MIRROR_DIR"
+fi
 
-info "Validating filtered mirror tree"
-validate_filtered_tree "$FILTERED_DIR" "$FORBIDDEN_PATTERNS_FILE"
-
+START_BASELINE=$SECONDS
 info "Preparing temporary mirror repository"
-git_safe -c init.defaultBranch="$BRANCH" init -q "$MIRROR_DIR"
+# Do not inherit template info/attributes or info/exclude into the public repository.
+git_safe -c init.defaultBranch="$BRANCH" init -q --template= --object-format=sha1 "$MIRROR_DIR"
 git_safe -C "$MIRROR_DIR" config gc.auto 0
 git_safe -C "$MIRROR_DIR" config core.autocrlf false
+git_safe -C "$MIRROR_DIR" config core.eol lf
 git_safe -C "$MIRROR_DIR" config core.safecrlf false
 git_safe -C "$MIRROR_DIR" config core.longpaths true
 
 if [[ -n "$REMOTE_URL" ]]; then
   git_safe -C "$MIRROR_DIR" remote add mirror "$REMOTE_URL"
+  info "Looking up remote branch $BRANCH"
   REMOTE_PROBE_OUTPUT=""
   if REMOTE_PROBE_OUTPUT="$(git_safe -C "$MIRROR_DIR" ls-remote --exit-code --heads mirror "$BRANCH" 2>&1)"; then
+    info "Fetching the latest commit on $BRANCH"
     git_safe -C "$MIRROR_DIR" fetch --depth=1 --quiet mirror "$BRANCH"
-    git_safe -C "$MIRROR_DIR" checkout -q -B "$BRANCH" FETCH_HEAD
+    git_safe -C "$MIRROR_DIR" update-ref HEAD FETCH_HEAD
   else
     REMOTE_PROBE_STATUS=$?
     if [[ "$REMOTE_PROBE_STATUS" -eq 2 ]]; then
       if [[ "$OFFICIAL_RELEASE" -eq 1 ]]; then
+        info "Release branch absent. Fetching main as the parent"
         git_safe -C "$MIRROR_DIR" fetch --depth=1 --quiet mirror main
         OFFICIAL_BASE_SHA="$(git_safe -C "$MIRROR_DIR" rev-parse FETCH_HEAD)"
-        git_safe -C "$MIRROR_DIR" checkout -q -B "$BRANCH" "$OFFICIAL_BASE_SHA"
-      else
-        git_safe -C "$MIRROR_DIR" checkout -q --orphan "$BRANCH"
+        git_safe -C "$MIRROR_DIR" update-ref HEAD "$OFFICIAL_BASE_SHA"
       fi
     else
       printf '%s\n' "$REMOTE_PROBE_OUTPUT" >&2
@@ -747,21 +437,43 @@ if [[ -n "$REMOTE_URL" ]]; then
     fi
   fi
 else
-  git_safe -C "$MIRROR_DIR" checkout -q --orphan "$BRANCH"
   info "Running without remote baseline in ephemeral preview mode"
 fi
 
-rsync -a --delete --exclude='.git/' "$FILTERED_DIR"/ "$MIRROR_DIR"/
-
-git_safe -C "$MIRROR_DIR" add -A
-if git_safe -C "$MIRROR_DIR" diff --cached --quiet; then
+# Seed the index alone so remote files cannot overwrite the validated snapshot.
+if BASELINE="$(git_safe -C "$MIRROR_DIR" rev-parse --verify --quiet --short HEAD)"; then
+  info "Loading baseline $BASELINE into the temporary index"
+  git_safe -C "$MIRROR_DIR" read-tree HEAD
+else
+  info "No baseline commit. Comparing with an empty tree"
+fi
+info "Baseline prepared in $((SECONDS - START_BASELINE))s"
+START_COMPARE=$SECONDS
+info "Indexing the validated snapshot and comparing with the baseline"
+: > "$MIRROR_DIR/.git/empty-rules"
+GIT_ATTR_NOSYSTEM=1 git_safe -C "$MIRROR_DIR" \
+  -c core.attributesFile=.git/empty-rules -c core.excludesFile=.git/empty-rules \
+  add -A --verbose | {
+  indexed=0
+  while IFS= read -r entry; do
+    indexed=$((indexed + 1))
+    if (( indexed % 1000 == 0 )); then
+      info "Git reported $indexed index updates ($((SECONDS - START_COMPARE))s)"
+    fi
+  done
+}
+info "Snapshot indexed in $((SECONDS - START_COMPARE))s"
+STAGED_TREE="$(git_safe -C "$MIRROR_DIR" write-tree)"
+git_safe -C "$MIRROR_DIR" ls-tree -rz "$STAGED_TREE" |
+  "$PYTHON" -B "$SCRIPT_DIR/validate_mirror.py" --verify-tree "$TEMP_ROOT/validated.json"
+if [[ -n "$BASELINE" ]] && [[ "$STAGED_TREE" == "$(git_safe -C "$MIRROR_DIR" rev-parse HEAD^{tree})" ]]; then
   COMMIT_SHA="$(git_safe -C "$MIRROR_DIR" rev-parse HEAD)"
   if [[ -n "$DEVELOPER_RELEASE_DIR" ]]; then
     compose_developer_payload "$COMMIT_SHA"
   fi
   if [[ -n "$REPORT_PATH" ]]; then
     write_report "$REPORT_PATH" "$COMMIT_SHA" \
-      "$(git_safe -C "$MIRROR_DIR" rev-parse HEAD^{tree})" 0 "no-change"
+      "$STAGED_TREE" 0 "no-change"
   fi
   printf '[SUMMARY] no changes after filtering; nothing to commit\n'
   exit 0
@@ -801,6 +513,7 @@ if [[ "$AUTHORITY_CHANGED" -eq 1 ]]; then
   fi
 fi
 
+info "Creating local mirror commit for $FILES_CHANGED changed paths"
 COMMIT_MESSAGE="mirror_$(date -u '+%Y%m%d_%H%M%S_UTC')"
 
 GIT_AUTHOR_NAME="mirror-bot" \
@@ -809,6 +522,9 @@ GIT_COMMITTER_NAME="mirror-bot" \
 GIT_COMMITTER_EMAIL="mirror-bot@localhost" \
 git_safe -C "$MIRROR_DIR" commit -m "$COMMIT_MESSAGE" >/dev/null
 COMMIT_SHA="$(git_safe -C "$MIRROR_DIR" rev-parse HEAD)"
+
+[[ "$(git_safe -C "$MIRROR_DIR" rev-parse "$COMMIT_SHA^{tree}")" == "$STAGED_TREE" ]] ||
+  fail "Committed mirror tree differs from the verified index."
 
 if [[ -n "$OFFICIAL_BASE_SHA" ]]; then
   [[ "$(git_safe -C "$MIRROR_DIR" rev-parse HEAD^)" == "$OFFICIAL_BASE_SHA" ]] ||
@@ -825,7 +541,9 @@ fi
 
 if [[ "$DO_PUSH" -eq 1 ]]; then
   info "Pushing commit to remote branch $BRANCH"
+  START_PUSH=$SECONDS
   git_safe -C "$MIRROR_DIR" push mirror "HEAD:$BRANCH"
+  info "Remote push finished in $((SECONDS - START_PUSH))s"
   PUSH_RESULT="pushed"
 elif [[ -z "$REMOTE_URL" ]]; then
   info "Ephemeral preview complete. No remote baseline or push was used."
@@ -837,8 +555,8 @@ fi
 
 if [[ -n "$REPORT_PATH" ]]; then
   write_report "$REPORT_PATH" "$COMMIT_SHA" \
-    "$(git_safe -C "$MIRROR_DIR" rev-parse HEAD^{tree})" "$FILES_CHANGED" "$PUSH_RESULT"
+    "$STAGED_TREE" "$FILES_CHANGED" "$PUSH_RESULT"
 fi
 
-printf '[SUMMARY] branch=%s commit=%s files_changed=%s push=%s remote=%s\n' \
-  "$BRANCH" "$COMMIT_SHA" "$FILES_CHANGED" "$PUSH_RESULT" "${REMOTE_URL:-none}"
+printf '[SUMMARY] branch=%s commit=%s files_changed=%s push=%s\n' \
+  "$BRANCH" "$COMMIT_SHA" "$FILES_CHANGED" "$PUSH_RESULT"
