@@ -1,15 +1,11 @@
 // Copyright ALIS. All Rights Reserved.
 // License terms: see repository root LICENSE.
-// FirstPersonClipMatrix: deterministic test for body-into-camera intrusion.
-//
-// Runs scripted movement phases and measures whether tracked bone points
-// enter a forbidden volume around the camera. This is the real regression
-// test for first-person body clipping -- not "did bones rotate" but
-// "did body geometry enter the camera volume."
-//
+// Score owner geometry during motion. Capture the selected phases in a separate replay.
 // Output: Saved/Validation/ClipMatrix/ (JSONL timeline + summary JSON)
 
 #include "Misc/AutomationTest.h"
+#include "Support/CharacterTestRunContext.h"
+#include "Support/CharacterTestArtifactWriter.h"
 #include "Tests/AutomationCommon.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -20,9 +16,12 @@
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
 #include "UnrealClient.h"
+#include "InputKeyEventArgs.h"
+#include "InputCoreTypes.h"
 #include "DrawDebugHelpers.h"
 
 #include "ClipMatrix/ClipMatrixTypes.h"
+#include "ClipMatrix/ClipMatrixImage.h"
 #include "ClipMatrix/ClipMatrixHelpers.h"
 #include "ClipMatrix/ClipMatrixSampler.h"
 #include "ClipMatrix/ClipMatrixReportWriter.h"
@@ -45,7 +44,7 @@ public:
 		, LayerMode(InMode)
 		, Scenario(InScenario)
 		, UpperChainModeOverride(InUpperChainModeOverride)
-		, RunId(FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S")))
+		, RunId(ProjectCharacterTest::ResolveCaptureRunId())
 		, OutputDir(FPaths::ProjectSavedDir() / TEXT("Validation/ClipMatrix"))
 	{
 		ResolveScenarioPhases();
@@ -105,8 +104,10 @@ private:
 	TArray<FString> TimelineLines;
 	bool bSprintActive = false;
 	bool bUpperChainModeApplied = false;
-	FVector NeckOffsetFromCamera = LoadNeckOffsetFromHeroJson();
-	FVector ExpectedCameraRelativeOffset = LoadViewRelativeOffsetFromHeroJson();
+	FAssemblyViewConfig Authored, Generated;
+	FHeroViewReference Reference;
+	ELocalBodyUpperChainMode ExpectedMode = ELocalBodyUpperChainMode::Disabled;
+	bool bInvalidSample = false;
 	FTransform InitialCharacterTransform = FTransform::Identity;
 	FRotator InitialControlRotation = FRotator::ZeroRotator;
 	float InitialCapsuleHalfHeight = 0.f;
@@ -138,18 +139,6 @@ private:
 			ActivePhaseCount = GNumPhases;
 			break;
 		}
-	}
-
-	bool ShouldCaptureArtifactsForPhase(const FString& PhaseName) const
-	{
-		if (Scenario == EClipMatrixScenario::SprintStopLoop)
-		{
-			return PhaseName.Contains(TEXT("SprintStop"));
-		}
-
-		return PhaseName == TEXT("SprintStop_MaxDown")
-			|| PhaseName == TEXT("RunJumpLand_MaxDown")
-			|| PhaseName == TEXT("CrouchRun_MaxDown");
 	}
 
 	float ResolveRequestedPitch(const FClipPhase& Phase) const
@@ -199,28 +188,9 @@ private:
 
 	void SetSprintState(bool bEnable)
 	{
-		if (!Character)
-		{
-			return;
-		}
-
-		if (UFunction* Func = Character->FindFunction(
-			bEnable ? FName(TEXT("StartSprint")) : FName(TEXT("StopSprint"))))
-		{
-			if (bSprintActive != bEnable)
-			{
-				Character->ProcessEvent(Func, nullptr);
-			}
-		}
-		else if (UCharacterMovementComponent* MoveComp = Character->GetCharacterMovement())
-		{
-			const float DesiredSpeed = bEnable ? 700.f : (Character->bIsCrouched ? 225.f : 500.f);
-			if (!FMath::IsNearlyEqual(MoveComp->MaxWalkSpeed, DesiredSpeed))
-			{
-				MoveComp->MaxWalkSpeed = DesiredSpeed;
-			}
-		}
-
+		if (!PC || bSprintActive == bEnable) return;
+		PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftShift,
+			bEnable ? IE_Pressed : IE_Released, 1.f));
 		bSprintActive = bEnable;
 	}
 
@@ -329,7 +299,7 @@ private:
 		for (int32 PhaseIdx = 0; PhaseIdx < ActivePhaseCount; ++PhaseIdx)
 		{
 			const FString& PhaseName = ActivePhases[PhaseIdx].Name;
-			if (!ShouldCaptureArtifactsForPhase(PhaseName))
+			if (Scenario == EClipMatrixScenario::SprintStopLoop && !PhaseName.Contains(TEXT("SprintStop")))
 			{
 				continue;
 			}
@@ -343,7 +313,7 @@ private:
 				const FFrameSample& Sample = AllSamples[SampleIdx];
 				if (Sample.PhaseIndex != PhaseIdx) continue;
 
-				const bool bIsEdge =
+				const bool bIsEdge = !Sample.PassesOwnerFit() ||
 					Sample.bCameraRayHitsBody ||
 					Sample.bUpperTorsoProxyRayHit ||
 					Sample.bUpperTorsoCapsuleRayHit ||
@@ -353,7 +323,7 @@ private:
 					Sample.bCorrectedNeckChainErrorExceeded ||
 					Sample.bCorrectedUpperChainFoldExceeded;
 				const float Score =
-					Sample.Severity +
+					Sample.Severity + (Sample.PassesOwnerFit() ? 0.f : 10000.f) +
 					(Sample.bUpperTorsoCapsuleRayHit ? 8.f : 0.f) +
 					(Sample.bUpperTorsoCapsuleCameraInside ? 8.f : 0.f) +
 					(Sample.bUpperTorsoProxyRayHit ? 4.f : 0.f) +
@@ -442,8 +412,17 @@ private:
 		Target.bProcessed = true;
 		Target.ProcessedFrameNumber = static_cast<int64>(GFrameCounter);
 		Target.bFileExistsAfterProcess = IFileManager::Get().FileExists(*Target.ScreenshotPath);
-		WriteArtifactSidecar(Target, AllSamples, RunId, Scenario,
-			InitialCapsuleHalfHeight, ActivePhases, ActivePhaseCount);
+		auto& Replay = Target.ReplaySample;
+		if (Replay.RequestedPitchDeg <= -60 && (!Replay.ArmPose ||
+			!InspectOwnerImage(Target.ScreenshotPath, *Replay.ArmPose)))
+		{
+			Test->AddError(TEXT("Missing downlook body or invalid capture in ") + Target.PhaseName);
+		}
+		if (!WriteArtifactSidecar(Target, AllSamples, RunId, Scenario,
+			InitialCapsuleHalfHeight, ActivePhases, ActivePhaseCount) || !Target.bFileExistsAfterProcess)
+		{
+			Test->AddError(TEXT("Missing replay pair: ") + Target.ArtifactStem);
+		}
 		Test->AddInfo(FString::Printf(
 			TEXT("ClipMatrixArtifact: processed %s requestedDt=%.4f file=%d"),
 			*Target.ArtifactStem, Target.RequestedTimeErrorSec,
@@ -465,10 +444,10 @@ private:
 				break;
 			}
 		}
-		if (!World) { SettleTime += 0.016f; return SettleTime > MaxSettleSec; }
+		if (!World) { Test->AddError(TEXT("Missing game world")); return true; }
 
 		PC = World->GetFirstPlayerController();
-		if (!PC) { SettleTime += 0.016f; return SettleTime > MaxSettleSec; }
+		if (!PC) { Test->AddError(TEXT("Missing player controller")); return true; }
 
 		Character = Cast<ACharacter>(PC->GetPawn());
 		if (!Character)
@@ -483,12 +462,12 @@ private:
 		}
 
 		OwnerMesh = FindOwnerVisibleMesh(Character);
-		if (!OwnerMesh || !OwnerMesh->GetSkeletalMeshAsset())
+		if (!HasPoseInputs(Character, OwnerMesh))
 		{
 			SettleTime += 0.016f;
 			if (SettleTime > MaxSettleSec)
 			{
-				Test->AddWarning(TEXT("ClipMatrix: No owner-visible mesh with skeletal asset, skipping"));
+				Test->AddError(TEXT("ClipMatrix: Missing LocalBody / WorldBody binding or required bones"));
 				return true;
 			}
 			return false;
@@ -498,6 +477,11 @@ private:
 			TEXT("ClipMatrix: character=%s ownerMesh=%s"),
 			*Character->GetClass()->GetName(), *OwnerMesh->GetName()));
 
+		if (!LoadHeroView(Character, Authored, Generated))
+		{
+			Test->AddError(TEXT("ClipMatrix: Missing or mismatched generated Hero view"));
+			return true;
+		}
 		Stage = 1;
 		return false;
 	}
@@ -518,7 +502,7 @@ private:
 
 		const FString Path = OutputDir / FString::Printf(
 			TEXT("%s_mesh_identity.json"), *RunId);
-		FFileHelper::SaveStringToFile(JsonStr, *Path);
+		ProjectCharacterTest::SaveArtifact(*Test, JsonStr, Path);
 
 		Test->AddInfo(FString::Printf(TEXT("ClipMatrix: mesh identity -> %s"), *Path));
 
@@ -622,54 +606,27 @@ private:
 		return false;
 	}
 
-	// Try to apply the deferred UpperChainMode override.
-	// The LocalBody animation instance may initialize after the component.
-	void TryApplyUpperChainModeOverride()
-	{
-		if (bUpperChainModeApplied || UpperChainModeOverride == INDEX_NONE || !Character)
-		{
-			return;
-		}
-
-		FString TargetMeshName;
-		UAnimInstance* TargetAnim = FindLocalBodyCorrectionAnimInstance(
-			Character, &TargetMeshName);
-		if (!TargetAnim)
-		{
-			return;
-		}
-
-		const FString AnimClassName = TargetAnim->GetClass()->GetName();
-		FProperty* ModeProp = TargetAnim->GetClass()->FindPropertyByName(
-			FName("UpperChainMode"));
-		FEnumProperty* EnumProp = CastField<FEnumProperty>(ModeProp);
-		FByteProperty* ByteProp = CastField<FByteProperty>(ModeProp);
-		if (EnumProp)
-		{
-			uint8 Value = static_cast<uint8>(UpperChainModeOverride);
-			EnumProp->GetUnderlyingProperty()->SetIntPropertyValue(
-				EnumProp->ContainerPtrToValuePtr<void>(TargetAnim),
-				static_cast<int64>(Value));
-			Test->AddInfo(FString::Printf(
-				TEXT("ClipMatrix: Forced UpperChainMode = %d on mesh=%s anim=%s"),
-				Value, *TargetMeshName, *AnimClassName));
-		}
-		else if (ByteProp)
-		{
-			ByteProp->SetPropertyValue(
-				ByteProp->ContainerPtrToValuePtr<void>(TargetAnim),
-				static_cast<uint8>(UpperChainModeOverride));
-			Test->AddInfo(FString::Printf(
-				TEXT("ClipMatrix: Forced UpperChainMode = %d on mesh=%s anim=%s (byte)"),
-				UpperChainModeOverride, *TargetMeshName, *AnimClassName));
-		}
-		bUpperChainModeApplied = true;
-	}
-
-	// ---- Stage 3: Measurement pass ----
 	bool RunMeasurementPhases()
 	{
-		TryApplyUpperChainModeOverride();
+		if (!AllSamples.Num())
+		{
+			auto* Anim = Cast<ULocalBodyAnimInstance>(OwnerMesh->GetAnimInstance());
+			if (Anim)
+			{
+				ExpectedMode = UpperChainModeOverride == INDEX_NONE ? Anim->UpperChainMode
+					: static_cast<ELocalBodyUpperChainMode>(UpperChainModeOverride);
+				Anim->UpperChainMode = ExpectedMode;
+			}
+			if (!Anim || Anim->GetBoundMode() != ExpectedMode || !Anim->LastEvaluation
+				|| Anim->LastEvaluation <= Anim->LastInitialization || !Anim->GetPoseDiagnostics().Consumed.bValid)
+			{
+				SettleTime += FApp::GetDeltaTime();
+				if (SettleTime <= MaxSettleSec) return false;
+				Test->AddError(TEXT("ClipMatrix: No evaluated pose for requested mode"));
+				return true;
+			}
+			bUpperChainModeApplied = true;
+		}
 		const float DeltaTime = FApp::GetDeltaTime();
 		PhaseElapsed += DeltaTime;
 		const FClipPhase& Phase = ActivePhases[CurrentPhase];
@@ -695,7 +652,8 @@ private:
 
 		FFrameSample Sample = CollectSample(
 			Character, OwnerMesh, PC, CurrentPhase, PhaseElapsed,
-			ResolveRequestedPitch(Phase), NeckOffsetFromCamera, ExpectedCameraRelativeOffset);
+			ResolveRequestedPitch(Phase), Authored.NeckOffsetFromCamera, Reference.Step(Character));
+		bInvalidSample |= !Sample.bValidPose || Sample.Mode != int32(ExpectedMode);
 		AllSamples.Add(Sample);
 
 		if (Sample.IntrusionCount > 0)
@@ -769,37 +727,8 @@ private:
 			if (Sum.bFailed)
 			{
 				Test->AddWarning(FString::Printf(
-					TEXT("ClipMatrix: Phase '%s' FAILED -- boneIntrusion=%d/%d rayHits=%d/%d proxyHits=%d/%d capsuleInside=%d/%d capsuleRay=%d/%d chainError=%d/%d chainErrorDist=%.1f cm fold=%d/%d aheadExcess=%.1f cm aboveExcess=%.1f cm headStretch=%d/%d headDist=%.1f cm neckGap=%d/%d neckGapDist=%.1f cm camActorZ=%.1f..%.1f exp=%.1f err=%.2f cm camHeadDZ=%.1f..%.1f camNeckDZ=%.1f..%.1f srcLean=%.1f corrLean=%.1f srcForward=%.1f corrForward=%.1f corrDelta=%.1f worstBone=%s dist=%.1f cm rayBone=%s rayDist=%.1f cm capsuleDist=%.1f cm capsuleRayDist=%.1f cm"),
-					*Sum.Name, Sum.MaxConsecutiveIntrusions, ConsecutiveFailThreshold,
-					Sum.MaxConsecutiveRayHits, ConsecutiveFailThreshold,
-					Sum.MaxConsecutiveProxyRayHits, ConsecutiveFailThreshold,
-					Sum.MaxConsecutiveCapsuleCameraInside, ConsecutiveFailThreshold,
-					Sum.MaxConsecutiveCapsuleRayHits, ConsecutiveFailThreshold,
-					Sum.MaxConsecutiveCorrectedNeckChainError, ConsecutiveFailThreshold,
-					Sum.MaxCorrectedNeckChainErrorDist,
-					Sum.MaxConsecutiveCorrectedUpperChainFold, ConsecutiveFailThreshold,
-					Sum.MaxCorrectedUpperChainAheadDist,
-					Sum.MaxCorrectedUpperChainAboveDist,
-					Sum.MaxConsecutiveHeadStretch, ConsecutiveFailThreshold,
-					Sum.MaxSourceHeadCameraDist,
-					Sum.MaxConsecutiveNeckGap, ConsecutiveFailThreshold,
-					Sum.MaxSourceNeckTargetGapDist,
-					Sum.MinCameraActorZ < FLT_MAX ? Sum.MinCameraActorZ : -1.f,
-					Sum.MaxCameraActorZ > -FLT_MAX ? Sum.MaxCameraActorZ : -1.f,
-					Sum.ExpectedCameraActorZ, Sum.MaxAbsCameraActorZError,
-					Sum.MinCameraHeadZDelta < FLT_MAX ? Sum.MinCameraHeadZDelta : -1.f,
-					Sum.MaxCameraHeadZDelta > -FLT_MAX ? Sum.MaxCameraHeadZDelta : -1.f,
-					Sum.MinCameraNeckZDelta < FLT_MAX ? Sum.MinCameraNeckZDelta : -1.f,
-					Sum.MaxCameraNeckZDelta > -FLT_MAX ? Sum.MaxCameraNeckZDelta : -1.f,
-					Sum.MaxSourceUpperLeanDeg, Sum.MaxCorrectedUpperLeanDeg,
-					Sum.MaxSourceUpperForwardCm, Sum.MaxCorrectedUpperForwardCm,
-					Sum.MaxUpperForwardDeltaCm,
-					*Sum.WorstBone.ToString(),
-					Sum.WorstIntrusionDistCm < FLT_MAX ? Sum.WorstIntrusionDistCm : -1.f,
-					*Sum.NearestRayHitBone,
-					Sum.NearestRayHitDist < FLT_MAX ? Sum.NearestRayHitDist : -1.f,
-					Sum.MinCapsuleCameraDist < FLT_MAX ? Sum.MinCapsuleCameraDist : -1.f,
-					Sum.NearestCapsuleRayHitDist < FLT_MAX ? Sum.NearestCapsuleRayHitDist : -1.f));
+					TEXT("ClipMatrix: %s motion=%d fitFailures=%d proxyFailed=%d. See phase metrics and timeline."),
+					*Sum.Name, Sum.bReachedMotion, Sum.FitFailures, Sum.bProxyFailed));
 			}
 
 			++CurrentPhase;
@@ -830,6 +759,7 @@ private:
 		}
 
 		ResetCharacterForReplay();
+		Reference = {};
 		CurrentPhase = 0;
 		PhaseElapsed = 0.f;
 		ReplayWarmupRemaining = ArtifactReplaySettleSec;
@@ -893,14 +823,16 @@ private:
 
 		const FFrameSample ReplaySample = CollectSample(
 			Character, OwnerMesh, PC, CurrentPhase, PhaseElapsed,
-			ResolveRequestedPitch(Phase), NeckOffsetFromCamera, ExpectedCameraRelativeOffset);
+			ResolveRequestedPitch(Phase), Authored.NeckOffsetFromCamera, Reference.Step(Character));
+		bInvalidSample |= !ReplaySample.PassesOwnerFit() || ReplaySample.Mode != int32(ExpectedMode);
 		for (int32 TargetIndex = 0; TargetIndex < ArtifactReplayTargets.Num(); ++TargetIndex)
 		{
 			FArtifactReplayTarget& Target = ArtifactReplayTargets[TargetIndex];
 			if (Target.bRequested || Target.PhaseIndex != CurrentPhase)
 				continue;
 
-			if (PhaseElapsed >= (Target.PhaseTime - ArtifactReplayCaptureSlackSec))
+			// Measurement can end one tick beyond the phase duration. Replay has a different tick cadence.
+			if (PhaseElapsed >= FMath::Min(Target.PhaseTime, Phase.DurationSec))
 			{
 				QueueArtifactCapture(TargetIndex, ReplaySample);
 			}
@@ -938,7 +870,7 @@ private:
 		{
 			if (!Target.bRequested)
 			{
-				Test->AddWarning(FString::Printf(
+				Test->AddError(FString::Printf(
 					TEXT("ClipMatrixArtifact: no replay capture was queued for phase=%s targetT=%.3f"),
 					*Target.PhaseName, Target.PhaseTime));
 			}
@@ -973,7 +905,11 @@ private:
 		Root->SetNumberField(TEXT("correctedNeckChainErrorFailCm"), CorrectedNeckChainErrorFailCm);
 		Root->SetNumberField(TEXT("correctedUpperChainAheadSlackCm"), CorrectedUpperChainAheadSlackCm);
 		Root->SetNumberField(TEXT("correctedUpperChainAboveSlackCm"), CorrectedUpperChainAboveSlackCm);
-		Root->SetNumberField(TEXT("expectedCameraActorZ"), ExpectedCameraRelativeOffset.Z);
+		Root->SetStringField(TEXT("authoredEye"), Authored.RelativeOffset.ToString());
+		Root->SetStringField(TEXT("generatedEye"), Generated.RelativeOffset.ToString());
+		Root->SetStringField(TEXT("authoredNeck"), Authored.NeckOffsetFromCamera.ToString());
+		Root->SetStringField(TEXT("generatedNeck"), Generated.NeckOffsetFromCamera.ToString());
+		Root->SetStringField(TEXT("viewTrial"), TEXT("HeroStance"));
 		Root->SetNumberField(TEXT("consecutiveFailThreshold"), ConsecutiveFailThreshold);
 
 		int32 FailedPhases = 0;
@@ -1044,6 +980,9 @@ private:
 			P->SetNumberField(TEXT("maxUpperForwardDeltaCm"), Sum.MaxUpperForwardDeltaCm);
 			P->SetNumberField(TEXT("peakSeverity"), Sum.PeakSeverity);
 			P->SetNumberField(TEXT("worstSampleIndex"), Sum.WorstSampleIndex);
+			P->SetBoolField(TEXT("reachedMotion"), Sum.bReachedMotion);
+			P->SetBoolField(TEXT("proxyFailed"), Sum.bProxyFailed);
+			P->SetNumberField(TEXT("fitFailures"), Sum.FitFailures);
 			P->SetBoolField(TEXT("failed"), Sum.bFailed);
 			PhaseArray.Add(MakeShared<FJsonValueObject>(P));
 			if (Sum.bFailed) ++FailedPhases;
@@ -1081,7 +1020,7 @@ private:
 
 		const FString SummaryPath = OutputDir / FString::Printf(
 			TEXT("%s_clip_matrix_summary.json"), *RunId);
-		FFileHelper::SaveStringToFile(JsonStr, *SummaryPath);
+		ProjectCharacterTest::SaveArtifact(*Test, JsonStr, SummaryPath);
 
 		// Timeline JSONL
 		const FString TimelinePath = OutputDir / FString::Printf(
@@ -1091,7 +1030,7 @@ private:
 		{
 			TimelineContent += Line + TEXT("\n");
 		}
-		FFileHelper::SaveStringToFile(TimelineContent, *TimelinePath);
+		ProjectCharacterTest::SaveArtifact(*Test, TimelineContent, TimelinePath);
 
 		// End mesh identity
 		TSharedPtr<FJsonObject> EndIdentity = CollectMeshIdentity(Character);
@@ -1105,7 +1044,7 @@ private:
 		FJsonSerializer::Serialize(EndIdentity.ToSharedRef(), EndWriter);
 		const FString EndIdPath = OutputDir / FString::Printf(
 			TEXT("%s_mesh_identity_end.json"), *RunId);
-		FFileHelper::SaveStringToFile(EndIdStr, *EndIdPath);
+		ProjectCharacterTest::SaveArtifact(*Test, EndIdStr, EndIdPath);
 
 		Test->AddInfo(FString::Printf(
 			TEXT("ClipMatrix: %d phases, %d samples, %d failed phases, %d artifact targets. Results -> %s"),
@@ -1117,10 +1056,14 @@ private:
 			Test->AddError(TEXT("ClipMatrix: FAILED to force UpperChainMode -- LocalBody anim instance never appeared"));
 		}
 
+		if (bInvalidSample || PhaseSummaries.Num() != ActivePhaseCount)
+		{
+			Test->AddError(TEXT("ClipMatrix: incomplete pose coverage or wrong evaluated strategy"));
+		}
 		if (FailedPhases > 0)
 		{
 			Test->AddError(FString::Printf(
-				TEXT("ClipMatrix: %d/%d phases have body intrusion or neck stretch into the owner view"),
+				TEXT("ClipMatrix: %d/%d phases failed motion, owner fit or strategy checks. Review the timeline and images."),
 				FailedPhases, PhaseSummaries.Num()));
 		}
 
@@ -1163,7 +1106,7 @@ bool FFirstPersonClipMatrixSprintStopOnlyTest::RunTest(const FString& Parameters
 	return true;
 }
 
-// Full-matrix correction comparisons: same acceptance, different UpperChainMode.
+// Pin-based controls also retain their source-target criteria.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FFirstPersonClipMatrixBaselineTest,
 	"ProjectIntegrationTests.Character.FirstPerson.ClipMatrix.Baseline",

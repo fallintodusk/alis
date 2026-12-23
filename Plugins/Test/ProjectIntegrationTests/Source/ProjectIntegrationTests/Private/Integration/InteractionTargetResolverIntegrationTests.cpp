@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Editor.h"
 #include "Misc/ScopeExit.h"
 
 #include "InteractionComponent.h"
@@ -18,23 +19,14 @@
 
 namespace InteractionTargetResolverTests
 {
-	UWorld* ResolveWorld(FAutomationTestBase* Test)
+	UWorld* ResolveWorld(FAutomationTestBase*)
 	{
 		if (UWorld* World = AutomationCommon::GetAnyGameWorld())
 		{
 			return World;
 		}
-
-		if (!AutomationOpenMap(TEXT("/MainMenuWorld/Maps/MainMenu_Persistent.MainMenu_Persistent")))
-		{
-			if (Test)
-			{
-				Test->AddError(TEXT("Failed to open MainMenu_Persistent for interaction targeting tests"));
-			}
-			return nullptr;
-		}
-
-		return AutomationCommon::GetAnyGameWorld();
+		// Editor-context tests run synchronously, before a queued map load could start PIE.
+		return GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
 	}
 
 	APawn* SpawnPawn(UWorld* World, const FVector& Location)
@@ -1034,6 +1026,28 @@ bool FInteractionTargetResolver_ShortCircuitBypassesLosButNotAimTest::RunTest(co
 	TestTrue(TEXT("Resolver should short-circuit LOS for a directly touched forward target"), bFound);
 	TestEqual(TEXT("Short-circuit should keep the forward target despite a blocker"), ResolvedActor, NearFrontTarget.Actor);
 	TestEqual(TEXT("Short-circuit should preserve the forward target component"), ResolvedComponent, static_cast<UPrimitiveComponent*>(NearFrontTarget.Box));
+
+	// Replay identical blocked surfaces from the fitted and previous standing eye.
+	// The resolver measures distance to the front face of the box.
+	const float Radius = Interaction->ShortCircuitRadius;
+	for (float Distance : { Radius - 1.f, Radius, Radius + 1.f })
+	{
+		const float Center = Distance + NearFrontTarget.Box->GetScaledBoxExtent().X;
+		NearFrontTarget.Actor->SetActorLocation(VisibleByShortCircuitOrigin + FVector(Center, 0, 0));
+		for (float EyeDelta : { 0.f, 12.f })
+		{
+			ResolvedActor = nullptr;
+			ResolvedComponent = nullptr;
+			const bool bSelected = Interaction->TestOnly_ResolveBestInteractionTarget(
+				VisibleByShortCircuitOrigin + FVector(EyeDelta, 0, 0), FVector::ForwardVector, ResolvedActor, ResolvedComponent);
+			const bool bBypass = Distance - EyeDelta <= Radius;
+			const FString Case = FString::Printf(TEXT("Blocked face %.1f cm, radius %.1f cm"), Distance - EyeDelta, Radius);
+			TestEqual(Case, bSelected, bBypass);
+			TestEqual(Case + TEXT(" actor"), ResolvedActor, bBypass ? NearFrontTarget.Actor : nullptr);
+			TestEqual(Case + TEXT(" component"), ResolvedComponent,
+				bBypass ? static_cast<UPrimitiveComponent*>(NearFrontTarget.Box) : nullptr);
+		}
+	}
 
 	ResolvedActor = nullptr;
 	ResolvedComponent = nullptr;

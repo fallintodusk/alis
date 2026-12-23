@@ -24,10 +24,14 @@ param(
     [string[]]$ScalarOverrides = @(),
     [string]$ScalarMaterial = '',
     [double]$ScalarRadiusCentimeters = 20000.0,
+    [switch]$PlayerViewport,
     [switch]$BaseColor
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PlayerViewport -and $BaseColor) {
+    throw 'PlayerViewport requires the actual player view. BaseColor uses a separate scene capture.'
+}
 $executablePath = [System.IO.Path]::GetFullPath($Executable)
 $outputRoot = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
@@ -83,6 +87,9 @@ $arguments = @(
     "-UserDir=$userDir",
     "-abslog=$logPath"
 )
+if ($PlayerViewport) {
+    $arguments += '-ProjectWorldFixedViewPlayerViewport'
+}
 if ($BaseColor) {
     $arguments += '-ProjectWorldFixedViewBaseColor'
 }
@@ -120,6 +127,9 @@ if ($process.ExitCode -ne 0 -or [string]$receipt.status -cne 'accepted' -or
     [string]$receipt.operation_id -cne $operationId -or [string]$receipt.map_package -cne $Map -or
     -not (Test-Path -LiteralPath $screenshotPath -PathType Leaf)) {
     throw "Packaged fixed-view proof rejected. Exit=$($process.ExitCode) Code=$($receipt.error_code) Message=$($receipt.error_message) Log=$logPath"
+}
+if ($PlayerViewport -and ($receipt.player_viewport -isnot [bool] -or -not $receipt.player_viewport)) {
+    throw 'Packaged fixed-view proof did not capture the player viewport.'
 }
 if ($normalizedScalarOverrides.Count -gt 0) {
     if (@($receipt.scalar_overrides).Count -ne $normalizedScalarOverrides.Count) {

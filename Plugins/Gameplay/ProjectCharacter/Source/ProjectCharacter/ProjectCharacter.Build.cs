@@ -9,6 +9,7 @@ public class ProjectCharacter : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",
+			"ProjectCore",
 			"CoreUObject",
 			"Engine",
 			"InputCore",
@@ -23,7 +24,6 @@ public class ProjectCharacter : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"ProjectCore",
 			"ProjectSkeletalCapabilities",
 			"Json"
 		});

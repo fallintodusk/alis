@@ -1596,6 +1596,8 @@ adapter evidence live under `ProjectWorldTestData`.
   - `active_set.json` - the single active-manifest-set record;
   - `scopes/<scope_id>.<generation>.json` - immutable per-scope manifests;
   - `archive/` - retired manifests (evidence only);
+  - `authority.lock` - [exclusive writer lock](../../../../scripts/ue/world/generated_manifest.ps1).
+    The open handle provides exclusion. The file can remain after release.
   - `journal.json` - present ONLY while a transaction is in flight or
     interrupted; its presence blocks normal Apply.
 - Human documentation lives above this root. Even a `README.md` inside

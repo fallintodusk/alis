@@ -12,10 +12,24 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ObjectContractPath,
 
-    [string]$EngineRoot
+    [string]$EngineRoot,
+    [string]$ClientConfig = "Shipping"
 )
 
 $ErrorActionPreference = "Stop"
+
+function Get-ProjectMapEntrySuffix {
+    param([string]$Package, [string]$Configuration)
+
+    if ($Configuration -ceq 'Development' -and
+        $Package -cmatch '^/Game/(?<Relative>Project/Maps/Test/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+)$') {
+        return "Alis/Content/$($Matches.Relative).umap"
+    }
+    if ($Package -notmatch '^/(?<Plugin>[A-Za-z][A-Za-z0-9_]*)/(?<Relative>Generated/[A-Za-z0-9_/-]+)$') {
+        throw "Unsupported required map mount for $Configuration."
+    }
+    return "Alis/Plugins/World/$($Matches.Plugin)/Content/$($Matches.Relative).umap"
+}
 
 function Get-ProjectContentEntrySuffix {
     param(
@@ -122,15 +136,7 @@ if ($containers.Count -eq 0) {
 }
 $expectedSuffix = $null
 if ($RequiredPackage) {
-    if ($RequiredPackage -notmatch '^/(?<Plugin>[A-Za-z][A-Za-z0-9_]*)/Generated/[A-Za-z0-9_/-]+$') {
-        throw "RequiredPackage is outside a generated plugin mount."
-    }
-
-    $pluginName = $Matches.Plugin
-    $relativePackage = $RequiredPackage.Substring(("/$pluginName/").Length)
-    $expectedSuffix = (
-        "Alis/Plugins/World/{0}/Content/{1}.umap" -f $pluginName, $relativePackage
-    ).Replace('\', '/')
+    $expectedSuffix = Get-ProjectMapEntrySuffix $RequiredPackage $ClientConfig
 }
 $resolvedResult = [System.IO.Path]::GetFullPath($ResultPath)
 $resultParent = Split-Path -Parent $resolvedResult

@@ -231,7 +231,7 @@ void LocalBodyDebug::DrawSpineTrackingDebug(
 #endif
 }
 
-void LocalBodyDebug::LogIdleNeckOffset(
+void LocalBodyDebug::LogInitialNeckOffset(
 	const USkeletalMeshComponent* SourceMesh,
 	const UCameraComponent* Camera,
 	const FRotator& ActorRotation,
@@ -249,11 +249,11 @@ void LocalBodyDebug::LogIdleNeckOffset(
 		const FVector CamWorld = Camera->GetComponentLocation();
 		const FVector WorldOffset = NeckWorld - CamWorld;
 		const FVector LocalOffset = ActorRotation.UnrotateVector(WorldOffset);
-		UE_LOG(LogProjectSkeletalCapabilities, Warning,
-			TEXT("[LocalBody] IDLE NECK OFFSET: world=(%s) local=(%s) -- paste local into Hero.json neckOffset"),
+		UE_LOG(LogProjectSkeletalCapabilities, Verbose,
+			TEXT("[LocalBody] Initial source neck offset world=(%s) actor=(%s)"),
 			*WorldOffset.ToCompactString(), *LocalOffset.ToCompactString());
 	}
 	UE_LOG(LogProjectSkeletalCapabilities, Log,
-		TEXT("[LocalBody] Spine tracking active: SourceMesh=%s NeckOffset=%s"),
+		TEXT("[LocalBody] SourceMesh=%s ConfiguredNeckOffset=%s"),
 		*GetNameSafe(SourceMesh), *NeckOffsetFromCamera.ToString());
 }

@@ -11,20 +11,14 @@ This README describes the code-side composition model. Some folder examples refe
 - Composes capability components from ProjectObjectCapabilities
 - Composes motion components from ProjectMotionSystem
 - Thin wrappers - behavior lives in reusable components
-- Pattern: Actor = Mesh + Capability Components
+- Definitions can combine meshes, triggers and capabilities. A trigger such
+  as [GasCloud](Content/Environment/Hazard/GasCloud.json) needs no visual mesh.
 
 ## Actors vs Components (IMPORTANT)
 
-```
-ProjectObject (this)                 ProjectObjectCapabilities (Gameplay/)
---------------------                 ------------------------------------
-ACTORS that compose                  COMPONENTS ONLY (reusable capabilities)
-
-AInteractableActor (base)            ULockableComponent
-AOpenableActor (Mesh + Lock)         UHealthComponent (future)
-AHingedOpenable (+ Rotator)          UPowerableComponent (future)
-ASlidingOpenable (+ Slider)
-```
+[AInteractableActor](Source/ProjectObject/Public/Template/Interactable/InteractableActor.h)
+dispatches interactions. The separate [ProjectOpenableTemplates](../../Gameplay/ProjectOpenableTemplates/README.md)
+plugin owns the openable, hinged and sliding actor classes.
 
 ProjectObject owns the definition of a concrete placeable object. Reusable
 capabilities such as locks belong to ProjectObjectCapabilities. The system that
@@ -34,27 +28,20 @@ interprets the definition owns its execution and runtime lifecycle.
 
 ```
 Plugins/Resources/ProjectObject/
+|-- Data/
+|   |-- Schemas/
+|   `-- LootProfiles/                <- Loot profile sources
 |-- Content/
-|   |-- Human/                       <- Humanoid characters (player, NPCs)
-|   |-- Animal/                      <- Animal creatures
-|   |-- Template/                    <- Man-made object templates
-|   |   `-- Fenestration/            <- Doors, windows (Content)
-|   `-- Nature/                      <- Natural objects (rocks, plants)
+|   |-- Human/
+|   |-- Animal/
+|   |-- HumanMade/
+|   |   `-- Building/Fenestration/   <- Doors and windows
+|   |-- Environment/
+|   |-- LootProfiles/                <- Generated profiles
+|   `-- Nature/
 `-- Source/ProjectObject/
-    |-- Public/
-    |   `-- Template/                <- Base actor templates (C++)
-    |       |-- Interactable/
-    |       |   `-- InteractableActor.h    <- Base: interaction dispatch
-    |       `-- Openable/
-    |           |-- OpenableActor.h        <- Base: Mesh + LockComponent
-    |           |-- HingedOpenable.h       <- Adds SpringRotatorComponent
-    |           `-- SlidingOpenable.h      <- Adds SpringSliderComponent
-    `-- Private/
-        `-- Template/
-            |-- Interactable/
-            |   `-- InteractableActor.cpp
-            `-- Openable/
-                `-- *.cpp
+    |-- Public/Template/Interactable/InteractableActor.h
+    `-- Private/Template/Interactable/InteractableActor.cpp
 ```
 
 ## Cross-Reference Consumers (check before renaming)
@@ -91,7 +78,9 @@ relevant JSON files are staged.
 |--------|---------|----------|
 | `Human/` | Humanoid characters with skeletal meshes | Player, NPCs, zombies |
 | `Animal/` | Animal creatures with skeletal meshes | Dogs, birds, mutants |
-| `Template/` | Man-made static/interactive objects | Buildings, furniture, doors |
+| `HumanMade/` | Manufactured and built objects | Furniture, doors, consumables |
+| `Environment/` | Environmental objects and hazards | GasCloud, SniperZone |
+| `LootProfiles/` | Generated loot profiles | Scavenge_SmallConsumables |
 | `Nature/` | Natural world objects | Rocks, trees (non-animated) |
 
 Concrete objects and characters reference assets from shared resource libraries:
@@ -125,65 +114,17 @@ execution responsibilities.
 
 ## Dependency Flow
 
-```
-ProjectInventory (Features)
-    |
-    v depends on
-ProjectObject (Resources) <- this plugin
-    |
-    v depends on
-ProjectAnimation (skeletal templates, animations - for Human/Animal)
-ProjectMotionSystem (USpringRotatorComponent, procedural motion)
-ProjectObjectCapabilities (ULockableComponent)
-ProjectWorld (AProjectWorldActor base)
-ProjectCore
-```
+[ProjectObject](Source/ProjectObject/ProjectObject.Build.cs) uses ProjectCore,
+ProjectWorld and ProjectObjectCapabilities. [ProjectInventory](../../Features/ProjectInventory/Source/ProjectInventory/ProjectInventory.Build.cs)
+uses ProjectCore interfaces for item data and spawning.
 
 ## Door Actor
 
-`AProjectDoorActor` - Interactive door composing motion and lock capabilities.
-
-### Components
-
-| Component | Source | Purpose |
-|-----------|--------|---------|
-| `UStaticMeshComponent` | Engine | Door visual mesh |
-| `USpringRotatorComponent` | ProjectMotionSystem | Spring-damper rotation |
-| `ULockableComponent` | ProjectObjectCapabilities | Key/lock access control |
-
-### Placement
-
-Place via **Place Actors -> PROJECT_Template -> Project Door Actor**
-
-(Registered by [ProjectPlacementEditor](../../Editor/ProjectPlacementEditor/README.md))
-
-### Configuration
-
-Configure via components in Details panel:
-
-**RotatorComponent (Motion):**
-| Property | Default | Description |
-|----------|---------|-------------|
-| `OpenAngle` | 90 | Rotation angle when open (degrees) |
-| `Stiffness` | 100 | Spring stiffness (higher = faster) |
-| `Damping` | 10 | Damping ratio (higher = less oscillation) |
-
-**LockComponent (Access):**
-| Property | Default | Description |
-|----------|---------|-------------|
-| `LockTag` | Empty | Required key tag (empty = unlocked) |
-| `bConsumeKeyOnUnlock` | false | Whether key is consumed on use |
-
-**Actor:**
-| Property | Description |
-|----------|-------------|
-| `DoorMeshAsset` | Door visual mesh (soft reference) |
-
-### Lock/Key System
-
-Doors can be locked via `LockComponent.LockTag` (gameplay tag). The lock component blocks interaction
-and provides a UI prompt via `GetInteractionPrompt`. Key checks and inventory consumption are not
-wired here yet. That integration belongs to gameplay/interaction logic, not ProjectObject.
+The [indoor door definition](Content/HumanMade/Building/Fenestration/Door/Indoor/Inner/Complex/ComplexDoor_Inner_1/ComplexDoor_Inner_Beige.json)
+declares separate frame, door and glass meshes. The glass is parented to the
+door. The `Hinged` capability targets the door mesh and sets `OpenAngle` to
+-85 degrees. The frame stays fixed. Use the generated object definition in
+[ProjectPlacementEditor](../../Editor/ProjectPlacementEditor/README.md).
 
 ### Interaction Flow (Single Selection)
 
@@ -209,19 +150,6 @@ AInteractableActor::OnInteract
 - **Actor-scope fallback**: if no mesh match, highest-priority actor-scoped capability wins.
 - **No hit component**: highest-priority cached capability executes.
 
-### API
-
-```cpp
-// Convenience (delegates to RotatorComponent)
-void ToggleDoor();
-
-// Access components directly for queries
-RotatorComponent->bIsOpen;
-RotatorComponent->bIsAnimating;
-LockComponent->IsLocked();
-LockComponent->GetLockTag();
-```
-
 ## Data-Driven Objects
 
 [UObjectDefinition](Source/ProjectObject/Public/Data/ObjectDefinition.h) enables fully data-driven object creation from JSON.
@@ -237,7 +165,7 @@ its primary asset ID through the [building design provider](../../Foundation/Pro
 Assembly uses the facade width and kit to decide whether that entrance fits the site. Direct object placement and reapplication require an
 ordinary object definition.
 
-**Architecture:** See [Layer Contract](docs/layer_contract.md) for the 3-layer separation (Capabilities / Item Data / GAS Profiles).
+See the [layer contract](docs/layer_contract.md) for mesh, capability and section ownership.
 
 ### Structure
 
@@ -254,12 +182,15 @@ ordinary object definition.
 
 ### Mesh Entry Fields
 
-Each mesh entry in `Meshes` array supports:
+For skeletal meshes, see [roles and visibility](docs/layer_contract.md#skeletal-assembly-extensions)
+and [Hero retargeting](docs/layer_contract.md#hero-retargeting).
+
+Common mesh fields
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `id` | string | [v] | Mesh identifier for capability scoping |
-| `asset` | string | [v] | Path to StaticMesh (auto-normalized) |
+| `asset` | string | [v] | Mesh path. See [runtime-populated meshes](docs/layer_contract.md#skeletal-assembly-extensions) for the empty value. |
 | `parent` | string | | Parent mesh ID for hierarchical attachment |
 | `transform` | object | | Relative location/rotation/scale |
 | `physics` | object | | Mass, damping, collision settings |
@@ -287,12 +218,8 @@ Each mesh entry in `Meshes` array supports:
 
 ### Capabilities
 
-Capabilities are C++ components with stable IDs via `GetPrimaryAssetId()`:
-
-Provider modules register generically with the capability registry. Definition
-generation, spawn, and reapply share ProjectObject's reflected-property
-resolver. Unknown identities, properties, or invalid values fail the operation;
-the generated asset bundle only derives cook references from valid data.
+[Capability validation](docs/layer_contract.md#capabilities) applies to both
+actor and mesh scopes. Common interaction components include the following.
 
 | ID | Component | Scope |
 |----|-----------|-------|

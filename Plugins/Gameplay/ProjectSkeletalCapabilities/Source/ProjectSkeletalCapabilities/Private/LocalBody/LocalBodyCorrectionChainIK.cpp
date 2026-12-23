@@ -21,7 +21,7 @@ void FLocalBodyCorrectionChainIK::InitializeNodes(
 	NeckLockNode.RotationMode = BMM_Additive;
 	NeckLockNode.RotationSpace = BCS_ComponentSpace;
 	NeckLockNode.ScaleMode = BMM_Ignore;
-	NeckLockNode.Alpha = 1.0f;
+	NeckLockNode.Alpha = 0.f;
 
 	// CCDIK: solve spine_03..spine_05 to bridge to the pinned neck
 	CCDIKNode.RootBone.BoneName = FName("spine_03");
@@ -99,28 +99,22 @@ void FLocalBodyCorrectionChainIK::GetNodes(TArray<FAnimNode_Base*>& OutNodes)
 
 void FLocalBodyCorrectionChainIK::Update(const FSpineLockData& Data)
 {
-	// NeckLock: hard pin neck_01 to camera target
-	if (Data.bNeckTargetValid)
+	NeckLockNode.Alpha = CCDIKNode.Alpha = Data.HasNeckTarget() ? 1.f : 0.f;
+	if (Data.HasNeckTarget())
 	{
 		NeckLockNode.Translation = Data.NeckTargetCS;
+		NeckLockNode.Rotation = FRotator(Data.NeckPitchDeg, 0.f, 0.f);
+		CCDIKNode.EffectorLocation = Data.NeckTargetCS;
 	}
-	NeckLockNode.Rotation = FRotator(Data.NeckPitchDeg, 0.f, 0.f);
-	NeckLockNode.Alpha = 1.0f;
 
-	// CCDIK: solve spine_03..spine_05 toward the pinned neck position.
-	// The effector is the neck target -- spine_05 should end up close to
-	// where neck_01 is pinned so the chain doesn't stretch.
-	CCDIKNode.EffectorLocation = Data.NeckTargetCS;
-	CCDIKNode.Alpha = Data.bNeckTargetValid ? 1.0f : 0.0f;
-
-	// TwoBoneIK: restore hands to source pose
-	ArmLNode.EffectorLocation = Data.HandLTargetCS;
-	ArmLNode.JointTargetLocation = Data.JointTargetLCS;
-	ArmLNode.Alpha = Data.bHandTargetsValid ? 1.0f : 0.0f;
-
-	ArmRNode.EffectorLocation = Data.HandRTargetCS;
-	ArmRNode.JointTargetLocation = Data.JointTargetRCS;
-	ArmRNode.Alpha = Data.bHandTargetsValid ? 1.0f : 0.0f;
+	ArmLNode.Alpha = ArmRNode.Alpha = Data.HasHandTargets() ? 1.f : 0.f;
+	if (Data.HasHandTargets())
+	{
+		ArmLNode.EffectorLocation = Data.HandLTargetCS;
+		ArmLNode.JointTargetLocation = Data.JointTargetLCS;
+		ArmRNode.EffectorLocation = Data.HandRTargetCS;
+		ArmRNode.JointTargetLocation = Data.JointTargetRCS;
+	}
 }
 
 void FLocalBodyCorrectionChainIK::EvaluateGameThread(

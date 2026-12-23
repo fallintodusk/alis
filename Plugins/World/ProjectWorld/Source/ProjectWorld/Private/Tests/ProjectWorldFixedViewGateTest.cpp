@@ -50,6 +50,14 @@ bool FProjectWorldFixedViewContractTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The fixed-view package contract accepts the known City17 vantage."),
 		ProjectWorldFixedViewContract::ValidateConfig(Config, Error));
 
+	Config.bPlayerViewport = true;
+	TestTrue(TEXT("A player viewport can capture the final color."),
+		ProjectWorldFixedViewContract::ValidateConfig(Config, Error));
+	Config.bIsolateBaseColor = true;
+	TestFalse(TEXT("Material isolation cannot stand in for the player's view."),
+		ProjectWorldFixedViewContract::ValidateConfig(Config, Error));
+	Config.bIsolateBaseColor = Config.bPlayerViewport = false;
+
 	Config.SubjectClassPath = TEXT("/Script/Engine.StaticMeshActor");
 	Config.FixtureMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	TestFalse(TEXT("A partial fixture contract is rejected."),

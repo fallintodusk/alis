@@ -55,7 +55,7 @@ Start from repository-root paths. Read only the branch the task needs.
 | Reality contradicts green evidence, repeated failed hypotheses, unclear failure | `docs/agents/scientific_debugging.md` |
 | Live Editor / MCP control, only when driving the Editor | `docs/ue_engine/mcp_editor_control.md` |
 
-From those routers, open the owning deeper SOT only when needed. Typical examples include `architecture_overview.md`, `territory_contract.md`, `world_partition.md`, `pitfalls.md`, Canonical Compilation, End-to-End Validation, and Visual Verification docs.
+From those routers, open deeper documentation only when needed. For ProjectWorld architecture, start at `Plugins/World/ProjectWorld/docs/architecture/README.md`. Other examples include `territory_contract.md`, `world_partition.md`, `pitfalls.md`, Canonical Compilation, End-to-End Validation, and Visual Verification docs.
 
 Do not preload the World documentation tree.
 

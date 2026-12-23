@@ -6,7 +6,7 @@ Current technical documentation for the ALIS repository.
 |---|---|
 | Role-based onboarding | [Quick Starts](quickstart/README.md) |
 | Project composition and boundaries | [Architecture](architecture/README.md) |
-| Animation | [Animation](animation/README.md) |
+| Character animation and first-person view | [Animation](animation/README.md) |
 | Build and release | [Build](build/README.md) |
 | Continuous integration | [CI](ci/README.md) |
 | Cinematics | [Cinematics](cinematics/README.md) |

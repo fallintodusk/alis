@@ -9,6 +9,7 @@
 #include "Components/SkeletalMeshComponent.h"
 
 #include "ReflectionWriteHelpers.h"
+#include "Interfaces/IMovementGaitSource.h"
 
 using namespace SkeletalCapabilities;
 
@@ -20,6 +21,8 @@ using namespace SkeletalCapabilities;
 void UMotionMatchingBridgeAnimInstance::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
+	bWasFalling = false;
+	LastAirVelocity = FVector::ZeroVector;
 
 	USkeletalMeshComponent* SkelComp = GetSkelMeshComponent();
 	if (!SkelComp)
@@ -197,8 +200,18 @@ void UMotionMatchingBridgeAnimInstance::WriteCharacterProperties(
 	// Stance: Standing=0, Crouching=1
 	WriteByteField(Fields.Stance, StructBase, CMC->IsCrouching() ? 1 : 0);
 
-	// Gait: Run=1 for v1. Historical BP_Hero inspection used GetDesiredGait with gait curves.
-	WriteByteField(Fields.Gait, StructBase, 1);
+	// The sample sprint bank has forward clips. Preserve strafe selection for lateral and reverse motion.
+	const auto* Source = Cast<IMovementGaitSource>(Character);
+	const auto Intent = Source ? Source->GetMovementGait() : EProjectMovementGait::Run;
+	FVector Direction = CMC->GetCurrentAcceleration().GetSafeNormal2D();
+	if (Direction.IsNearlyZero()) Direction = CMC->Velocity.GetSafeNormal2D();
+	const double Forward = Direction | Character->GetActorForwardVector();
+	const double Side = Direction | Character->GetActorRightVector();
+	const bool bSprint = Intent == EProjectMovementGait::Sprint && !CMC->IsCrouching()
+		&& Forward > 0. && Forward >= FMath::Abs(Side);
+	const bool bWalk = Intent == EProjectMovementGait::Walk;
+	// E_Gait on the sample graph is Walk, Run, Sprint.
+	WriteByteField(Fields.Gait, StructBase, bSprint ? 2 : bWalk ? 0 : 1);
 
 	// Transform, vectors, rotators
 	WriteTransformField(Fields.ActorTransform, StructBase, Character->GetActorTransform());
@@ -223,9 +236,13 @@ void UMotionMatchingBridgeAnimInstance::WriteCharacterProperties(
 		WriteRotatorField(Fields.AimingRotation, StructBase, AimRot);
 	}
 
-	// Landing state: v1 defaults (no gait event tracking)
-	WriteBoolField(Fields.JustLanded, StructBase, false);
-	WriteVectorField(Fields.LandVelocity, StructBase, FVector::ZeroVector);
+	// CMC has already removed vertical velocity at touchdown. Use the last airborne
+	// sample on the first grounded update, including on simulated proxies.
+	const bool bLanded = bWasFalling && CMC->IsMovingOnGround() && LastAirVelocity.Z < 0.;
+	WriteBoolField(Fields.JustLanded, StructBase, bLanded);
+	WriteVectorField(Fields.LandVelocity, StructBase, bLanded ? LastAirVelocity : FVector::ZeroVector);
+	bWasFalling = CMC->IsFalling();
+	LastAirVelocity = bWasFalling ? CMC->Velocity : FVector::ZeroVector;
 
 	// GroundNormal from current floor hit
 	WriteVectorField(Fields.GroundNormal, StructBase,
@@ -239,7 +256,8 @@ void UMotionMatchingBridgeAnimInstance::WriteCharacterProperties(
 		if (FStructProperty* InputStructProp = CastField<FStructProperty>(Fields.InputState))
 		{
 			void* InputStatePtr = Fields.InputState->ContainerPtrToValuePtr<void>(StructBase);
-			InputStructProp->Struct->InitializeStruct(InputStatePtr);
+			WriteBoolField(Fields.WantsToSprint, static_cast<uint8*>(InputStatePtr), bSprint);
+			WriteBoolField(Fields.WantsToWalk, static_cast<uint8*>(InputStatePtr), bWalk);
 			WriteBoolField(Fields.WantsToStrafe, static_cast<uint8*>(InputStatePtr), true);
 			WriteBoolField(Fields.WantsToAim, static_cast<uint8*>(InputStatePtr), true);
 			WriteBoolField(Fields.WantsToCrouch, static_cast<uint8*>(InputStatePtr), CMC->IsCrouching());

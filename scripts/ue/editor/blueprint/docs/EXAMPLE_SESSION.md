@@ -1,4 +1,7 @@
-# Example Session - Real World Usage
+# Example session with Blueprint snapshots
+
+The asset names, edits and results below are illustrative. Use assets from
+your own checkout and check references in the Editor.
 
 ## Scenario: Gameplay Balancing for Enemy Blueprints
 
@@ -12,37 +15,14 @@ Game designer wants to rebalance all enemy Blueprints:
 
 ## Session Timeline
 
-### Step 1: Export All Enemy Blueprints
+### Step 1: Export each enemy Blueprint
 
-```python
-import sys
-sys.path.append("<repo>/scripts/ue/editor/blueprint_json_converter/scripts")
+Follow the [quick start](QUICKSTART.md) once for each Blueprint. The
+[exporter](../export_blueprint.py) runs on one `TEST_ASSET` per invocation.
+Check each snapshot's `asset_path` and keep distinct filenames. The timestamp
+has one-second resolution, so two exports in one second can overwrite a file.
 
-from export_blueprint import export_blueprint_to_json, save_json
-
-enemies = [
-    "/Game/Enemies/BP_Goblin.BP_Goblin",
-    "/Game/Enemies/BP_Orc.BP_Orc",
-    "/Game/Enemies/BP_Troll.BP_Troll",
-    "/Game/Enemies/BP_Dragon.BP_Dragon"
-]
-
-for enemy_path in enemies:
-    data = export_blueprint_to_json(enemy_path)
-    save_json(data)
-    print(f"Exported: {enemy_path}")
-```
-
-**Output:**
-```
-Exported: /Game/Enemies/BP_Goblin.BP_Goblin
-  → Saved/AI_Snapshots/blueprint_20250114_120000.json
-
-Exported: /Game/Enemies/BP_Orc.BP_Orc
-  → Saved/AI_Snapshots/blueprint_20250114_120001.json
-
-... (4 files total)
-```
+For this example, the four enemies are Goblin, Orc, Troll and Dragon.
 
 ---
 
@@ -70,12 +50,12 @@ Validation Report:
 [OK] BP_Dragon: All asset references valid
 
 Modifications Applied:
-- can_be_damaged: true → false (all 4 enemies)
+- can_be_damaged: true -> false (all 4 enemies)
 - custom_time_dilation:
-  - BP_Goblin: 1.0 → 1.25
-  - BP_Orc: 1.2 → 1.5
-  - BP_Troll: 0.8 → 1.0
-  - BP_Dragon: 1.5 → 1.875
+  - BP_Goblin: 1.0 -> 1.25
+  - BP_Orc: 1.2 -> 1.5
+  - BP_Troll: 0.8 -> 1.0
+  - BP_Dragon: 1.5 -> 1.875
 
 Recommendation: Replace BP_Troll's default material with project-specific asset.
 
@@ -86,37 +66,20 @@ Recommendation: Replace BP_Troll's default material with project-specific asset.
 
 ### Step 3: Review and Import
 
+Use the same Python session as the export. Replace the illustrative
+filenames with the actual edited copies.
+
 ```python
-from import_blueprint import import_from_file, list_available_snapshots
+from import_blueprint import import_from_file
 
-# List all snapshots
-list_available_snapshots()
-
-# Import each with dry-run first
-import_from_file("blueprint_20250114_120000.json", dry_run=True)
-import_from_file("blueprint_20250114_120001.json", dry_run=True)
-import_from_file("blueprint_20250114_120002.json", dry_run=True)
-import_from_file("blueprint_20250114_120003.json", dry_run=True)
-
-# If all validations pass, apply changes
-import_from_file("blueprint_20250114_120000.json", dry_run=False)
-import_from_file("blueprint_20250114_120001.json", dry_run=False)
-import_from_file("blueprint_20250114_120002.json", dry_run=False)
-import_from_file("blueprint_20250114_120003.json", dry_run=False)
+files = [f"blueprint_20250114_12000{i}.json" for i in range(4)]
+for filename in files:
+    print(import_from_file(filename, dry_run=True))
 ```
 
-**Output:**
-```
-[DRY RUN] Would set 'can_be_damaged' = False
-[DRY RUN] Would set 'custom_time_dilation' = 1.25
-[OK] Dry run successful - no errors
-
-[OK] Set 'can_be_damaged' = False
-[OK] Set 'custom_time_dilation' = 1.25
-[OK] Saved Blueprint: /Game/Enemies/BP_Goblin.BP_Goblin
-
-... (4 Blueprints updated)
-```
+Inspect all four previews, including the asset paths and errors. Apply one
+file at a time using the [quick start](QUICKSTART.md). Check the saved
+asset before proceeding to the next.
 
 ---
 
@@ -124,8 +87,8 @@ import_from_file("blueprint_20250114_120003.json", dry_run=False)
 
 1. Open BP_Goblin in Blueprint Editor
 2. Check Details panel:
-   - can_be_damaged: ✓ False
-   - custom_time_dilation: ✓ 1.25
+   - can_be_damaged: False
+   - custom_time_dilation: 1.25
 3. Compile and test in-game
 
 ---
@@ -175,34 +138,6 @@ import_from_file("BP_Troll_fixed_material.json", dry_run=False)
 | Orc | **false** | **1.5** | M_Enemy_Red |
 | Troll | **false** | **1.0** | **M_Enemy_Stone** |
 | Dragon | **false** | **1.875** | M_Enemy_Scale |
-
----
-
-## Time Saved
-
-**Manual Process:**
-- Open 4 Blueprints in editor: ~5 min
-- Find and modify properties: ~15 min
-- Verify asset references: ~10 min
-- Fix material reference: ~5 min
-**Total: ~35 minutes**
-
-**With Blueprint JSON Converter + Claude:**
-- Export: 30 seconds
-- Claude processing: 2 minutes
-- Import + verify: 2 minutes
-**Total: ~5 minutes**
-
-**Time savings: 30 minutes (85% faster)**
-
----
-
-## Lessons Learned
-
-1. **Always validate first** - Dry-run caught potential issues before applying
-2. **Batch processing wins** - Handling 4 Blueprints simultaneously saved significant time
-3. **Claude catches mistakes** - Identified default material that would've been missed manually
-4. **Clear requests** - Specific instructions to Claude yielded better results
 
 ---
 

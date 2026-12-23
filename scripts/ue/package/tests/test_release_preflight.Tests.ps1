@@ -211,6 +211,28 @@ write_producers(Path(sys.argv[2]))
     }
 }
 
+Describe 'Required map inspection' {
+    It 'maps generated plugin worlds and limits project test maps to Development' {
+        $tokens = $null; $errors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PSScriptRoot '../inspect_iostore.ps1'), [ref]$tokens, [ref]$errors)
+        $errors.Count | Should -Be 0
+        $definition = $ast.Find({ param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -ceq 'Get-ProjectMapEntrySuffix'
+        }, $true)
+        Set-Item Function:Get-ProjectMapEntrySuffix -Value $definition.Body.GetScriptBlock()
+        Get-ProjectMapEntrySuffix '/ProjectWorldData/Generated/Territory/Fixture' Shipping |
+            Should -BeExactly 'Alis/Plugins/World/ProjectWorldData/Content/Generated/Territory/Fixture.umap'
+        $map = '/Game/Project/Maps/Test/Fixture'
+        Get-ProjectMapEntrySuffix $map Development | Should -BeExactly 'Alis/Content/Project/Maps/Test/Fixture.umap'
+        { Get-ProjectMapEntrySuffix $map Shipping } | Should -Throw
+        { Get-ProjectMapEntrySuffix $map } | Should -Throw
+        { Get-ProjectMapEntrySuffix '/Game/Project/Maps/Test/../Other' Development } | Should -Throw
+        { Get-ProjectMapEntrySuffix '/Game/Project/Maps/Other' Development } | Should -Throw
+    }
+}
+
 Describe 'Packager inspection handoff' {
     It 'keeps IoStore diagnostics outside the Candidate with distinct invocation paths' {
         $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../..'))
@@ -220,14 +242,23 @@ Describe 'Packager inspection handoff' {
         $OutputDir = Join-Path $fixture 'candidate'
         $PlatformDir = Join-Path $OutputDir 'Windows'
         $Platform = 'Win64'
+        $ClientConfig = 'Development'
         $RequiredCookMap = '/ProjectWorldData/Generated/Territory/Fixture'
-        $ObjectCookContract = Join-Path $fixture 'contract.json'
         $EngineRoot = Join-Path $fixture 'engine'
         New-Item -ItemType Directory -Path $ScriptDir,$PlatformDir -Force | Out-Null
+        # Stand in for the editor during the contract export that precedes inspection.
+        $fixtureEditor = Join-Path $fixture 'fixture-editor.ps1'
+        Set-Content $fixtureEditor -Encoding Ascii -Value @'
+New-Item -ItemType File -Force -Path $env:ALIS_GENERATED_ASSET_INVENTORY_OUTPUT | Out-Null
+'@
+        $LogDir = $fixture
+        $ProjectFile = Join-Path $fixture 'Fixture.uproject'
+        New-Item -ItemType File -Force -Path (Join-Path $fixture 'scripts/ue/check/assets/export_generated_asset_inventory.py') | Out-Null
         Set-Content (Join-Path $PlatformDir 'Alis.exe') 'unchanged-runtime' -Encoding Ascii
         Set-Content (Join-Path $OutputDir 'package_summary.txt') 'accepted' -Encoding Ascii
         @'
-param($PackageRoot, $RequiredPackage, $ResultPath, $ObjectContractPath, $EngineRoot)
+param($PackageRoot, $RequiredPackage, $ResultPath, $ObjectContractPath, $EngineRoot, $ClientConfig)
+if ($ClientConfig -cne 'Development' -or !(Test-Path -LiteralPath $ObjectContractPath)) { throw 'Incomplete inspection handoff' }
 New-Item -ItemType Directory -Path (Split-Path -Parent $ResultPath) -Force | Out-Null
 Set-Content -LiteralPath $ResultPath '{"status":"accepted"}' -Encoding Ascii
 Set-Content (Join-Path (Split-Path -Parent $ResultPath) 'pakchunk.list.log') 'listing' -Encoding Ascii
@@ -242,7 +273,13 @@ Set-Content (Join-Path (Split-Path -Parent $ResultPath) 'pakchunk.list.log') 'li
                 $node.Extent.Text.Contains('$IoStoreInspectionRoot =')
             }, $true))
             $blocks.Count | Should -Be 1
-            $block = [scriptblock]::Create($blocks[0].Extent.Text)
+            $editorAssignment = @($blocks[0].FindAll({ param($node)
+                $node -is [Management.Automation.Language.AssignmentStatementAst] -and
+                $node.Left.Extent.Text -eq '$Editor'
+            }, $true))
+            $editorAssignment.Count | Should -Be 1
+            $block = [scriptblock]::Create($blocks[0].Extent.Text.Replace(
+                $editorAssignment[0].Extent.Text, '$Editor = $fixtureEditor'))
             $identity = Join-Path $repo 'scripts/ue/package/prepare_release.py'
             $before = & python $identity package-tree --package-root $OutputDir
             $LASTEXITCODE | Should -Be 0

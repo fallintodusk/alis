@@ -364,6 +364,7 @@ if ($Platform -eq 'Win64') {
     $inspectionOutput = @(& $IoStoreInspectionScript `
         -PackageRoot $PlatformDir `
         -RequiredPackage $RequiredCookMap `
+        -ClientConfig $ClientConfig `
         -ResultPath $IoStoreInspectionResult `
         -ObjectContractPath $ObjectCookContract `
         -EngineRoot $EngineRoot)

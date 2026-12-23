@@ -6,6 +6,21 @@ from pathlib import Path
 import unreal
 
 
+def verify_hero_legs(retargeter):
+    controller = unreal.IKRetargeterController.get_controller(retargeter)
+    for side in (unreal.RetargetSourceOrTarget.SOURCE, unreal.RetargetSourceOrTarget.TARGET):
+        rig = unreal.IKRigController.get_controller(controller.get_ik_rig(side))
+        for chain, suffix in (("LeftLeg", "l"), ("RightLeg", "r")):
+            endpoints = (str(rig.get_retarget_chain_start_bone(chain)), str(rig.get_retarget_chain_end_bone(chain)))
+            if endpoints != (f"thigh_{suffix}", f"foot_{suffix}"):
+                raise RuntimeError(f"Hero {side} {chain} must end at the ankle, got {endpoints}")
+
+    enabled = [controller.get_op_controller(i).get_class().get_name()
+               for i in range(controller.get_num_retarget_ops()) if controller.get_retarget_op_enabled(i)]
+    if "IKRetargetFKChainsController" not in enabled or "IKRetargetRunIKRigController" in enabled:
+        raise RuntimeError(f"Hero expects FK legs without a second full-body solve, got {enabled}")
+
+
 def verify():
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
     registry.search_all_assets(True)
@@ -30,6 +45,8 @@ def verify():
         rig = unreal.get_default_object(anim_class).get_editor_property("IKRetargeter")
         if not rig or not rig.get_path_name().startswith(folder + "/"):
             raise RuntimeError(f"{character} has no private IK retargeter")
+        if character == "Hero":
+            verify_hero_legs(rig)
         report.append({"character": character, "class": anim_class.get_path_name(), "retargeter": rig.get_path_name()})
 
     report_file = Path(unreal.Paths.project_saved_dir()) / "Inspection/retarget_asset_report.json"

@@ -17,6 +17,7 @@ void FLocalBodyCorrectionTransitionGuard::InitializeNodes(
 	UAnimInstance* AnimInstance,
 	FAnimNode_Base* InputNode)
 {
+	State = {};
 	// Configure spine_03/04/05: additive translation + rotation in component space
 	auto ConfigureSpineNode = [](FAnimNode_ModifyBone& Node, const FName& BoneName)
 	{
@@ -26,7 +27,7 @@ void FLocalBodyCorrectionTransitionGuard::InitializeNodes(
 		Node.RotationMode = BMM_Additive;
 		Node.RotationSpace = BCS_ComponentSpace;
 		Node.ScaleMode = BMM_Ignore;
-		Node.Alpha = 1.0f;
+		Node.Alpha = 0.f;
 	};
 
 	ConfigureSpineNode(Spine03Node, FName("spine_03"));
@@ -40,7 +41,7 @@ void FLocalBodyCorrectionTransitionGuard::InitializeNodes(
 	NeckLockNode.RotationMode = BMM_Additive;
 	NeckLockNode.RotationSpace = BCS_ComponentSpace;
 	NeckLockNode.ScaleMode = BMM_Ignore;
-	NeckLockNode.Alpha = 1.0f;
+	NeckLockNode.Alpha = 0.f;
 
 	// Wire chain: InputNode -> Spine03 -> Spine04 -> Spine05 -> NeckLock
 	Spine03Node.ComponentPose.SetLinkNode(InputNode);
@@ -72,6 +73,14 @@ void FLocalBodyCorrectionTransitionGuard::GetNodes(TArray<FAnimNode_Base*>& OutN
 
 void FLocalBodyCorrectionTransitionGuard::Update(const FSpineLockData& Data)
 {
+	if (!Data.HasNeckTarget() || !FMath::IsFinite(Data.UpperSpinePitchDeg)
+		|| !FMath::IsFinite(Data.YawDeltaDeg) || Data.UpperSpineFollowCS.ContainsNaN())
+	{
+		Spine03Node.Alpha = Spine04Node.Alpha = Spine05Node.Alpha = NeckLockNode.Alpha = 0.f;
+		State = {};
+		return;
+	}
+
 	Spine03Node.Rotation = FRotator(Data.UpperSpinePitchDeg * 0.20f, Data.YawDeltaDeg * 0.3f, 0.f);
 	Spine04Node.Rotation = FRotator(Data.UpperSpinePitchDeg * 0.35f, 0.f, 0.f);
 	Spine05Node.Rotation = FRotator(Data.UpperSpinePitchDeg * 0.45f, 0.f, 0.f);
@@ -80,14 +89,8 @@ void FLocalBodyCorrectionTransitionGuard::Update(const FSpineLockData& Data)
 	Spine04Node.Translation = Data.UpperSpineFollowCS * 0.30f;
 	Spine05Node.Translation = Data.UpperSpineFollowCS * 0.45f;
 
-	Spine03Node.Alpha = Data.bNeckTargetValid ? 1.0f : 0.0f;
-	Spine04Node.Alpha = Data.bNeckTargetValid ? 1.0f : 0.0f;
-	Spine05Node.Alpha = Data.bNeckTargetValid ? 1.0f : 0.0f;
-
-	if (Data.bNeckTargetValid)
-	{
-		NeckLockNode.Translation = Data.NeckTargetCS;
-	}
+	Spine03Node.Alpha = Spine04Node.Alpha = Spine05Node.Alpha = 1.f;
+	NeckLockNode.Translation = Data.NeckTargetCS;
 	NeckLockNode.Rotation = FRotator(Data.NeckPitchDeg, 0.f, 0.f);
 	NeckLockNode.Alpha = 1.0f;
 }

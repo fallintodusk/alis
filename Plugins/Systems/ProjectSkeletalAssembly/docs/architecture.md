@@ -1,168 +1,58 @@
 # Skeletal Assembly Architecture
 
-SOT for the modular skeletal assembly framework: lifecycle, registry, types, naming.
-
----
-
-## Purpose
-
-Move skeletal-actor orchestration, lifecycle, and assembly into C++ while keeping content assets data-driven. Characters are wrappers that consume a definition + capability specs. The framework supports player heroes, NPCs, and future non-character skeletal actors.
-
-This is NOT a rewrite of Blueprint content into C++. It is a move of orchestration and lifecycle into C++.
-
----
+[ProjectSkeletalAssembly](../README.md) coordinates skeletal components on
+one actor. Simple objects can use capabilities without an assembly.
 
 ## Plugin Placement
 
-| Plugin | Tier | Owns |
-|--------|------|------|
-| `ProjectSkeletalAssembly` | Systems | Assembly lifecycle, state machine, debug capture |
-| `ProjectSkeletalCapabilities` | Gameplay | Adapter capabilities (MotionMatching, LocalFirstPerson) |
-| `ProjectObjectCapabilities` | Gameplay | Generic capabilities (Lockable, Pickup, Hinged) + FCapabilityRegistry |
-| `ProjectObject` | Resources | ObjectDefinition, meshes, spawn utility |
-| `ProjectCharacter` | Gameplay | Production `ADefinitionCharacter` pawn and character-owned runtime wiring |
-
-ProjectSkeletalAssembly must NOT depend on: GAS, Vitals, Mutable, PoseSearch, specific skeletons or bone names.
-
----
-
-## Ownership Model
-
-**Assets choose configuration. C++ owns runtime policy.**
-
-The framework owns:
-- Component graph assembly from definition
-- Attachment and visibility policy
-- Lifecycle state machine (Idle -> Assembling -> Ready -> TearingDown)
-- Capability registration and activation ordering
-- Debug capture
-
-Assets and Blueprints keep:
-- Motion Matching AnimBP graphs
-- Retarget AnimBPs
-- Skeleton-specific asset choices
-
----
+This Systems plugin owns readiness, managed activation and debug capture.
+[ProjectObject](../../../Resources/ProjectObject/docs/layer_contract.md#skeletal-assembly-extensions)
+owns mesh creation, attachment and render policy. Gameplay supplies
+[adapters](../../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#adapters)
+and [pawn behavior](../../../Gameplay/ProjectCharacter/docs/design.md).
+Keep skeleton names, animation graphs, GAS and vitals outside the coordinator.
 
 ## One Registry Model
 
-All capabilities -- object and skeletal -- use the same `FCapabilityRegistry`.
-
-A door capability and a skeletal capability are the same concept. JSON declares what the thing has, the registry finds the class, the framework attaches it. The difference is runtime lifecycle: some actors need orchestration (hero with assembly phases), most don't (door, simple NPC).
-
-There is NO separate skeletal registry.
-
-**Registration:** capability provider modules self-register their module identity
-for the `CapabilityComponent` primary-asset type during `StartupModule()`.
-`FCapabilityRegistry` uses that generic provider registry to establish readiness
-and discover capability classes. Consumers do not own a list of provider module
-names.
-
-**Capability IDs** (FPrimaryAssetId("CapabilityComponent", "...")):
-
-| ID | Plugin | Purpose |
-|----|--------|---------|
-| Lockable, Pickup, Hinged, Sliding, LootContainer, Audio, ActorWatcher | ProjectObjectCapabilities | Generic object capabilities |
-| SkeletalAssembly | ProjectSkeletalAssembly | Assembly lifecycle coordinator |
-| DebugCapture | ProjectSkeletalAssembly | Runtime debug capture |
-| MotionMatching | ProjectSkeletalCapabilities | Motion Matching driver (v1 stub) |
-| LocalFirstPerson | ProjectSkeletalCapabilities | First-person body handling |
-
-**Anti-patterns:**
-- Separate registry per domain
-- Hardcoding external module names in registry
-- Making the registry a UObject (unnecessary GC)
-- Forcing all skeletal actors through assembly orchestration
-
----
+Object and skeletal capabilities share
+[FCapabilityRegistry](../../../Gameplay/ProjectObjectCapabilities/Source/ProjectObjectCapabilities/Public/CapabilityRegistry.h).
+Provider modules register their module identity for the `CapabilityComponent`
+primary asset type at startup. The registry uses those providers to discover
+classes. Consumers resolve IDs without maintaining a list of modules.
 
 ## Assembly Component
 
-`USkeletalAssemblyComponent` is an opt-in lifecycle coordinator (flat peer on the actor, not a wrapper).
+[USkeletalAssemblyComponent](../Source/ProjectSkeletalAssembly/Private/SkeletalAssemblyComponent.cpp)
+is a peer of the capabilities it coordinates. It exposes
+[the lifecycle](../../../Foundation/ProjectCore/Source/ProjectCore/Public/Interfaces/IAssemblyCapability.h)
+and [view configuration](../../../Foundation/ProjectCore/Source/ProjectCore/Public/Interfaces/IAssemblyViewConfigSource.h)
+through ProjectCore.
 
-**State machine:** Idle -> Assembling -> Ready -> TearingDown
+1. `RequestAssembly` moves the coordinator from `Idle` to `Assembling`.
+2. `CompleteAssembly` publishes `Ready` and then activates registered
+   managed capabilities. A Ready callback can run before their activation.
+3. `RequestTeardown` enters `TearingDown`, deactivates managed components
+   and returns to `Idle` synchronously. EndPlay also cleans up an active assembly.
 
-**When present (`SkeletalAssembly` capability in definition):**
-1. ObjectSpawnUtility processes it first (regardless of JSON array order)
-2. Other skeletal capabilities targeting assembly-managed meshes are deferred
-3. Assembly activates deferred capabilities when state reaches Ready
-4. Assembly deactivates them on TearingDown
-
-**When absent:** all capabilities fire-and-forget at spawn (simple objects).
-
-This matches the Lyra init state coordinator pattern: peer component manages sibling initialization ordering.
-
----
-
-## Core Types
-
-| Type | Location | Purpose |
-|------|----------|---------|
-| `USkeletalAssemblyComponent` | ProjectSkeletalAssembly | Lifecycle state machine, capability management |
-| `IAssemblyCapability` | ProjectCore | Interface for assembly lifecycle (DIP boundary) |
-| `IAssemblyViewConfigSource` | ProjectCore | Interface for view config data |
-| `FAssemblyViewConfig` | ProjectCore | Camera offset data struct |
-| `UCharacterDebugCaptureComponent` | ProjectSkeletalAssembly | Debug overlay + JSON capture |
-
----
-
-## Acceptance Criteria
-
-**Static architecture:**
-- ProjectSkeletalAssembly in Plugins/Systems/, no third-party deps
-- FCapabilityRegistry is the single registry for ALL capabilities
-- SkeletalAssembly is a capability (flat peer coordinator pattern)
-- No separate skeletal registry
-
-**Runtime:**
-- `Hero.json` spawns `DefinitionCharacter` through `ProjectObjectSpawn`
-- assembly reaches `Ready` with the configured capabilities active
-- Capture command writes screenshot + JSON sidecar
-
-**Reuse:**
-- Non-player NPC can use the same assembly core without local-player capabilities
-
----
-
-## Non-Goals (V1)
-
-- Rewrite Motion Matching AnimBP graphs into C++
-- Redesign traversal, foley, or smart-object behavior
-- Force all skeletal actors through assembly orchestration
-
----
+Actor-scoped consumers can start before or after `Ready`. Check current state
+as well as listening for changes. Readiness alone says nothing about local
+possession, an active camera or the first evaluated pose. See the
+[Hero runtime flow](../../../../docs/animation/README.md#first-person-hero).
 
 ## Naming Standard
 
-### Component Layout IDs
+Use singular PascalCase names for new mesh roles and capability IDs, such as
+`WorldBody` and `LocalFirstPerson`. Omit asset prefixes and underscores.
+Definitions use `ObjectDefinition` primary asset IDs. Follow the
+[object schema](../../../Resources/ProjectObject/Data/Schemas/object.schema.json)
+for serialized fields and the [Hero example](../../../Resources/ProjectObject/Content/Human/Hero/Hero.json)
+for section keys.
 
-Flat PascalCase: `DriverBody`, `WorldBody`, `LocalBody`, `Head`
+## Verification
 
-### Capability IDs
-
-Flat PascalCase FName via FPrimaryAssetId("CapabilityComponent", "..."): `MotionMatching`, `LocalFirstPerson`, `DebugCapture`
-
-### Section Categories
-
-Flat PascalCase: `Animation`, `View`, `Debug`
-
-### Definition IDs
-
-FPrimaryAssetId with type ObjectDefinition: `ObjectDefinition:Hero`, `ObjectDefinition:Door_GrandPa`
-
-### Rules
-
-1. PascalCase everywhere
-2. No underscores in IDs
-3. Singular nouns
-4. No prefixes on IDs (no `SK_`, `SA_`, `Comp_`)
-5. No role-specific abbreviations
-
----
-
-## Cross-References
-
-- [Skeletal capabilities architecture](../../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md) - adapters, LocalBody correction, dependency isolation
-- [Layer contract](../../../Resources/ProjectObject/docs/layer_contract.md) - Kind/Role/Visibility, spawn behavior
-- [Character design](../../../Gameplay/ProjectCharacter/docs/design.md) - definition-driven character ownership
-- [Parity testing](../../../../docs/testing/character_parity.md) - automated capture, debug commands
+[CharacterDebugCapture](../Source/ProjectSkeletalAssembly/Public/CharacterDebugCaptureComponent.h)
+provides the overlay and capture data. Use the
+[parity guide](../../../../docs/testing/character_parity.md#runtime-fields-to-compare)
+to compare the assembled roles, active capabilities and view with the
+selected definition. Check the [rendered view](../../../../docs/testing/character_parity.md#first-person-captures)
+separately.

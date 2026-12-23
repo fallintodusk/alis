@@ -20,6 +20,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "ImageUtils.h"
+#include "UnrealClient.h"
 #include "HAL/PlatformMisc.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstance.h"
@@ -240,6 +242,11 @@ bool ProjectWorldFixedViewContract::ValidateConfig(
 		OutError = TEXT("The fixed-view identity, paths, map, class, or coordinates are invalid.");
 		return false;
 	}
+	if (Config.bPlayerViewport && Config.bIsolateBaseColor)
+	{
+		OutError = TEXT("Base color isolation requires the separate scene capture.");
+		return false;
+	}
 	if (Config.HasFixture() &&
 		(Config.FixtureMeshPath.IsEmpty() || Config.FixtureMaterialPath.IsEmpty() ||
 		 !Config.FixtureMeshPath.StartsWith(TEXT("/")) ||
@@ -285,6 +292,7 @@ bool ProjectWorldFixedViewContract::ValidateConfig(
 
 FProjectWorldFixedViewGate::~FProjectWorldFixedViewGate()
 {
+	if (PlayerViewport.IsValid()) PlayerViewport->OnEndDraw().Remove(DrawHandle);
 	if (TickerHandle.IsValid())
 	{
 		FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle);
@@ -332,6 +340,7 @@ bool FProjectWorldFixedViewGate::ParseConfig(FString& OutError)
 	}
 	FPaths::NormalizeFilename(Config.ResultPath);
 	FPaths::NormalizeFilename(Config.ScreenshotPath);
+	Config.bPlayerViewport = FParse::Param(FCommandLine::Get(), TEXT("ProjectWorldFixedViewPlayerViewport"));
 	Config.bIsolateBaseColor = FParse::Param(FCommandLine::Get(), TEXT("ProjectWorldFixedViewBaseColor"));
 	FParse::Value(FCommandLine::Get(), TEXT("ProjectWorldFixedViewFixtureMesh="), Config.FixtureMeshPath);
 	FParse::Value(FCommandLine::Get(), TEXT("ProjectWorldFixedViewFixtureMaterial="), Config.FixtureMaterialPath);
@@ -450,6 +459,18 @@ bool FProjectWorldFixedViewGate::Tick(float DeltaSeconds)
 	}
 	if (Phase == EPhase::Settling && StableStreamingFrames++ >= RequiredSettleFrames)
 	{
+		if (Config.bPlayerViewport)
+		{
+			PlayerViewport = ProductWorld->GetGameViewport();
+			if (!PlayerViewport.IsValid())
+			{
+				FinishRejected(TEXT("fixed_view_viewport_missing"), TEXT("The player viewport is unavailable."));
+				return false;
+			}
+			SetPhase(EPhase::WaitingForDraw);
+			DrawHandle = PlayerViewport->OnEndDraw().AddRaw(this, &FProjectWorldFixedViewGate::OnPlayerDraw);
+			return true;
+		}
 		FString Error;
 		if (!Capture(Error))
 		{
@@ -491,7 +512,7 @@ bool FProjectWorldFixedViewGate::TryAcquireWorld(FString& OutError)
 	if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
 	{
 		Movement->StopMovementImmediately();
-		Movement->SetMovementMode(MOVE_Flying);
+		if (!Config.bPlayerViewport) Movement->SetMovementMode(MOVE_Flying);
 	}
 	if (!Character->SetActorLocation(Config.PlayerLocation, false, nullptr, ETeleportType::TeleportPhysics))
 	{
@@ -666,6 +687,36 @@ AActor* FProjectWorldFixedViewGate::FindSubject() const
 	return Nearest;
 }
 
+void FProjectWorldFixedViewGate::OnPlayerDraw()
+{
+	if (Phase != EPhase::WaitingForDraw) return;
+	auto* PC = PlayerController.Get();
+	auto* Screen = PlayerViewport.IsValid() ? PlayerViewport->Viewport : nullptr;
+	if (!Screen || !PC || !PC->PlayerCameraManager || !PC->GetPawn() || PC->GetViewTarget() != PC->GetPawn()
+		|| !SubjectActor.IsValid() || PC->GetWorld() != ProductWorld.Get())
+	{
+		FinishRejected(TEXT("fixed_view_owner_lost"), TEXT("The active camera must belong to the possessed pawn."));
+		return;
+	}
+	ActualCameraLocation = PC->PlayerCameraManager->GetCameraLocation();
+	ActualCameraRotation = PC->PlayerCameraManager->GetCameraRotation();
+	const FIntPoint Size = Screen->GetSizeXY();
+	TArray<FColor> Pixels;
+	if (!GetViewportScreenShot(Screen, Pixels) || Pixels.IsEmpty() || Pixels.Num() != Size.X * Size.Y)
+	{
+		FinishRejected(TEXT("fixed_view_read_failed"), TEXT("The player viewport could not be read."));
+		return;
+	}
+	for (auto& Pixel : Pixels) Pixel.A = 255;
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(Config.ScreenshotPath), true);
+	if (!FImageUtils::SaveImageByExtension(*Config.ScreenshotPath, FImageView(Pixels.GetData(), Size.X, Size.Y)))
+	{
+		FinishRejected(TEXT("fixed_view_save_failed"), TEXT("The player viewport image could not be saved."));
+		return;
+	}
+	FinishAccepted();
+}
+
 bool FProjectWorldFixedViewGate::Capture(FString& OutError)
 {
 	APlayerCameraManager* Camera = PlayerController->PlayerCameraManager;
@@ -713,6 +764,7 @@ void FProjectWorldFixedViewGate::WriteResult(
 	Root->SetStringField(TEXT("operation_id"), Config.OperationId);
 	Root->SetStringField(TEXT("map_package"), Config.MapPackage);
 	Root->SetStringField(TEXT("screenshot"), Config.ScreenshotPath);
+	Root->SetBoolField(TEXT("player_viewport"), Config.bPlayerViewport);
 	Root->SetStringField(TEXT("error_code"), ErrorCode);
 	Root->SetStringField(TEXT("error_message"), ErrorMessage);
 	Root->SetArrayField(TEXT("requested_player_location_cm"), JsonVector(Config.PlayerLocation));

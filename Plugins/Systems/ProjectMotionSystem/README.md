@@ -1,18 +1,8 @@
 # ProjectMotionSystem
 
-Skeleton-agnostic motion primitives for the Alis project.
-
-## Purpose
-
-Provides reusable procedural motion outputs - NOT "play feel" or skeleton-specific animation. Used by characters, trees, props, doors, and any moving object.
-
-## Key Principle
-
-**No skeletal mesh dependencies.** This plugin knows nothing about:
-- Bone names
-- Curve names
-- Animation assets
-- Specific skeletons
+[Systems](../README.md) plugin for reusable motion components and math.
+Skeleton-specific assets and graph bindings live in
+[ProjectAnimation](../../Resources/ProjectAnimation/README.md).
 
 ## Openable Motion (Doors, Drawers)
 
@@ -63,77 +53,25 @@ systems can drive motion via action strings. **Authority-only**: no-ops on clien
 Prefer `motion.open` in scripted sequences (deterministic). Use `motion.toggle` for
 player interaction (existing OnComponentInteract behavior).
 
-## Folder Structure
+## Motion primitives
 
-```
-Source/ProjectMotionSystem/
-|- Public/
-|  |- Core/           # FProjectMotionPose, EGait, EStance, types
-|  |- Components/     # UMotionSourceComponent
-|  |- Solvers/        # UMotionSolverLibrary, IK math
-|  |- Procedural/     # Sway, bob, rotate (non-skeletal)
-|  `- Interfaces/     # IMotionDataProvider
-`- Private/
-   `- ...
-```
-
-## Deliverables
-
-### Core Types (`Core/`)
-
-| Type | Description |
-|------|-------------|
-| `FProjectMotionPose` | Locomotion state struct: speed, direction, gait, stance, in_air, lean, stride, stamina |
-| `EProjectGait` | Enum: Idle, Walk, Run, Sprint |
-| `EProjectStance` | Enum: Upright, Crouch, Prone |
-
-### Components (`Components/`)
-
-| Component | Description |
-|-----------|-------------|
-| `UMotionSourceComponent` | Computes pose from owner velocity/acceleration without knowing skeleton |
-
-### Solvers (`Solvers/`)
-
-| Class | Description |
-|-------|-------------|
-| `UMotionSolverLibrary` | Static functions: spring-damper, smoothing, simple IK math |
-
-### Procedural (`Procedural/`)
-
-| Component | Description |
-|-----------|-------------|
-| `UProceduralSwayComponent` | Wind sway for trees, flags, foliage |
-| `UProceduralBobComponent` | Vertical bob for floating objects, buoys (TODO) |
-| `UProceduralRotateComponent` | Continuous rotation for fans, spinning objects (TODO) |
-
-### Interfaces (`Interfaces/`)
-
-| Interface | Description |
-|-----------|-------------|
-| `IMotionDataProvider` | Interface for characters/pawns to provide motion data |
-
-## Hard Rules
-
-1. **No `USkeletalMeshComponent` dependency** - unless absolutely required
-2. **No bone names, curve names, or anim assets** - skeleton-specific goes in ProjectAnimation
-3. **GAS-agnostic** - receives stamina as float, doesn't know about AttributeSets
+| Concern | Owner |
+|---|---|
+| Pose, gait and stance types | [ProjectMotionTypes](Source/ProjectMotionSystem/Public/Core/ProjectMotionTypes.h) |
+| Spring damping and two-bone IK math | [MotionSolverLibrary](Source/ProjectMotionSystem/Public/Solvers/MotionSolverLibrary.h) |
+| Procedural wind sway | [ProceduralSwayComponent](Source/ProjectMotionSystem/Public/Procedural/ProceduralSwayComponent.h) |
 
 ## Usage
 
 ### For Characters
 
-```cpp
-// Character implements IMotionDataProvider
-class AProjectCharacter : public ACharacter, public IMotionDataProvider
-{
-    virtual float GetMovementSpeed() const override { return GetVelocity().Size(); }
-    // ...
-};
-
-// Full integration example:
-// See Plugins/Resources/ProjectAnimation/README.md (#in-character-wiring-point)
-```
+[MotionSourceComponent](Source/ProjectMotionSystem/Public/Components/MotionSourceComponent.h)
+stores a supplied pose. Its [tick](Source/ProjectMotionSystem/Private/Components/MotionSourceComponent.cpp)
+does not compute a pose or query the optional
+[IMotionDataProvider](Source/ProjectMotionSystem/Public/Interfaces/IMotionDataProvider.h).
+For graphs that accept a computed pose, see
+[animation input](../../Resources/ProjectAnimation/README.md#in-character-wiring-point).
+Hero uses the [Motion Matching bridge](../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#motionmatching-adapter-flow).
 
 ### For Trees/Props
 
@@ -150,16 +88,9 @@ SwayComponent->WindDirection = FVector(1, 0, 0);
 
 ## Dependencies
 
-- `ProjectCore` - foundation interfaces, logging
-
-## Consumers
-
-- `ProjectAnimation` - skeleton-specific animation (depends on this)
-- `ProjectCharacter` - implements `IMotionDataProvider`
-- World objects - use procedural components directly
+See the [module rules](Source/ProjectMotionSystem/ProjectMotionSystem.Build.cs).
 
 ## Related Documentation
 
 - [Animation System Overview](../../../docs/animation/README.md)
-- [ProjectAnimation](../../Resources/ProjectAnimation/README.md)
 - [Motion Modes and Chaos Notes](docs/motion_modes.md)

@@ -29,6 +29,8 @@ public:
 		FText* OutError = nullptr) override;
 	#endif
 
+	virtual bool AssembleCharacterPresentation(ACharacter* Character, FPrimaryAssetId ObjectId) override;
+
 	virtual bool GetDefinitionIdentity(
 		FPrimaryAssetId ObjectId,
 		FString& OutIdentity,

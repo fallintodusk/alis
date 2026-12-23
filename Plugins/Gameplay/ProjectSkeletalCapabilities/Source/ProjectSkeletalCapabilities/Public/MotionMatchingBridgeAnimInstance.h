@@ -88,4 +88,6 @@ private:
 	FBoolProperty* CachedThreadSafeProp = nullptr;
 	TWeakObjectPtr<UAnimInstance> CachedPrimaryInstance;
 	bool bCacheResolved = false;
+	bool bWasFalling = false;
+	FVector LastAirVelocity = FVector::ZeroVector;
 };

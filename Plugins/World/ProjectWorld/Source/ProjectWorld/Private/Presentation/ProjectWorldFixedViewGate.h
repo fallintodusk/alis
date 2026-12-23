@@ -9,6 +9,7 @@
 class AActor;
 class APlayerController;
 class UWorld;
+class UGameViewportClient;
 
 struct FProjectWorldFixedViewScalarOverride
 {
@@ -37,6 +38,7 @@ struct FProjectWorldFixedViewConfig
 	float SubjectToleranceCentimeters = 200.0f;
 	float ScalarTargetRadiusCentimeters = 20000.0f;
 	bool bIsolateBaseColor = false;
+	bool bPlayerViewport = false;
 
 	bool HasFixture() const
 	{
@@ -72,6 +74,7 @@ private:
 		WaitingForWorld,
 		WaitingForStreaming,
 		Settling,
+		WaitingForDraw,
 		Finished
 	};
 
@@ -84,6 +87,7 @@ private:
 	bool IsStreamingComplete() const;
 	AActor* FindSubject() const;
 	bool Capture(FString& OutError);
+	void OnPlayerDraw();
 	void FinishAccepted();
 	void FinishRejected(const FString& Code, const FString& Message);
 	void WriteResult(const FString& Status, const FString& ErrorCode, const FString& ErrorMessage) const;
@@ -94,6 +98,8 @@ private:
 	TWeakObjectPtr<APlayerController> PlayerController;
 	TWeakObjectPtr<AActor> SubjectActor;
 	FTSTicker::FDelegateHandle TickerHandle;
+	TWeakObjectPtr<UGameViewportClient> PlayerViewport;
+	FDelegateHandle DrawHandle;
 	FVector ActualCameraLocation = FVector::ZeroVector;
 	FRotator ActualCameraRotation = FRotator::ZeroRotator;
 	int32 ScalarOverrideComponentCount = 0;

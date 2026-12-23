@@ -6,6 +6,8 @@
 
 #include "CoreMinimal.h"
 
+class FJsonObject;
+
 namespace ClipMatrixHelpers
 {
 
@@ -47,8 +49,6 @@ static constexpr float UpperTorsoProxyRadiusCm = 22.5f;
 static constexpr float UpperTorsoCapsuleRadiusCm = 18.f;
 static constexpr float CameraProbeLengthCm = 120.f;
 static constexpr float ArtifactReplaySettleSec = 0.35f;
-// Edge replay should request on or after the measured bad frame, not early.
-static constexpr float ArtifactReplayCaptureSlackSec = 0.0f;
 static constexpr float ArtifactDebugDrawWindowSec = 0.08f;
 
 // -------------------------------------------------------------------------
@@ -78,8 +78,25 @@ struct FBoneIntrusion
 
 struct FFrameSample
 {
+	TSharedPtr<FJsonObject> ArmPose;
+	bool bValidPose = false;
+	bool bTargetValid = false;
+	bool bHandsValid = false;
+	bool bDownlook = false;
+	int32 Mode = INDEX_NONE;
+	int64 TargetFrame = 0, CopyFrame = 0, EvalFrame = 0, InitFrame = 0;
+	uint32 SourceRevision = 0, FinalRevision = 0;
+	FVector ConsumedCS = FVector::ZeroVector, ConsumedWorld = FVector::ZeroVector;
+	FVector ExpectedEye = FVector::ZeroVector;
 	int32 PhaseIndex = -1;
 	int64 FrameNumber = 0;
+
+	bool HasCurrentEvaluation() const
+	{
+		return FrameNumber > 0 && FrameNumber == EvalFrame && CopyFrame == EvalFrame
+			&& SourceRevision == FinalRevision;
+	}
+
 	float PhaseTime = 0.f;
 	FVector CameraWorldPos = FVector::ZeroVector;
 	FRotator CameraWorldRot = FRotator::ZeroRotator;
@@ -90,7 +107,9 @@ struct FFrameSample
 	float CameraDownDot = 0.f;
 	FRotator ControlRotation = FRotator::ZeroRotator;
 	FRotator ActorRotation = FRotator::ZeroRotator;
+	FVector Velocity = FVector::ZeroVector;
 	float Speed = 0.f;
+	bool bGrounded = false;
 	bool bIsFalling = false;
 	bool bIsCrouched = false;
 	FString CopyPoseSourceName;
@@ -128,6 +147,17 @@ struct FFrameSample
 	float SourceNeckChainDist = -1.f;
 	float CorrectedNeckChainDist = -1.f;
 	float CorrectedNeckChainErrorDist = -1.f;
+	double OpeningBottomGapCm = -DBL_MAX;
+	double UpperAttachmentErrorCm = -1.;
+	double BodyClearanceCm = -1.;
+	bool PassesOwnerFit() const
+	{
+		return bValidPose && FMath::IsFinite(OpeningBottomGapCm) && OpeningBottomGapCm >= 6.
+			&& FMath::IsFinite(BodyClearanceCm) && BodyClearanceCm >= 12.
+			&& SourceNeckChainDist > 0 && CorrectedNeckChainDist > 0
+			&& CorrectedNeckChainErrorDist >= 0 && CorrectedNeckChainErrorDist <= CorrectedNeckChainErrorFailCm
+			&& UpperAttachmentErrorCm >= 0 && UpperAttachmentErrorCm <= .1;
+	}
 	FVector SourceHeadCameraLocal = FVector::ZeroVector;
 	FVector SourceNeckCameraLocal = FVector::ZeroVector;
 	FVector SourceUpperChainCameraDelta = FVector::ZeroVector;
@@ -207,6 +237,9 @@ struct FPhaseSummary
 	float PeakSeverity = 0.f;
 	// index into AllSamples for worst frame
 	int32 WorstSampleIndex = -1;
+	bool bReachedMotion = false;
+	bool bProxyFailed = false;
+	int32 FitFailures = 0;
 	bool bFailed = false;
 };
 
@@ -285,8 +318,7 @@ inline const TCHAR* ScenarioToString(EClipMatrixScenario Scenario)
 // Phase arrays
 // -------------------------------------------------------------------------
 
-// ALL phases look down at max angle (-80) to catch neck hole visibility.
-// Movement varies to cover inertia/transition cases.
+// Settle returns to level after the maximum downlook sequence.
 static const FClipPhase GPhases[] = {
 	// 0: idle looking straight down
 	{ TEXT("Idle_MaxDown"),             2.0f, {0, 0},  RequestedMaxDownPitchDeg,  0.f,   false, false, false },

@@ -3,15 +3,20 @@
 
 #include "LocalBodyAnimInstance.h"
 #include "LocalBodyDebug.h"
+#include "FirstPersonProjection.h"
+#include "VisualStanceContact.h"
+#include "Components/CapsuleComponent.h"
 #include "ProjectSkeletalCapabilitiesModule.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
 #include "Interfaces/IAssemblyViewConfigSource.h"
 #include "TimerManager.h"
+
+static constexpr float LowerSpineYaw = .4f;
+static constexpr float MiddleSpineYaw = .3f;
 
 static bool ResolveAssemblyViewConfig(AActor* Owner, FAssemblyViewConfig& OutConfig)
 {
@@ -37,7 +42,6 @@ static USkeletalMeshComponent* FindCopyPoseSource(AActor* Owner)
 	if (!Owner) return nullptr;
 
 	static const FName WorldBodyRoleTag(TEXT("AssemblyRole=WorldBody"));
-	static const FName DriverBodyRoleTag(TEXT("AssemblyRole=DriverBody"));
 	static const FName LegacyWorldBodyName(TEXT("WorldBodyMesh"));
 
 	TArray<USkeletalMeshComponent*> SkeletalComps;
@@ -45,25 +49,15 @@ static USkeletalMeshComponent* FindCopyPoseSource(AActor* Owner)
 
 	for (USkeletalMeshComponent* SKC : SkeletalComps)
 	{
-		if (SKC->ComponentTags.Contains(WorldBodyRoleTag) &&
-			SKC->GetSkeletalMeshAsset() &&
-			(SKC->GetAnimInstance() || SKC->LeaderPoseComponent.IsValid()))
+		if (SKC->ComponentTags.Contains(WorldBodyRoleTag))
 		{
-			return SKC;
+			return SKC->GetSkeletalMeshAsset() && (SKC->GetAnimInstance() || SKC->LeaderPoseComponent.IsValid())
+				? SKC : nullptr;
 		}
 	}
-
 	for (USkeletalMeshComponent* SKC : SkeletalComps)
 	{
-		if (SKC->ComponentTags.Contains(DriverBodyRoleTag) && SKC->GetSkeletalMeshAsset())
-		{
-			return SKC;
-		}
-	}
-
-	for (USkeletalMeshComponent* SKC : SkeletalComps)
-	{
-		if (SKC->GetFName() == LegacyWorldBodyName)
+		if (SKC->GetFName() == LegacyWorldBodyName && SKC->GetSkeletalMeshAsset())
 		{
 			return SKC;
 		}
@@ -83,10 +77,8 @@ void FLocalBodyAnimInstanceProxy::Initialize(UAnimInstance* InAnimInstance)
 
 	AActor* Owner = OwnerComp->GetOwner();
 	USkeletalMeshComponent* Source = FindCopyPoseSource(Owner);
-	if (Source && Source->GetSkeletalMeshAsset())
-	{
-		CopyPoseNode.SourceMeshComponent = Source;
-	}
+	CopyPoseNode.SourceMeshComponent = Source;
+	SpineLockData = {};
 
 	// Spine yaw nodes (always active)
 	auto ConfigureYawNode = [](FAnimNode_ModifyBone& Node, const FName& BoneName)
@@ -96,7 +88,7 @@ void FLocalBodyAnimInstanceProxy::Initialize(UAnimInstance* InAnimInstance)
 		Node.RotationMode = BMM_Additive;
 		Node.RotationSpace = BCS_ComponentSpace;
 		Node.ScaleMode = BMM_Ignore;
-		Node.Alpha = 1.0f;
+		Node.Alpha = 0.f;
 	};
 	ConfigureYawNode(Spine01Node, FName("spine_01"));
 	ConfigureYawNode(Spine02Node, FName("spine_02"));
@@ -143,10 +135,18 @@ void FLocalBodyAnimInstanceProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNod
 
 void FLocalBodyAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 {
+	// Snapshot targets before the base proxy captures CopyPose for this update.
+	auto* AnimInst = CastChecked<ULocalBodyAnimInstance>(InAnimInstance);
+	SpineLockData = {};
+	AnimInst->PreparePose(DeltaSeconds);
 	FAnimInstanceProxy::PreUpdate(InAnimInstance, DeltaSeconds);
+#if WITH_DEV_AUTOMATION_TESTS
+	CopyFrame = GFrameCounter;
+	const auto* Source = CopyPoseNode.SourceMeshComponent.Get();
+	SourceRevision = Source ? Source->GetBoneTransformRevisionNumber() : 0;
+#endif
 
-	ULocalBodyAnimInstance* AnimInst = Cast<ULocalBodyAnimInstance>(InAnimInstance);
-	if (!AnimInst || !AnimInst->bEnableSpineLock || !SpineLockData.bValid)
+	if (!SpineLockData.bValid)
 	{
 		Spine01Node.Alpha = 0.f;
 		Spine02Node.Alpha = 0.f;
@@ -155,14 +155,18 @@ void FLocalBodyAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float
 			// Zero the correction by passing invalid data
 			FSpineLockData ZeroData;
 			ActiveCorrection->Update(ZeroData);
+#if WITH_DEV_AUTOMATION_TESTS
+			Consumed = ZeroData;
+			ConsumedFrame = 0;
+#endif
 		}
 		return;
 	}
 
 	// Spine yaw tracking
 	const float YawDelta = SpineLockData.YawDeltaDeg;
-	Spine01Node.Rotation = FRotator(0.f, YawDelta * 0.4f, 0.f);
-	Spine02Node.Rotation = FRotator(0.f, YawDelta * 0.3f, 0.f);
+	Spine01Node.Rotation = FRotator(0.f, YawDelta * LowerSpineYaw, 0.f);
+	Spine02Node.Rotation = FRotator(0.f, YawDelta * MiddleSpineYaw, 0.f);
 	Spine01Node.Alpha = 1.0f;
 	Spine02Node.Alpha = 1.0f;
 
@@ -170,6 +174,10 @@ void FLocalBodyAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float
 	if (ActiveCorrection)
 	{
 		ActiveCorrection->Update(SpineLockData);
+#if WITH_DEV_AUTOMATION_TESTS
+		Consumed = SpineLockData;
+		ConsumedFrame = TargetFrame;
+#endif
 	}
 }
 
@@ -202,6 +210,10 @@ ILocalBodyCorrection* ULocalBodyAnimInstance::ResolveCorrection()
 void ULocalBodyAnimInstance::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
+#if WITH_DEV_AUTOMATION_TESTS
+	LastInitialization = GFrameCounter;
+	LastEvaluation = 0;
+#endif
 	const USkeletalMeshComponent* MeshComponent = GetSkelMeshComponent();
 	FAssemblyViewConfig ViewConfig;
 	if (ResolveAssemblyViewConfig(MeshComponent ? MeshComponent->GetOwner() : nullptr, ViewConfig))
@@ -213,27 +225,13 @@ void ULocalBodyAnimInstance::NativeInitializeAnimation()
 
 FName ULocalBodyAnimInstance::GetCurrentSourceName() const
 {
-	if (const USkeletalMeshComponent* SourceMesh = LocalBodyProxy.CopyPoseNode.SourceMeshComponent.Get())
-	{
-		return SourceMesh->GetFName();
-	}
-
-	const USkeletalMeshComponent* LocalBodyComp = GetSkelMeshComponent();
-	const AActor* Owner = LocalBodyComp ? LocalBodyComp->GetOwner() : nullptr;
-	if (USkeletalMeshComponent* SourceMesh = FindCopyPoseSource(const_cast<AActor*>(Owner)))
-	{
-		return SourceMesh->GetFName();
-	}
-
-	return NAME_None;
+	const auto* Bound = LocalBodyProxy.CopyPoseNode.SourceMeshComponent.Get();
+	return Bound ? Bound->GetFName() : NAME_None;
 }
 
-void ULocalBodyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
+void ULocalBodyAnimInstance::PreparePose(float DeltaSeconds)
 {
-	Super::NativeUpdateAnimation(DeltaSeconds);
-
-	// Detect runtime mode change (e.g. test forces UpperChainMode via reflection).
-	// Reinitialize the anim instance to rewire the node chain.
+	// Modes own different node chains. Never apply the old targets during a switch.
 	if (UpperChainMode != InitializedMode)
 	{
 		RequestDeferredModeReinitialize();
@@ -249,7 +247,7 @@ void ULocalBodyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		LocalBodyProxy.CopyPoseNode.SourceMeshComponent = SourceMesh;
 	}
 
-	if (!bEnableSpineLock) return;
+	if (!bEnableSpineLock || !LocalBodyComp || !SourceMesh || bModeReinitPending) return;
 
 	APawn* PawnOwner = Cast<APawn>(Owner);
 	if (!PawnOwner)
@@ -261,6 +259,7 @@ void ULocalBodyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	const FRotator ControlRot = PawnOwner->GetControlRotation();
 	const FRotator ActorRot = PawnOwner->GetActorRotation();
 	const float YawDelta = FMath::FindDeltaAngleDegrees(ActorRot.Yaw, ControlRot.Yaw);
+	if (!FMath::IsFinite(YawDelta) || ControlRot.ContainsNaN()) return;
 	const float ClampedYaw = FMath::Clamp(YawDelta, -90.f, 90.f);
 
 	const float ControlPitch = FRotator::NormalizeAxis(ControlRot.Pitch);
@@ -273,16 +272,13 @@ void ULocalBodyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			ControlPitch);
 	}
 
-	FVector NeckTargetCS = FVector::ZeroVector;
-	bool bNeckTargetValid = false;
 	UCameraComponent* Camera = PawnOwner->FindComponentByClass<UCameraComponent>();
-	const FVector CameraWorld = Camera ? Camera->GetComponentLocation() : PawnOwner->GetPawnViewLocation();
+	if (!Camera || !Camera->IsRegistered() || !Camera->IsActive()) return;
+
+	const FVector CameraWorld = Camera->GetComponentLocation();
 	const FVector NeckTargetWorld = CameraWorld + ActorRot.RotateVector(NeckOffsetFromCamera);
-	if (LocalBodyComp)
-	{
-		NeckTargetCS = LocalBodyComp->GetComponentTransform().InverseTransformPosition(NeckTargetWorld);
-		bNeckTargetValid = true;
-	}
+	const FVector NeckTargetCS = LocalBodyComp->GetComponentTransform().InverseTransformPosition(NeckTargetWorld);
+	if (NeckTargetCS.ContainsNaN()) return;
 
 	// Save source hand positions before correction (for TwoBoneIK arm restore)
 	bool bHandTargetsValid = false;
@@ -313,12 +309,15 @@ void ULocalBodyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		}
 	}
 
+#if WITH_DEV_AUTOMATION_TESTS
+	LocalBodyProxy.TargetFrame = GFrameCounter;
+#endif
 	// Write base data to proxy
 	LocalBodyProxy.SpineLockData.bValid = true;
 	LocalBodyProxy.SpineLockData.YawDeltaDeg = ClampedYaw;
 	LocalBodyProxy.SpineLockData.NeckPitchDeg = NeckPitch;
 	LocalBodyProxy.SpineLockData.NeckTargetCS = NeckTargetCS;
-	LocalBodyProxy.SpineLockData.bNeckTargetValid = bNeckTargetValid;
+	LocalBodyProxy.SpineLockData.bNeckTargetValid = true;
 	LocalBodyProxy.SpineLockData.HandLTargetCS = HandLTargetCS;
 	LocalBodyProxy.SpineLockData.HandRTargetCS = HandRTargetCS;
 	LocalBodyProxy.SpineLockData.JointTargetLCS = JointTargetLCS;
@@ -356,11 +355,79 @@ void ULocalBodyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			Ctx.SourceSpine05World = SourceMesh->GetBoneTransform(Spine05Idx).GetLocation();
 			Ctx.bHasSourceSpine05 = true;
 		}
+		if (UpperChainMode == ELocalBodyUpperChainMode::AngleClamp)
+		{
+			// Match the two yaw nodes upstream of the downlook correction.
+			Ctx.CameraTransform.SetRotation(ControlRot.Quaternion());
+			const int32 Pivot = SourceMesh->GetBoneIndex(TEXT("spine_01"));
+			const int32 Middle = SourceMesh->GetBoneIndex(TEXT("spine_02"));
+			const int32 Root = SourceMesh->GetBoneIndex(TEXT("root"));
+			const int32 Left = SourceMesh->GetBoneIndex(TEXT("upperarm_l"));
+			const int32 Right = SourceMesh->GetBoneIndex(TEXT("upperarm_r"));
+			const int32 LeftClavicle = SourceMesh->GetBoneIndex(TEXT("clavicle_l"));
+			const int32 RightClavicle = SourceMesh->GetBoneIndex(TEXT("clavicle_r"));
+			if (Pivot != INDEX_NONE && Middle != INDEX_NONE && SourceMesh->GetComponentSpaceTransforms().IsValidIndex(Root)
+				&& Left != INDEX_NONE && Right != INDEX_NONE && LeftClavicle != INDEX_NONE && RightClavicle != INDEX_NONE)
+			{
+				Ctx.SourceRootCS = SourceMesh->GetComponentSpaceTransforms()[Root].GetLocation();
+				Ctx.ShouldersWorld[0] = {SourceMesh->GetBoneTransform(LeftClavicle).GetLocation(),
+					SourceMesh->GetBoneTransform(Left).GetLocation()};
+				Ctx.ShouldersWorld[1] = {SourceMesh->GetBoneTransform(RightClavicle).GetLocation(),
+					SourceMesh->GetBoneTransform(Right).GetLocation()};
+				Ctx.SourceSpine01World = SourceMesh->GetBoneTransform(Pivot).GetLocation();
+				Ctx.bHasSourceSpine01 = true;
+				if (!FMath::IsNearlyZero(ClampedYaw))
+				{
+					const FVector P = Ctx.SourceSpine01World;
+					const FVector Q = SourceMesh->GetBoneTransform(Middle).GetLocation();
+					const FQuat Lower = FRotator(0, ClampedYaw * LowerSpineYaw, 0).Quaternion();
+					const FQuat Both = FRotator(0, ClampedYaw * (LowerSpineYaw + MiddleSpineYaw), 0).Quaternion();
+					const FVector Base = P + Lower.RotateVector(Q - P);
+					for (auto& Shoulder : Ctx.ShouldersWorld)
+					{
+						Shoulder.Clavicle = Base + Both.RotateVector(Shoulder.Clavicle - Q);
+						Shoulder.UpperArm = Base + Both.RotateVector(Shoulder.UpperArm - Q);
+					}
+					Ctx.SourceSpine05World = Base + Both.RotateVector(Ctx.SourceSpine05World - Q);
+					Ctx.SourceNeckWorld = Base + Both.RotateVector(Ctx.SourceNeckWorld - Q);
+					Ctx.SourceHeadWorld = Base + Both.RotateVector(Ctx.SourceHeadWorld - Q);
+				}
+			}
+			Ctx.VerticalHalfFov = FProjectFirstPersonProjection::Resolve(*PawnOwner, *Camera).VerticalHalfFov;
+		}
 
 		const ACharacter* CharacterOwner = Cast<ACharacter>(Owner);
 		const UCharacterMovementComponent* MoveComp = CharacterOwner
 			? CharacterOwner->GetCharacterMovement()
 			: nullptr;
+#if WITH_DEV_AUTOMATION_TESTS
+		auto& Contact = LocalBodyProxy.SpineLockData;
+		Contact.StanceOffsetWorld = FVector::ZeroVector;
+		Contact.StanceSweeps = 0;
+		Contact.bStanceFailed = false;
+		Contact.StanceUs = 0.;
+#endif
+		if (CharacterOwner && UpperChainMode == ELocalBodyUpperChainMode::AngleClamp)
+		{
+			Ctx.FitTurn = [&](const FQuat& Turn)
+			{
+#if WITH_DEV_AUTOMATION_TESTS
+				const uint64 Start = FPlatformTime::Cycles64();
+#endif
+				const auto Fit = ProjectVisualStance::Fit(*SourceMesh, *CharacterOwner->GetCapsuleComponent(),
+					SourceMesh->GetComponentSpaceTransforms(), &Turn);
+				const FVector Shift = SourceMesh->GetComponentTransform().TransformVector(Fit.Offset);
+				if (!Fit.bResolved)
+					UE_LOG(LogProjectSkeletalCapabilities, Verbose, TEXT("Unresolved turned stance on %s"), *SourceMesh->GetName());
+#if WITH_DEV_AUTOMATION_TESTS
+				Contact.StanceOffsetWorld = Shift;
+				Contact.StanceSweeps = Fit.Sweeps;
+				Contact.bStanceFailed = !Fit.bResolved;
+				Contact.StanceUs = FPlatformTime::ToMilliseconds64(FPlatformTime::Cycles64() - Start) * 1000.;
+#endif
+				return Shift;
+			};
+		}
 		Ctx.HorizontalSpeed = CharacterOwner
 			? CharacterOwner->GetVelocity().Size2D()
 			: PawnOwner->GetVelocity().Size2D();
@@ -398,9 +465,17 @@ void ULocalBodyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	if (!bLoggedOnce && SourceMesh && Camera)
 	{
 		bLoggedOnce = true;
-		LocalBodyDebug::LogIdleNeckOffset(SourceMesh, Camera, ActorRot, NeckOffsetFromCamera);
+		LocalBodyDebug::LogInitialNeckOffset(SourceMesh, Camera, ActorRot, NeckOffsetFromCamera);
 	}
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+void ULocalBodyAnimInstance::NativePostEvaluateAnimation()
+{
+	Super::NativePostEvaluateAnimation();
+	LastEvaluation = GFrameCounter;
+}
+#endif
 
 FAnimInstanceProxy* ULocalBodyAnimInstance::CreateAnimInstanceProxy()
 {

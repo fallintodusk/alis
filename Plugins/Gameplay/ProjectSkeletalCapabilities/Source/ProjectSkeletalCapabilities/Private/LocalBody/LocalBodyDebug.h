@@ -27,8 +27,8 @@ namespace LocalBodyDebug
 		float UpperSpineGuardAlpha,
 		const FLocalBodyFilterState& FilterState);
 
-	// One-time idle neck offset diagnostic log.
-	void LogIdleNeckOffset(
+	// The first usable pose can already be in motion.
+	void LogInitialNeckOffset(
 		const USkeletalMeshComponent* SourceMesh,
 		const UCameraComponent* Camera,
 		const FRotator& ActorRotation,

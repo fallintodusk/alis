@@ -80,6 +80,9 @@ public:
 		FText* OutError = nullptr) = 0;
 	#endif
 
+	/** Build the visual layers of an existing network character from its replicated definition. */
+	virtual bool AssembleCharacterPresentation(class ACharacter* Character, FPrimaryAssetId ObjectId) = 0;
+
 	/** Return the provider-owned immutable definition identity used by generators. */
 	virtual bool GetDefinitionIdentity(
 		FPrimaryAssetId ObjectId,

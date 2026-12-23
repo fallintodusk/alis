@@ -25,6 +25,12 @@ public:
             FPrimaryAssetType(TEXT("CapabilityComponent")),
             TEXT("ProjectIntegrationTests"));
 
+        FString CaptureId;
+        if (FParse::Value(FCommandLine::Get(), TEXT("-CharacterCaptureRunId="), CaptureId))
+        {
+            UE_LOG(LogProjectIntegrationTestsPersistent, Display, TEXT("Character capture ready %s"), *CaptureId);
+        }
+
         FString Session;
         FGuid SessionId;
         if (!FParse::Value(FCommandLine::Get(), TEXT("-ProjectTestSession="), Session) ||

@@ -27,6 +27,9 @@
 #include "Interfaces/IAssemblyCapability.h"
 #include "Interfaces/IAssemblyViewConfigSource.h"
 #include "Interfaces/AssemblyTypes.h"
+#include "Interfaces/IDefinitionIdProvider.h"
+#include "ProjectServiceLocator.h"
+#include "Services/IObjectSpawnService.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -160,6 +163,35 @@ void ADefinitionCharacter::BeginPlay()
 	CreateInputAssets();
 	BindMovementSpeedAttribute();
 
+	// The initial actor bunch contains the definition host. Its dynamically
+	// constructed presentation meshes and animation adapters are client-local.
+	if (GetNetMode() == NM_Client && !HasAuthority())
+	{
+		auto* Host = FindComponentByInterface(UDefinitionIdProvider::StaticClass());
+		const auto Service = FProjectServiceLocator::Resolve<IObjectSpawnService>();
+		if (!Host || !Service || !Service->AssembleCharacterPresentation(this,
+			IDefinitionIdProvider::Execute_GetObjectDefinitionId(Host)))
+		{
+			UE_LOG(LogDefinitionCharacter, Error, TEXT("Client assembly failed for %s (host=%s service=%d)"),
+				*GetName(), *GetNameSafe(Host), Service.IsValid());
+		}
+	}
+	BindAssemblyView();
+}
+
+void ADefinitionCharacter::NotifyControllerChanged()
+{
+	// A runtime spawn can enter BeginPlay before its definition installs the assembly.
+	// Resolve the view before the local pose and interaction listeners use the pawn.
+	if (HasActorBegunPlay() && IsPlayerControlled())
+	{
+		BindAssemblyView();
+	}
+	Super::NotifyControllerChanged();
+}
+
+void ADefinitionCharacter::BindAssemblyView()
+{
 	// Resolve assembly interfaces independently -- lifecycle and data
 	// may live on different components in future implementations.
 	TArray<UActorComponent*> Components;
@@ -185,7 +217,7 @@ void ADefinitionCharacter::BeginPlay()
 		}
 	}
 
-	// If assembly already reached Ready before BeginPlay (unlikely but safe)
+	// Both initial play and possession can arrive after the Ready notification.
 	if (CachedAssemblyComponent.IsValid())
 	{
 		if (IAssemblyCapability* Assembly = Cast<IAssemblyCapability>(CachedAssemblyComponent.Get()))
@@ -380,24 +412,23 @@ void ADefinitionCharacter::ApplyViewConfig()
 
 		UE_LOG(LogDefinitionCharacter, Log,
 			TEXT("ApplyViewConfig: Camera created (definition has view section)"));
+	}
 
-		// Limit downward pitch to prevent seeing the neck/upper torso
-		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (PC->PlayerCameraManager)
 		{
-			if (PC->PlayerCameraManager)
-			{
-				PC->PlayerCameraManager->ViewPitchMin = -79.f;  // limit looking down
-				PC->PlayerCameraManager->ViewPitchMax = 80.f;   // limit looking up
-			}
+			PC->PlayerCameraManager->ViewPitchMin = -79.f;
+			PC->PlayerCameraManager->ViewPitchMax = 80.f;
 		}
 	}
 
-	if (!ViewConfig.RelativeOffset.IsNearlyZero())
+	if (!ViewConfig.RelativeOffset.IsNearlyZero() && !StandingViewOffset.Equals(ViewConfig.RelativeOffset))
 	{
-		FirstPersonCamera->SetRelativeLocation(ViewConfig.RelativeOffset);
-		UE_LOG(LogDefinitionCharacter, Log,
-			TEXT("ApplyViewConfig: Camera offset set to %s"),
-			*ViewConfig.RelativeOffset.ToString());
+		StandingViewOffset = ViewConfig.RelativeOffset;
+		ViewHalfHeight = 0.f;
+		UpdateStanceView(0.f, FVector::ZeroVector, FVector::ZeroVector);
+		OnCharacterMovementUpdated.AddUniqueDynamic(this, &ADefinitionCharacter::UpdateStanceView);
 	}
 }
 
@@ -542,10 +573,20 @@ void ADefinitionCharacter::ToggleWalk()
 	RefreshMovementSpeed();
 }
 
-void ADefinitionCharacter::StartCrouch()
+EProjectMovementGait ADefinitionCharacter::GetMovementGait() const
 {
-	if (bIsCrouched) { UnCrouch(); return; }
-	Crouch();
+	if (bIsCrouched) return EProjectMovementGait::Walk;
+	if (IsLocallyControlled())
+	{
+		if (bIsSprinting) return EProjectMovementGait::Sprint;
+		return bIsWalking ? EProjectMovementGait::Walk : EProjectMovementGait::Run;
+	}
+
+	// Simulated movement has velocity but no local input. Compare with this pawn's current caps.
+	const double Speed = GetVelocity().Size2D();
+	const float Multiplier = GetMovementSpeedMultiplier();
+	if (Speed > RunSpeed * Multiplier) return EProjectMovementGait::Sprint;
+	return Speed > 0. && Speed <= WalkSpeed * Multiplier ? EProjectMovementGait::Walk : EProjectMovementGait::Run;
 }
 
 void ADefinitionCharacter::RefreshMovementSpeed()

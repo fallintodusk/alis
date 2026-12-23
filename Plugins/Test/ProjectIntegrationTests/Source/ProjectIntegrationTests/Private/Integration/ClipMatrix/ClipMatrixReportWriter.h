@@ -3,6 +3,8 @@
 
 namespace ClipMatrixHelpers
 {
+	void WriteMotionFields(FJsonObject& Row, const FFrameSample& Sample);
+
 	// Serialize a single frame sample to a condensed JSON line.
 	FString SampleToJsonLine(
 		const FFrameSample& Sample,
@@ -15,7 +17,7 @@ namespace ClipMatrixHelpers
 		int32 ActivePhaseCount);
 
 	// Write artifact sidecar JSON file.
-	void WriteArtifactSidecar(
+	bool WriteArtifactSidecar(
 		const FArtifactReplayTarget& Target,
 		const TArray<FFrameSample>& AllSamples,
 		const FString& RunId,

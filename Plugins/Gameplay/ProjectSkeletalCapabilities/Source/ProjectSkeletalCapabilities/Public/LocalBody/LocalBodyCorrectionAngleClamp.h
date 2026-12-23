@@ -1,7 +1,4 @@
-// AngleClamp correction: reactive angle-based clamp.
-// Fires only when the upper chain forward angle exceeds a threshold.
-// Uses same ModifyBone nodes as TransitionGuard.
-
+// Fit the copied torso below the view while preserving arm directions.
 #pragma once
 
 #include "ILocalBodyCorrection.h"
@@ -13,23 +10,13 @@ struct FAngleClampSettings
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere) float MaxUpperChainForwardAngleDeg = 42.f;
-	UPROPERTY(EditAnywhere) float AngleHysteresisDeg = 5.f;
-	UPROPERTY(EditAnywhere) float MinUpperChainDropCm = 9.f;
-	UPROPERTY(EditAnywhere) float MaxUpperSpinePitchDeg = 20.f;
-	UPROPERTY(EditAnywhere) float MaxUpperSpineFollowCm = 45.f;
-};
-
-struct FAngleClampState
-{
-	bool bWasCorrectingLastFrame = false;
+	UPROPERTY(EditAnywhere, meta=(ClampMin="0", ClampMax="75")) float MaxTiltDeg = 75.f;
 };
 
 class FLocalBodyCorrectionAngleClamp : public ILocalBodyCorrection
 {
 public:
 	FAngleClampSettings Settings;
-	FAngleClampState State;
 
 	virtual void InitializeNodes(UAnimInstance* AnimInstance, FAnimNode_Base* InputNode) override;
 	virtual FAnimNode_Base* GetOutputNode() override;
@@ -38,8 +25,9 @@ public:
 	virtual void EvaluateGameThread(const FLocalBodyFrameContext& Context, FSpineLockData& OutData) override;
 
 private:
-	FAnimNode_ModifyBone Spine03Node;
-	FAnimNode_ModifyBone Spine04Node;
-	FAnimNode_ModifyBone Spine05Node;
-	FAnimNode_ModifyBone NeckLockNode;
+	FAnimNode_ModifyBone FacingNode;
+	FAnimNode_ModifyBone TorsoNode;
+	FAnimNode_ModifyBone ArmLeftNode;
+	FAnimNode_ModifyBone ArmRightNode;
+	FAnimNode_ModifyBone NeckNode;
 };

@@ -1,11 +1,12 @@
 # Layer Contract: Object Data Architecture
 
-One definition system. Capabilities for world interactions. Sections for other systems.
+[Object definitions](../README.md#data-driven-objects) compose meshes,
+runtime capabilities and data sections.
 
 ## Core Definitions
 
 - **ObjectDefinition** is the only definition type.
-- **Capabilities** = world interactions only.
+- **Capabilities** attach behavior to the actor or a specific mesh.
 - **Sections** = data for other systems.
 - **Item** = ObjectDefinition with `sections.item`.
 - **World pickup item** = Item + `Pickup` capability.
@@ -17,7 +18,9 @@ ObjectDefinition (JSON SOT)
   |
   +-- meshes[]           = visual representation
   |
-  +-- capabilities[]     = world interactions only
+  +-- capabilities[]     = runtime components
+  |     - SkeletalAssembly (lifecycle)
+  |     - MotionMatching (driver animation)
   |     - Pickup         (PickupTime, InitialQuantity)
   |     - Hinged         (OpenAngle, Speed, TargetMesh)
   |     - Lockable       (LockTag, DefaultLocked)
@@ -33,28 +36,87 @@ ObjectDefinition (JSON SOT)
 
 ## Skeletal Assembly Extensions
 
-Optional fields on `FObjectMeshEntry` for skeletal assembly:
+[Mesh schema](../Data/Schemas/object.schema.json) fields on `FObjectMeshEntry`
 
 | Field | Type | Default | Purpose |
 |-------|------|---------|---------|
-| `kind` | FName | auto-detect | Component type: `SkeletalMesh`, `StaticMesh` |
-| `role` | FName | none | Semantic role: `DriverBody`, `WorldBody`, `LocalBody`, `Head`, etc. |
+| `kind` | FName | auto-detect | Component type: `SkeletalMesh`, `StaticMesh`, `Groom` |
+| `role` | FName | none | Semantic role: `DriverBody`, `WorldBody`, `LocalBody`, `Head`. |
 | `visibility` | FName | default | `Hidden`, `OwnerOnly`, `SkipOwner` |
 
 **Validation:** if any mesh has `role`/`visibility` but no `SkeletalAssembly` capability, validation fails.
 
-**Spawn behavior with `SkeletalAssembly` capability:**
-1. Create mesh components (using kind, role, visibility)
-2. Attach SkeletalAssembly coordinator first (regardless of JSON order)
-3. Defer other skeletal capabilities until assembly reaches Ready
-4. Actor-scoped capabilities (not targeting assembly-managed meshes) activate immediately
+[ObjectSpawnUtility](../Source/ProjectObject/Private/Spawning/ObjectSpawnUtility.cpp)
+creates and attaches the meshes, processes the assembly provider first and
+passes it the view configuration. Capabilities targeting a role-tagged mesh
+are registered for [managed activation](../../../Systems/ProjectSkeletalAssembly/docs/architecture.md#assembly-component).
+Actor-scoped adapters handle readiness themselves.
 
 **Visibility-driven mesh setup** (only when visibility is explicitly set):
 - `AlwaysTickPoseAndRefreshBones` on skeletal meshes
-- `FirstPersonPrimitiveType=FirstPerson` for OwnerOnly meshes and Head role
+- `Hidden` suppresses rendering and shadow casting for the motion driver.
+- `OwnerOnly` uses `FirstPerson`. The owner sees the presentation copy.
+- `SkipOwner` on WorldBody and Head uses `WorldSpaceRepresentation` for
+  external views, the scene shadow and reflections that use the world representation.
+  Other SkipOwner meshes keep hidden shadows.
+  Head alone implies no special visibility. Meshes without an explicit
+  visibility policy retain engine defaults.
+- New fixed SkipOwner WorldBody and OwnerOnly LocalBody meshes use a skeletal
+  component with a pre-publication pose callback for the [gameplay adapter](../../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#world-presentation).
 - `NoCollision` profile (visual-only layers)
 
-**Empty-mesh creation:** entries with Kind/Role but no asset create empty skeletal mesh components for runtime-owned assembly layers.
+For a skeletal mesh populated at runtime, include the required `asset` key
+with an empty string and set `kind` to `SkeletalMesh`. A role alone cannot
+create the empty component.
+
+### Network character presentation
+
+The server replicates the definition host. Clients use its ID to build visual
+components on the existing pawn. The [spawn service](../Source/ProjectObject/Private/Services/ObjectSpawnServiceImpl.cpp)
+checks the definition and pawn class, requires an explicit View for this path
+and rejects a second assembly. It reuses the spawn builder for meshes with
+both role and visibility, SkeletalAssembly, MotionMatching and LocalFirstPerson.
+Triggers and gameplay capabilities stay on the original spawn path.
+
+[Client preflight](../Source/ProjectObject/Private/Spawning/ObjectSpawnPresentation.cpp)
+resolves explicit mesh, animation, material, binding and adapter dependencies
+before changing the pawn. An unset skeletal asset with an explicit kind is a
+runtime slot. Failure to load a configured path rejects the build. Only the
+hidden driver can reuse the unpopulated `CharacterMesh0` that Character
+Movement uses for network smoothing.
+
+Start the [assembly lifecycle](../../../Systems/ProjectSkeletalAssembly/docs/architecture.md#assembly-component)
+before the client adapters register. They can otherwise observe a premature
+Ready state during BeginPlay. Require one coordinator and one view provider,
+successful transitions and a final Ready state. On failure remove components
+added by this attempt and restore the existing driver. Clearing the mesh
+can leave its post-process instance alive in UE 5.9. After pending evaluation
+finishes, uninitialize and release the instance installed by the attempt.
+The [recovery test](../Source/ProjectObject/Private/Tests/ClientPresentationTest.cpp)
+retries on the same pawn and checks that every layer exists exactly once.
+
+The [presentation adapter](../../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#world-presentation)
+decides which pose runs locally. Check both players with
+[TwoClients](../../../../docs/testing/character_parity.md#network-and-reflection-checks).
+
+### Hero retargeting
+
+The [Hero definition](../Content/Human/Hero/Hero.json) selects
+`ABP_WorldBodyRetarget_Hero` for WorldBody. This child of the
+[shared retarget graph](../../ProjectAnimation/README.md#world-body-retargeting)
+binds the private `RTG_Hero` retargeter.
+
+- Match each `IK_Hero` leg chain to the driver's thigh-to-ankle chain.
+  Including the toe shifts the correspondence of joints during forward
+  kinematics (FK) and changes the shin bend.
+- Keep FK Chains active and Run IK Rig disabled. This profile has no
+  preceding foot-goal transfer to drive a second solve. Running it can
+  fold the rear knee below the ankle during crouch.
+
+[Asset inspection](../../../../scripts/ue/editor/blueprint/tests/inspect_retarget_assets.py)
+checks Hero and GrandPa bindings and applies the leg and operation checks
+only to Hero. Use the [crouch and turn matrix](../../../../docs/testing/character_parity.md#crouch-and-turn-matrix)
+to verify the resulting motion.
 
 ## What Makes Something an "Item"?
 
@@ -74,11 +136,12 @@ A **door** is an ObjectDefinition that:
 
 ---
 
-## Capabilities (World Interactions Only)
+## Capabilities
 
-**Location:** [ProjectObjectCapabilities](../../../Gameplay/ProjectObjectCapabilities/) module
-
-**Rule:** A capability answers: "What can the player DO to this object in the world?"
+The [shared registry](../../../Systems/ProjectSkeletalAssembly/docs/architecture.md#one-registry-model)
+resolves component IDs. Examples include the [skeletal adapters](../../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#adapters)
+and [object interactions](../../../Gameplay/ProjectObjectCapabilities/README.md).
+Keep properties specific to the behavior each component implements.
 
 | Capability | Properties | Purpose |
 |------------|------------|---------|
@@ -88,12 +151,8 @@ A **door** is an ObjectDefinition that:
 | `Lockable` | LockTag, DefaultLocked | Can be locked/unlocked |
 | `Sliding` | OpenOffset, Speed, TargetMesh | Slides open/closed |
 
-**Hard contract:** Capability properties MUST be world-interaction fields.
+Generation, spawn and reapply share the same validation rules.
 
-Capability identity and properties have one validation/application contract:
-
-- provider modules self-register generically; consumers do not hard-code provider names
-- `FCapabilityRegistry` is the single identity authority
 - `FObjectCapabilityPropertyResolver` resolves reflected properties and imports values
 - generation rejects unknown capabilities, unknown properties, and invalid values before saving
 - spawn and definition reapply return failure for the same defects
@@ -181,7 +240,7 @@ ProjectObject (ObjectDefinition, sections)
     |
     v
 ProjectObjectCapabilities (Pickup, Hinged, Lockable)
-  - world interactions only
+  - interaction state
   - NO GAS references
 
 ================================

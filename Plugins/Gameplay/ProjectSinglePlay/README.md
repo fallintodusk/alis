@@ -1,149 +1,53 @@
 # ProjectSinglePlay
 
-Single-player gameplay plugin for ALIS.
-
-Acts as a thin, data-driven orchestrator for single-player sessions:
-- Consolidates UE gameplay classes (GameMode, PlayerController, Pawn).
-- Composes game-layer features (combat, dialogue, inventory, etc.) via soft references.
-- Stays world-agnostic and experience-driven.
-
-Plugin modules:
-- `ProjectSinglePlay` - runtime, server-safe orchestrator.
-- `ProjectSinglePlayClient` - client-only input + UI bindings.
-  - Module type: `ClientOnlyNoCommandlet` (excluded from server builds).
-
-Scenario selection, ownership, lifecycle, and packaged acceptance are defined
-in [docs/scenario_orchestration.md](docs/scenario_orchestration.md).
-
-
 ## 1. Purpose
 
-- Consolidator for single-player gameplay (UE layer + game layer).
-- Single place where the **single-player mode** is defined and wired to systems and features.
-- Does not own content or specific mechanics - only policy, config, and orchestration.
+[Gameplay](../README.md) plugin for single-player sessions.
+[ASinglePlayerGameMode](Source/ProjectSinglePlay/Public/SinglePlayerGameMode.h)
+derives from Unreal's `AGameModeBase`. It selects a mode, spawns the
+[definition-driven pawn](#85-character-definition-selection) and initializes
+features.
 
+Scenario selection, ownership, lifecycle, and packaged acceptance are defined
+in the [scenario guide](docs/scenario_orchestration.md).
 
 ## 2. Position in ALIS architecture
 
-Layer in the client container:
-
-- **Foundation tier**
-  - `ProjectCore` - service locator, base interfaces, common utilities.
-- **Systems tier**
-  - `ProjectLoading` - loading pipeline, IoStore mounting, phases.
-  - `ProjectGameplay` - base GameMode/PlayerController/Pawn classes.
-- **Gameplay tier**
-  - `ProjectSinglePlay` - single-player orchestrator (runtime).
-  - `ProjectSinglePlayClient` - client-only PlayerController + UI/input glue.
-  - `ProjectOnlinePlay` - online / multiplayer equivalent.
-- **World tier**
-  - World plugins (for example `City17`) that hold World Partition maps and world-specific content.
-
-Key relationships:
-
-- Worlds (for example City17) **do not own mechanics**.
-  - They either:
-    - Declare `SinglePlayerGameMode` from this plugin in World Settings, or
-    - Remain GameMode-agnostic and let travel URL choose the mode.
-- `ProjectSinglePlay`:
-  - Owns single-player experience configuration via `FSinglePlayModeConfig`.
-  - Uses soft references to load feature plugins at runtime.
-  - Mode definitions in `SinglePlayModeDefaults.cpp` (agent-editable C++).
-
-Note: The "experience" concept lives **inside Gameplay plugins** (like this one), not as a separate project-level domain.
-
+World settings or the [travel URL](#71-travel-example-world-stays-agnostic)
+select the game mode. [Mode configuration](#8-modeconfig---pure-c-registry-agent-editable)
+controls the session. Character selection and [traversal](#86-traversal-selection)
+are independent options.
 
 ## 3. Activation strategy
 
-- **OnDemand**:
-  - Lazy-loaded only when a single-player game session is starting.
-  - Not part of boot UI or initial launcher flow.
-- Required by gameplay worlds (for example City17) when running in single-player mode.
-- Loaded via Orchestrator:
-  - Orchestrator ensures the plugin is loaded before travel.
-  - World can remain **agnostic** of this plugin if GameMode is specified at travel time.
-
-This aligns with the general OnDemand activation patterns defined in `Plugins/Boot/Orchestrator/README.md`.
-
+The [project](../../../Alis.uproject) enables the plugin. The
+[descriptor](ProjectSinglePlay.uplugin) defines module loading phases and
+client restrictions. See [Orchestrator](../../Boot/Orchestrator/README.md)
+for installed plugin activation.
 
 ## 4. Responsibilities
 
-**Thin orchestrator - two layers (policy + config, no mechanics):**
-
-- **UE layer**
-  - GameMode and mode config live in `ProjectSinglePlay`.
-  - PlayerController and UI/input bindings live in `ProjectSinglePlayClient`.
-  - Selected via data-driven `FSinglePlayModeConfig` (soft references).
-- **Game layer**
-  - Combat, dialogue, inventory, and other features.
-  - Activated via soft references (no hard plugin dependencies).
-
-Concrete responsibilities:
-
-- Provide the **SinglePlayerGameMode** class (AGameMode-based).
-- Manage single-player game state and match flow:
-  - Session start, respawn, pause/resume, exit.
-- Orchestrate game-layer features:
-  - Consolidate feature packs such as ProjectCombat, ProjectDialogue, ProjectInventory.
-  - Attach feature components to the spawned pawn (and/or PlayerState, GameState) based on `ModeConfig`.
-- Own experience configuration for single-player:
-  - Mode presets (Beginner, Medium, Hardcore).
-  - Difficulty settings, feature toggles, spawn rules.
-  - Character definition is a separate concern: runtime uses `DefinitionCharacter`, selected by `?CharacterDefinition=Hero` (Hero is the default).
-- Keep rules **deterministic and world-agnostic**:
-  - Generic single-player rules (movement, health, stamina, etc.) live here or in feature plugins, not in world plugins.
-
+The runtime module handles selection, spawn and possession. It initializes
+features through [ProjectFeature](../../Features/ProjectFeature/README.md).
+`ProjectSinglePlayClient` supplies the controller and UI bindings.
 
 ## 5. Non-responsibilities
 
-ProjectSinglePlay explicitly does **not**:
-
-- Implement multiplayer/networking logic (that belongs to `ProjectOnlinePlay`).
-- Implement concrete mechanics (combat formulas, dialogue trees, inventory logic):
-  - Those live in feature plugins (ProjectCombat, ProjectDialogue, ProjectInventory, etc.).
-- Own client UI/input code inside the runtime module:
-  - That is isolated in `ProjectSinglePlayClient`.
-- Own world composition:
-  - Worlds (for example City17) depend on this GameMode or travel URL, not the other way around.
-- Control World Partition or tile layout:
-  - That is defined in the world plugins and Worlds README.
-
+Features own their mechanics and attach their components.
+[ProjectCharacter](../ProjectCharacter/README.md)
+owns Hero's input, movement and view. [World plugins](../../World/README.md)
+own map content and partition layout.
 
 ## 6. Dependencies
 
-Runtime module (`ProjectSinglePlay`) hard dependencies:
-
-- `ProjectCore`
-  - For common utilities and base types.
-- `ProjectGameplay`
-  - For base GameMode and PlayerController classes (if shared base exists).
-- `ProjectFeature`
-  - For feature registry and initialization flow.
-
-Client module (`ProjectSinglePlayClient`) hard dependencies:
-- `ProjectUI`, `ProjectVitalsUI`, `ProjectInventoryUI`
-  - UI viewmodels and panel bindings.
-- `EnhancedInput`
-  - Client input mapping and actions.
-- `ProjectSinglePlay`
-  - Shared types and logging.
-
-Soft dependencies:
-
-- **No hard compile-time dependencies** on feature plugins:
-  - ProjectCombat, ProjectDialogue, ProjectInventory, etc.
-  - They are loaded via soft references in `FModeConfig`.
-
-General rule:
-
-- `ProjectSinglePlay` depends only on the **core systems**.
-- `ProjectSinglePlayClient` depends on UI and input systems.
-- Features depend on ProjectSinglePlay's contracts (GameMode and ModeConfig), not the reverse.
-
+The [runtime](Source/ProjectSinglePlay/ProjectSinglePlay.Build.cs) and
+[client](Source/ProjectSinglePlayClient/ProjectSinglePlayClient.Build.cs)
+module rules define build dependencies. The runtime declares
+[ProjectGameplay](../ProjectGameplay/README.md) as a module dependency.
 
 ## 7. Mode lifecycle (URL-based selection)
 
-Single-player mode is chosen through URL options and a data-driven `FModeConfig` structure.
+Single-player mode is chosen through URL options and a data-driven `FSinglePlayModeConfig` structure.
 
 ### 7.1. Travel example (world stays agnostic)
 
@@ -186,71 +90,18 @@ City17?game=/Script/ProjectSinglePlay.SinglePlayerGameMode?Mode=Medium  <- game=
 
 ### 7.2. GameMode lifecycle hooks
 
-#### InitGame (parse options, load config)
+[SinglePlayerGameMode](Source/ProjectSinglePlay/Private/SinglePlayerGameMode.cpp)
+coordinates startup in both map loads and running worlds.
 
-```cpp
-void ASinglePlayerGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
-{
-    Super::InitGame(MapName, Options, ErrorMessage);
+1. `InitGame` resolves the mode, character, traversal and scenario options.
+2. `HandleStartingNewPlayer_Implementation` defers an unpossessed player's
+   start until world BeginPlay when partition streaming requires it. After
+   Unreal starts the player, `InitializePlayerPawn` handles pawn setup.
+3. `BeginPlay` verifies features. This check can precede a deferred spawn.
 
-    // Parse URL options (Mode=Medium, CharacterDefinition=Hero)
-    FString ModeParam = UGameplayStatics::ParseOption(Options, TEXT("Mode"));
-    FString CharacterDefinitionParam = UGameplayStatics::ParseOption(Options, TEXT("CharacterDefinition"));
-
-    // Load ModeConfig struct (defines UE layer + features)
-    ModeConfig = LoadModeConfig(ModeParam);
-
-    // Resolve the character definition separately from gameplay mode
-    LoadCharacterSelection(CharacterDefinitionParam);
-
-    // Apply the controller class from mode config. Pawn spawning remains
-    // definition-driven and independent from gameplay mode.
-    PlayerControllerClass = ModeConfig.PlayerControllerClass.LoadSynchronous();
-}
-```
-
-#### HandleStartingNewPlayer (attach feature components)
-
-Note: Feature components are attached in `HandleStartingNewPlayer`, not `PostLogin`.
-Pawn typically doesn't exist yet in `PostLogin` - it's spawned later.
-
-```cpp
-void ASinglePlayerGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
-{
-    Super::HandleStartingNewPlayer_Implementation(NewPlayer);
-
-    APawn* Pawn = NewPlayer->GetPawn();
-    if (Pawn && Pawn->HasAuthority())
-    {
-        // Initialize features via FFeatureRegistry (features attach own components)
-        InitializeFeatures(Pawn);
-    }
-}
-
-void ASinglePlayerGameMode::InitializeFeatures(APawn* Pawn)
-{
-    // GameMode controls ORDER, TIMING, SELECTION
-    // Features own WHAT to attach and HOW to configure
-    for (const FName& FeatureName : ModeConfig.FeatureNames)
-    {
-        FString ConfigJson = ModeConfig.FeatureConfigs.FindRef(FeatureName);
-        FFeatureInitContext Context(GetWorld(), this, Pawn, ModeConfig.ModeName, ConfigJson);
-        FFeatureRegistry::InitializeFeature(FeatureName, Context);
-    }
-}
-```
-
-#### BeginPlay (safety net)
-
-```cpp
-void ASinglePlayerGameMode::BeginPlay()
-{
-    Super::BeginPlay();
-
-    // Verify all required features loaded
-    // Log warnings if components missing (idempotent check)
-}
-```
+See [character selection](#85-character-definition-selection) for spawn
+validation and [camera binding](../ProjectCharacter/docs/design.md#first-person-eye)
+for possession after assembly.
 
 ## 8. ModeConfig - Pure C++ Registry (Agent-Editable)
 
@@ -258,43 +109,13 @@ Mode configurations are defined in pure C++ for full agent editability (no UAsse
 
 ### 8.1. FSinglePlayModeConfig struct
 
-```cpp
-USTRUCT(BlueprintType)
-struct FSinglePlayModeConfig
-{
-    GENERATED_BODY()
-
-    FName ModeName;                                    // Mode identifier
-    TSoftClassPtr<APlayerController> PlayerControllerClass;  // Controller class (soft ref)
-    TArray<FName> RequiredFeaturePlugins;              // Plugin names for Orchestrator to load
-    TArray<FName> FeatureNames;                        // Features to init via FFeatureRegistry
-    TMap<FName, FString> FeatureConfigs;               // Per-feature JSON config
-};
-```
+[Mode fields](Source/ProjectSinglePlay/Public/SinglePlayModeConfig.h)
+describe the controller and features. The character definition selects the pawn.
 
 ### 8.2. Defining modes (SinglePlayModeDefaults.cpp)
 
-Agents edit `Source/ProjectSinglePlay/Private/SinglePlayModeDefaults.cpp` to add/modify modes:
-
-```cpp
-DEFINE_SINGLEPLAY_MODE(Medium)
-{
-    Config.ModeName = FName(TEXT("Medium"));
-    Config.PlayerControllerClass = TSoftClassPtr<APlayerController>(
-        FSoftClassPath(TEXT("/Script/ProjectSinglePlayClient.SinglePlayController")));
-    Config.FeatureConfigs.Add(FName(TEXT("Difficulty")), TEXT("{\"level\":\"normal\",\"damageMultiplier\":1.0}"));
-}
-
-DEFINE_SINGLEPLAY_MODE(Hardcore)
-{
-    Config.ModeName = FName(TEXT("Hardcore"));
-    Config.PlayerControllerClass = TSoftClassPtr<APlayerController>(
-        FSoftClassPath(TEXT("/Script/ProjectSinglePlayClient.SinglePlayController")));
-    Config.FeatureConfigs.Add(FName(TEXT("Difficulty")), TEXT("{\"level\":\"hard\",\"damageMultiplier\":2.0}"));
-}
-```
-
-Note: In server-only builds, the class path may not resolve. The GameMode keeps its default PlayerControllerClass.
+[Mode defaults](Source/ProjectSinglePlay/Private/SinglePlayModeDefaults.cpp)
+contain the registered presets and their controller class paths.
 
 ### 8.3. Adding a new mode
 
@@ -318,9 +139,10 @@ TArray<FName> AllModes = FSinglePlayModeRegistry::GetAllModeNames();
 
 ### 8.5. Character definition selection
 
-Character selection is separate from gameplay mode:
+[Spawn code](Source/ProjectSinglePlay/Private/SinglePlayerGameModeSpawn.cpp)
+uses the selected ObjectDefinition. Hero supplies the
+[definition-driven character](../ProjectCharacter/docs/design.md#definition-driven-character-system-skeletal-assembly-framework).
 
-- Spawn is definition-driven through `DefinitionCharacter`
 - `?CharacterDefinition=Hero` selects an ObjectDefinition by name
 - `?CharacterDefinition=ObjectDefinition:Hero` accepts the full primary asset ID
 - Omitting the option selects `ObjectDefinition:Hero`
@@ -504,9 +326,3 @@ ProjectSinglePlay invariants:
 * Mode configuration for single-player is defined in `FSinglePlayModeConfig` and its data sources, not scattered across code.
 
 Any change that breaks these invariants should be treated as an architectural change and documented explicitly (for example in an ADR).
-
-## 12. Related docs
-
-* `Plugins/Boot/Orchestrator/README.md` - OnDemand plugin activation patterns.
-* `Plugins/Worlds/.../README.md` - World tiling, World Partition, and data layer design.
-* `TODO.md` in this plugin - concrete implementation tasks and backlog.

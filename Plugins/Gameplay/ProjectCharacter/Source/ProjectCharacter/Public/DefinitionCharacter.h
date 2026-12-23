@@ -8,6 +8,7 @@
 #include "GameFramework/Character.h"
 #include "AbilitySystemInterface.h"
 #include "GameplayTagAssetInterface.h"
+#include "Interfaces/IMovementGaitSource.h"
 #include "DefinitionCharacter.generated.h"
 
 class UCameraComponent;
@@ -39,7 +40,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogDefinitionCharacter, Log, All);
  * via OnAssemblyStateChanged delegate.
  */
 UCLASS(config = Game)
-class PROJECTCHARACTER_API ADefinitionCharacter : public ACharacter, public IAbilitySystemInterface, public IGameplayTagAssetInterface
+class PROJECTCHARACTER_API ADefinitionCharacter : public ACharacter, public IAbilitySystemInterface, public IGameplayTagAssetInterface, public IMovementGaitSource
 {
 	GENERATED_BODY()
 
@@ -118,6 +119,9 @@ class PROJECTCHARACTER_API ADefinitionCharacter : public ACharacter, public IAbi
 public:
 	ADefinitionCharacter();
 
+	virtual EProjectMovementGait GetMovementGait() const override;
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+
 	// IAbilitySystemInterface
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
@@ -128,10 +132,15 @@ public:
 
 	FORCEINLINE UCameraComponent* GetFirstPersonCamera() const { return FirstPersonCamera; }
 
+#if WITH_DEV_AUTOMATION_TESTS
+	uint64 LastStanceSweepHitFrame = 0;
+#endif
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void PostInitializeComponents() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void NotifyControllerChanged() override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
 	virtual void PawnClientRestart() override;
@@ -152,7 +161,6 @@ private:
 	void StartSprint();
 	void StopSprint();
 	void ToggleWalk();
-	void StartCrouch();
 	void RefreshMovementSpeed();
 	void ApplyFlightBoost(bool bEnable);
 	float GetMovementSpeedMultiplier() const;
@@ -166,8 +174,20 @@ private:
 	void RevokeStartupAbilitySets();
 
 	// Assembly lifecycle (via ProjectCore interfaces)
+	void BindAssemblyView();
 	void OnAssemblyStateChanged(EAssemblyState NewState);
 	void ApplyViewConfig();
+
+	// Keep the authored standing reference independent of the current capsule.
+	FVector StandingViewOffset = FVector::ZeroVector;
+	FVector FittedViewOffset = FVector::ZeroVector;
+	float ViewHalfHeight = 0.f;
+	float EyeTravelSpeed = 0.f;
+	float EyeHeight = 0.f;
+	float NearPlaneScale = 1.f;
+
+	UFUNCTION()
+	void UpdateStanceView(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
 
 	/** Cached lifecycle provider for delegate unbinding. */
 	TWeakObjectPtr<UActorComponent> CachedAssemblyComponent;

@@ -5,6 +5,21 @@ the area; add an entry after fixing a non-trivial bug.
 
 Format: Symptom / Root cause / Fix / File / Regression test.
 
+## An external camera at the eye can show the world head
+
+**Symptom.** A packaged downlook shows the back of the head at the correct eye position.
+
+**Root cause.** A scene capture has its own view actor. It sees the complete
+world character even when its transform matches the player camera.
+
+**Fix.** Use the [fixed-view gate](../Source/ProjectWorld/Private/Presentation/ProjectWorldFixedViewGate.cpp)
+with `-PlayerViewport` to read the possessed view at the end of drawing. Keep
+the scene capture for world fixtures and isolated base color.
+
+**Regression.** `Project.World.Presentation.FixedViewContract` rejects isolated
+base color in the player viewport. Compare the [packaged owner view](../../../../docs/testing/character_parity.md#packaged-owner-view)
+with the scene capture at the same eye.
+
 ## An earlier Terrain audit can look current
 
 **Symptom.** Repeating Apply for the same map and input can find an accepted

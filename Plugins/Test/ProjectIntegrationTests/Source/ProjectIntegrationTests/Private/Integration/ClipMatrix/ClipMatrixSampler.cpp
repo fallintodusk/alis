@@ -2,6 +2,8 @@
 // License terms: see repository root LICENSE.
 // Extracted from FirstPersonClipMatrixTest: CollectSample and BuildPhaseSummary.
 #include "ClipMatrixSampler.h"
+#include "ClipMatrixMotion.h"
+#include "ClipMatrixPose.h"
 #include "ClipMatrixHelpers.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -46,13 +48,52 @@ FFrameSample CollectSample(
 	S.ActorRotation = Character->GetActorRotation();
 	S.ActorForward = S.ActorRotation.Vector();
 	S.CameraActorZ = S.CameraWorldPos.Z - Character->GetActorLocation().Z;
+	S.ExpectedEye = Character->GetActorTransform().TransformPosition(ExpectedCameraRelativeOffset);
 	S.ExpectedCameraActorZ = ExpectedCameraRelativeOffset.Z;
 	S.CameraActorZError = S.CameraActorZ - S.ExpectedCameraActorZ;
-	S.Speed = Character->GetVelocity().Size();
+	S.Velocity = Character->GetVelocity();
+	S.Speed = S.Velocity.Size();
+	S.bGrounded = Character->GetCharacterMovement()->IsMovingOnGround();
 	S.bIsFalling = Character->GetCharacterMovement()->IsFalling();
 	S.bIsCrouched = Character->bIsCrouched;
 	S.CopyPoseSourceName = GetCopyPoseSourceName(OwnerMesh);
-	USkeletalMeshComponent* SourceMesh = FindMeshByName(Character, S.CopyPoseSourceName);
+	USkeletalMeshComponent* SourceMesh = BoundSource(OwnerMesh);
+	if (Camera && PC && HasPoseInputs(Character, OwnerMesh))
+	{
+		auto* Anim = CastChecked<ULocalBodyAnimInstance>(OwnerMesh->GetAnimInstance());
+		const auto& Proxy = Anim->GetPoseDiagnostics();
+		S.ArmPose = CollectArmPose(SourceMesh, OwnerMesh);
+		RecordMotionSelection(*S.ArmPose, Character->GetMesh(), SourceMesh);
+		S.Mode = int32(Anim->GetBoundMode());
+		S.TargetFrame = Proxy.ConsumedFrame;
+		S.CopyFrame = Proxy.CopyFrame;
+		S.EvalFrame = Anim->LastEvaluation;
+		S.InitFrame = Anim->LastInitialization;
+		S.SourceRevision = Proxy.SourceRevision;
+		S.FinalRevision = SourceMesh->GetBoneTransformRevisionNumber();
+		S.ConsumedCS = Proxy.Consumed.NeckTargetCS;
+		S.ConsumedWorld = OwnerMesh->GetComponentTransform().TransformPosition(S.ConsumedCS);
+		S.bTargetValid = Proxy.Consumed.bNeckTargetValid;
+		S.bHandsValid = Proxy.Consumed.bHandTargetsValid;
+		// In the spine frame a rigid torso turn leaves the neck attachment fixed.
+		auto Attachment = [](USkeletalMeshComponent* Mesh)
+		{
+			const FTransform Spine = Mesh->GetSocketTransform(TEXT("spine_05"));
+			return Spine.InverseTransformPositionNoScale(Mesh->GetSocketLocation(TEXT("neck_01")));
+		};
+		S.UpperAttachmentErrorCm = FVector::Dist(Attachment(SourceMesh), Attachment(OwnerMesh));
+		S.BodyClearanceCm = FMath::Min3(
+			FVector::Dist(S.CameraWorldPos, OwnerMesh->GetSocketLocation(TEXT("spine_05"))),
+			FVector::Dist(S.CameraWorldPos, OwnerMesh->GetSocketLocation(TEXT("upperarm_l"))),
+			FVector::Dist(S.CameraWorldPos, OwnerMesh->GetSocketLocation(TEXT("upperarm_r"))));
+		const bool bProjected = CollectViewClearance(PC, OwnerMesh, S.CameraWorldPos, S.OpeningBottomGapCm);
+		if (bProjected) S.ArmPose->SetNumberField(TEXT("openingBottomGapCm"), S.OpeningBottomGapCm);
+		S.ArmPose->SetNumberField(TEXT("upperAttachmentErrorCm"), S.UpperAttachmentErrorCm);
+		S.bValidPose = bProjected && Proxy.Consumed.bValid && S.bTargetValid && S.bHandsValid
+			&& S.HasCurrentEvaluation() && S.EvalFrame > S.InitFrame && S.TargetFrame == S.CopyFrame
+			&& S.ExpectedEye.Equals(S.CameraWorldPos, 0.1)
+			&& S.ConsumedWorld.Equals(S.ExpectedEye + S.ActorRotation.RotateVector(NeckOffsetFromCamera), 0.1);
+	}
 
 	// Bone intrusion check
 	if (OwnerMesh && OwnerMesh->GetSkeletalMeshAsset() && Camera)
@@ -61,6 +102,7 @@ FFrameSample CollectSample(
 		const bool bEvaluateDownlookMetrics =
 			(RequestedPitchDeg <= -60.0f) || (S.CameraDownDot >= 0.85f);
 
+		S.bDownlook = bEvaluateDownlookMetrics;
 		bool bHasSpine05 = false;
 		bool bHasSpine03 = false;
 		bool bHasClavicleL = false;
@@ -180,8 +222,7 @@ FFrameSample CollectSample(
 		if (SourceMesh && SourceMesh->GetSkeletalMeshAsset())
 		{
 			const FVector DesiredNeckWorld =
-				S.CameraWorldPos +
-				Character->GetActorRotation().RotateVector(NeckOffsetFromCamera);
+				S.ExpectedEye + Character->GetActorRotation().RotateVector(NeckOffsetFromCamera);
 			S.DesiredNeckWorld = DesiredNeckWorld;
 			S.DesiredNeckCameraLocal = CameraTransform.InverseTransformPosition(DesiredNeckWorld);
 			const int32 SourceHeadIdx = SourceMesh->GetBoneIndex(FName(TEXT("head")));
@@ -275,29 +316,15 @@ FFrameSample CollectSample(
 			}
 		}
 
-		// Line trace from camera forward toward the body.
-		// Instead of tracing against the mesh (which has no collision),
-		// check if any tracked bone's SPHERE (neck hole area) intersects
-		// with the camera forward ray. This is equivalent to: "does the
-		// camera see the neck hole area?"
-		//
-		// For each tracked bone, test if the camera forward ray passes
-		// within BoneSphereRadius of the bone center. That means the
-		// player is looking directly at (or through) that bone area.
-		// spine_05 sphere must be large enough to cover the entire neck hole
-		// opening, not just the bone center. The hole extends ~20cm beyond
-		// the bone in all directions (shoulder width / 2).
+		// These bone spheres are conservative proximity probes. A hit can also
+		// occur on a normal exterior view. Compare the projected opening
+		// and the paired image before diagnosing a visible cut edge.
 		static constexpr float NeckStumpSphereRadius = 25.f;
 		static constexpr float BodySphereRadius = 8.f;
 
 		const FVector RayOrigin = S.CameraWorldPos;
 		const FVector RayDir = Camera->GetForwardVector();
 
-		// Ray-sphere check against the OWNER-VISIBLE mesh (LocalBody),
-		// not the source mesh. This is what the player actually sees.
-		// Hidden bones (head, neck_01) are scaled to zero so their
-		// positions collapse -- the ray won't hit them. spine_05 is
-		// the last visible bone and the one our fix rotates.
 		if (OwnerMesh && OwnerMesh->GetSkeletalMeshAsset())
 		{
 			for (int32 i = 0; i < NumTrackedBones; ++i)
@@ -398,6 +425,8 @@ FPhaseSummary BuildPhaseSummary(
 	FPhaseSummary Sum;
 	Sum.Name = Phase.Name;
 
+	bool bAngleClamp = true;
+	bool bReachedMotion = false;
 	int32 ConsecutiveRun = 0;
 	int32 MaxRun = 0;
 
@@ -405,6 +434,9 @@ FPhaseSummary BuildPhaseSummary(
 	{
 		if (S.PhaseIndex != PhaseIdx) continue;
 		++Sum.SampleCount;
+		if (!S.PassesOwnerFit()) ++Sum.FitFailures;
+		bAngleClamp &= S.Mode == int32(ELocalBodyUpperChainMode::AngleClamp);
+		bReachedMotion |= MatchesClipMotion(S, Phase);
 		Sum.ExpectedCameraActorZ = S.ExpectedCameraActorZ;
 		Sum.MinCameraActorZ = FMath::Min(Sum.MinCameraActorZ, S.CameraActorZ);
 		Sum.MaxCameraActorZ = FMath::Max(Sum.MaxCameraActorZ, S.CameraActorZ);
@@ -655,8 +687,8 @@ FPhaseSummary BuildPhaseSummary(
 		}
 	}
 
-	// Fail if EITHER bone intrusion OR camera ray hits body
-	Sum.bFailed = (MaxRun >= ConsecutiveFailThreshold)
+	// Preserve the independent source, corrected-chain and proximity thresholds.
+	Sum.bProxyFailed = (MaxRun >= ConsecutiveFailThreshold)
 		|| (RayMaxRun >= ConsecutiveFailThreshold)
 		|| (ProxyMaxRun >= ConsecutiveFailThreshold)
 		|| (CapsuleInsideMaxRun >= ConsecutiveFailThreshold)
@@ -666,6 +698,12 @@ FPhaseSummary BuildPhaseSummary(
 		|| (CorrectedChainMaxRun >= ConsecutiveFailThreshold)
 		|| (CorrectedFoldMaxRun >= ConsecutiveFailThreshold);
 
+	if (Phase.Name.Contains(TEXT("JumpLand")))
+	{
+		bReachedMotion &= HasClipLanding(AllSamples, PhaseIdx, ActivePhases);
+	}
+	Sum.bReachedMotion = bReachedMotion;
+	Sum.bFailed = !bReachedMotion || Sum.FitFailures || (!bAngleClamp && Sum.bProxyFailed);
 	return Sum;
 }
 

@@ -24,6 +24,7 @@ public class ProjectIntegrationTests : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new[]
 		{
+			"PoseSearch",
 			"GameplayAbilities",   // UAbilitySystemComponent for ASC-backed vitals tests
 			"ProjectGAS",          // AttributeSet classes used by vitals ASC fixture tests
 			"ProjectUI",            // Widgets, ProjectUIThemeManager.h

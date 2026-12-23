@@ -5,14 +5,39 @@
 #include "Serialization/JsonReader.h"
 #include "Misc/FileHelper.h"
 
+void ClipMatrixHelpers::WriteMotionFields(FJsonObject& Row, const FFrameSample& S)
+{
+	Row.SetNumberField(TEXT("frame"), static_cast<double>(S.FrameNumber));
+	Row.SetNumberField(TEXT("velocityX"), S.Velocity.X);
+	Row.SetNumberField(TEXT("velocityY"), S.Velocity.Y);
+	Row.SetNumberField(TEXT("velocityZ"), S.Velocity.Z);
+	Row.SetBoolField(TEXT("grounded"), S.bGrounded);
+	Row.SetBoolField(TEXT("falling"), S.bIsFalling);
+}
+
 FString ClipMatrixHelpers::SampleToJsonLine(
 	const FFrameSample& S,
 	const FClipPhase* ActivePhases,
 	int32 ActivePhaseCount)
 {
 	TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-	Row->SetNumberField(TEXT("frame"), static_cast<double>(S.FrameNumber));
+	WriteMotionFields(*Row, S);
 	Row->SetNumberField(TEXT("phase"), S.PhaseIndex);
+	if (S.ArmPose) Row->Values.Append(S.ArmPose->Values);
+	Row->SetBoolField(TEXT("validPose"), S.bValidPose);
+	Row->SetBoolField(TEXT("targetValid"), S.bTargetValid);
+	Row->SetBoolField(TEXT("handsValid"), S.bHandsValid);
+	Row->SetBoolField(TEXT("downlookEligible"), S.bDownlook);
+	Row->SetNumberField(TEXT("evaluatedMode"), S.Mode);
+	Row->SetNumberField(TEXT("initFrame"), S.InitFrame);
+	Row->SetNumberField(TEXT("targetFrame"), S.TargetFrame);
+	Row->SetNumberField(TEXT("copyFrame"), S.CopyFrame);
+	Row->SetNumberField(TEXT("evalFrame"), S.EvalFrame);
+	Row->SetNumberField(TEXT("sourceRevision"), S.SourceRevision);
+	Row->SetNumberField(TEXT("finalRevision"), S.FinalRevision);
+	Row->SetStringField(TEXT("expectedEye"), S.ExpectedEye.ToString());
+	Row->SetStringField(TEXT("consumedTargetCS"), S.ConsumedCS.ToString());
+	Row->SetStringField(TEXT("consumedTargetWorld"), S.ConsumedWorld.ToString());
 	Row->SetStringField(TEXT("phaseName"),
 		S.PhaseIndex >= 0 && S.PhaseIndex < ActivePhaseCount
 			? ActivePhases[S.PhaseIndex].Name : TEXT("?"));
@@ -28,7 +53,6 @@ FString ClipMatrixHelpers::SampleToJsonLine(
 	Row->SetNumberField(TEXT("ctrlYaw"), S.ControlRotation.Yaw);
 	Row->SetNumberField(TEXT("actorYaw"), S.ActorRotation.Yaw);
 	Row->SetNumberField(TEXT("speed"), S.Speed);
-	Row->SetBoolField(TEXT("falling"), S.bIsFalling);
 	Row->SetBoolField(TEXT("crouched"), S.bIsCrouched);
 	Row->SetStringField(TEXT("ownerMesh"), S.OwnerVisibleMeshName);
 	Row->SetNumberField(TEXT("severity"), S.Severity);
@@ -119,7 +143,7 @@ TSharedPtr<FJsonObject> ClipMatrixHelpers::ParseSampleJson(
 	return SampleObj;
 }
 
-void ClipMatrixHelpers::WriteArtifactSidecar(
+bool ClipMatrixHelpers::WriteArtifactSidecar(
 	const FArtifactReplayTarget& Target,
 	const TArray<FFrameSample>& AllSamples,
 	const FString& RunId,
@@ -163,6 +187,6 @@ void ClipMatrixHelpers::WriteArtifactSidecar(
 
 	FString JsonString;
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonString);
-	FJsonSerializer::Serialize(Root.ToSharedRef(), Writer);
-	FFileHelper::SaveStringToFile(JsonString, *Target.SidecarPath);
+	return FJsonSerializer::Serialize(Root.ToSharedRef(), Writer)
+		&& FFileHelper::SaveStringToFile(JsonString, *Target.SidecarPath);
 }

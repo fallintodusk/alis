@@ -2,6 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "Spawning/ObjectSpawnUtility.h"
+#include "Spawning/ObjectSpawnInternal.h"
 #include "Data/ObjectCapabilityPropertyResolver.h"
 #include "Data/ObjectDefinition.h"
 #include "Data/LootProfileDefinition.h"
@@ -9,6 +10,7 @@
 #include "ObjectDefinitionHostHelpers.h"
 #include "ProjectObjectModule.h"
 #include "CapabilityRegistry.h"
+#include "ProjectVisualBodyMeshComponent.h"
 #include "Interfaces/IAssemblyCapability.h"
 #include "Interfaces/IAssemblyViewConfigSource.h"
 #include "Components/StaticMeshComponent.h"
@@ -17,11 +19,6 @@
 #include "GroomAsset.h"
 #include "GroomBindingAsset.h"
 #include "Components/SceneComponent.h"
-#include "Components/BoxComponent.h"
-#include "Components/SphereComponent.h"
-#include "Components/CapsuleComponent.h"
-#include "Components/PostProcessComponent.h"
-#include "JsonObjectConverter.h"
 #include "GameplayTagContainer.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/GameModeBase.h"
@@ -558,6 +555,17 @@ AActor* SpawnFromDefinition(
 		}
 	}
 
+	if (!ApplyComponents(SpawnedActor, Def, EComponents::All, OutError))
+	{
+		SpawnedActor->Destroy();
+		return nullptr;
+	}
+	return SpawnedActor;
+}
+
+bool BuildComponents(AActor* SpawnedActor, const UObjectDefinition* Def, EComponents Mode, FText* OutError)
+{
+	const bool bPresentation = Mode == EComponents::CharacterPresentation;
 	USceneComponent* DefaultAttachRoot = ResolveDefinitionAttachRoot(SpawnedActor, Def);
 
 	// 2. Collect mesh IDs that have motion capabilities (only these need Movable)
@@ -586,7 +594,7 @@ AActor* SpawnFromDefinition(
 
 	for (const FObjectMeshEntry& Entry : Def->Meshes)
 	{
-		// Load asset as UObject - could be UStaticMesh or USkeletalMesh
+		if (bPresentation && (Entry.Role.IsNone() || Entry.Visibility.IsNone())) continue;
 		UObject* LoadedAsset = Entry.Asset.IsNull() ? nullptr : Entry.Asset.LoadSynchronous();
 		if (!LoadedAsset && Entry.Kind.IsNone() && Entry.Role.IsNone())
 		{
@@ -598,17 +606,10 @@ AActor* SpawnFromDefinition(
 			continue;
 		}
 
-		// Branch on loaded asset type to create the correct component.
-		// If Kind is specified, it overrides auto-detection for component type selection.
-		// Entries with Kind or Role but no asset create empty runtime-populated components.
-
-		UMeshComponent* MeshComp = FindReusableMeshComponent(
-			SpawnedActor,
-			Entry,
-			LoadedAsset,
-			DefaultAttachRoot,
-			ExistingMeshComponents,
-			ClaimedExistingMeshComponents);
+		UMeshComponent* MeshComp = bPresentation
+			? (Entry.Role == TEXT("DriverBody") ? CastChecked<ACharacter>(SpawnedActor)->GetMesh() : nullptr)
+			: FindReusableMeshComponent(SpawnedActor, Entry, LoadedAsset, DefaultAttachRoot,
+				ExistingMeshComponents, ClaimedExistingMeshComponents);
 		bool bReusedExistingComponent = (MeshComp != nullptr);
 
 		static const FName KindGroom(TEXT("Groom"));
@@ -707,12 +708,13 @@ AActor* SpawnFromDefinition(
 		}
 		else if (USkeletalMesh* SkeletalMesh = Cast<USkeletalMesh>(LoadedAsset))
 		{
-			USkeletalMeshComponent* SKC = bReusedExistingComponent
-				? Cast<USkeletalMeshComponent>(MeshComp)
-				: NewObject<USkeletalMeshComponent>(SpawnedActor);
+			auto* SKC = bReusedExistingComponent ? Cast<USkeletalMeshComponent>(MeshComp) : nullptr;
 			if (!SKC)
 			{
-				SKC = NewObject<USkeletalMeshComponent>(SpawnedActor);
+				SKC = ((Entry.Visibility == TEXT("SkipOwner") && Entry.Role == TEXT("WorldBody"))
+					|| (Entry.Visibility == TEXT("OwnerOnly") && Entry.Role == TEXT("LocalBody")))
+					? NewObject<UProjectVisualBodyMeshComponent>(SpawnedActor)
+					: NewObject<USkeletalMeshComponent>(SpawnedActor);
 				bReusedExistingComponent = false;
 			}
 			SKC->SetSkeletalMesh(SkeletalMesh);
@@ -924,15 +926,21 @@ AActor* SpawnFromDefinition(
 			}
 			else if (Entry.Visibility == OwnerOnly)
 			{
-				// Owner-only (first-person local body)
 				MeshComp->SetOnlyOwnerSee(true);
 				MeshComp->SetCastShadow(true);
+				MeshComp->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 			}
 			else if (Entry.Visibility == SkipOwner)
 			{
-				// Hidden from owner but visible to others (world body)
 				MeshComp->SetOwnerNoSee(true);
-				MeshComp->SetCastHiddenShadow(true);
+				if (Entry.Role == TEXT("WorldBody") || Entry.Role == TEXT("Head"))
+				{
+					MeshComp->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::WorldSpaceRepresentation);
+				}
+				else
+				{
+					MeshComp->SetCastHiddenShadow(true);
+				}
 			}
 		}
 
@@ -948,16 +956,8 @@ AActor* SpawnFromDefinition(
 				SKC->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 			}
 
-			// First-person primitive type for owner-visible and head meshes.
-			static const FName OwnerOnlyVis(TEXT("OwnerOnly"));
-			static const FName RoleHead(TEXT("Head"));
-			if (Entry.Visibility == OwnerOnlyVis || Entry.Role == RoleHead)
-			{
-				MeshComp->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
-			}
-
-			// Visual-only layers with explicit visibility don't need collision.
-			MeshComp->SetCollisionProfileName(FName("NoCollision"));
+			// Commit the existing driver collision policy only after the assembly succeeds.
+			if (!bPresentation || !bReusedExistingComponent) MeshComp->SetCollisionProfileName(TEXT("NoCollision"));
 		}
 
 		if (!bReusedExistingComponent)
@@ -969,113 +969,9 @@ AActor* SpawnFromDefinition(
 		MeshMap.Add(Entry.Id, MeshComp);
 	}
 
-	// 3b. Create trigger shape components.
-	// Capabilities reference triggers by FName (e.g., EnvironmentEffect::TriggerComponentName).
-	for (const FObjectTriggerEntry& TriggerEntry : Def->Triggers)
-	{
-		UShapeComponent* Shape = nullptr;
+	if (!bPresentation) CreateTriggers(SpawnedActor, Def);
 
-		switch (TriggerEntry.Kind)
-		{
-		case EObjectTriggerKind::Box:
-		{
-			UBoxComponent* Box = NewObject<UBoxComponent>(SpawnedActor, TriggerEntry.Id);
-			Box->SetBoxExtent(TriggerEntry.Extent);
-			Shape = Box;
-			break;
-		}
-		case EObjectTriggerKind::Sphere:
-		{
-			USphereComponent* Sphere = NewObject<USphereComponent>(SpawnedActor, TriggerEntry.Id);
-			Sphere->SetSphereRadius(TriggerEntry.Radius);
-			Shape = Sphere;
-			break;
-		}
-		case EObjectTriggerKind::Capsule:
-		{
-			UCapsuleComponent* Capsule = NewObject<UCapsuleComponent>(SpawnedActor, TriggerEntry.Id);
-			Capsule->SetCapsuleSize(TriggerEntry.Radius, TriggerEntry.HalfHeight);
-			Shape = Capsule;
-			break;
-		}
-		}
-
-		if (Shape)
-		{
-			// Tag for reapply lookup (same pattern as DefMeshId on meshes)
-			Shape->ComponentTags.Add(FName(*FString::Printf(TEXT("DefTriggerId=%s"), *TriggerEntry.Id.ToString())));
-
-			Shape->SetCollisionProfileName(
-				TriggerEntry.CollisionProfile.IsNone()
-					? FName(TEXT("OverlapAllDynamic"))
-					: TriggerEntry.CollisionProfile);
-			Shape->SetGenerateOverlapEvents(true);
-
-			// Apply relative transform
-			if (!TriggerEntry.Transform.IsIdentity())
-			{
-				Shape->SetRelativeLocation(TriggerEntry.Transform.Location);
-				Shape->SetRelativeRotation(TriggerEntry.Transform.Rotation);
-			}
-
-			Shape->AttachToComponent(
-				SpawnedActor->GetRootComponent(),
-				FAttachmentTransformRules::KeepRelativeTransform);
-
-			SpawnedActor->AddInstanceComponent(Shape);
-			Shape->RegisterComponent();
-
-			UE_LOG(LogProjectObject, Verbose,
-				TEXT("  Trigger '%s' (%s) created on '%s'"),
-				*TriggerEntry.Id.ToString(),
-				*UEnum::GetValueAsString(TriggerEntry.Kind),
-				*SpawnedActor->GetName());
-
-			// Create post-process component if configured.
-			// Attached to the shape -> inherits volume bounds automatically (UE built-in).
-			if (TriggerEntry.PostProcess.IsValid())
-			{
-				UPostProcessComponent* PPComp = NewObject<UPostProcessComponent>(SpawnedActor);
-				PPComp->bUnbound = false;
-				PPComp->Priority = TriggerEntry.PostProcess.Priority;
-				PPComp->BlendRadius = TriggerEntry.PostProcess.BlendRadius;
-				PPComp->BlendWeight = TriggerEntry.PostProcess.BlendWeight;
-				PPComp->bEnabled = true;
-
-				// Auto-parse FPostProcessSettings from raw JSON (any UE PP property is valid)
-				if (TriggerEntry.PostProcess.SettingsJson.IsValid())
-				{
-					FJsonObjectConverter::JsonObjectToUStruct(
-						TriggerEntry.PostProcess.SettingsJson.ToSharedRef(),
-						FPostProcessSettings::StaticStruct(),
-						&PPComp->Settings, 0, 0);
-				}
-
-				// Post process material blendable
-				if (!TriggerEntry.PostProcess.Material.IsNull())
-				{
-					UMaterialInterface* PPMaterial = TriggerEntry.PostProcess.Material.LoadSynchronous();
-					if (PPMaterial)
-					{
-						PPComp->Settings.AddBlendable(PPMaterial, TriggerEntry.PostProcess.MaterialWeight);
-					}
-				}
-
-				// Attach to shape -> UPostProcessComponent uses parent UShapeComponent as bounds
-				PPComp->AttachToComponent(Shape, FAttachmentTransformRules::KeepRelativeTransform);
-				SpawnedActor->AddInstanceComponent(PPComp);
-				PPComp->RegisterComponent();
-
-				UE_LOG(LogProjectObject, Verbose,
-					TEXT("  PostProcess attached to trigger '%s'"),
-					*TriggerEntry.Id.ToString());
-			}
-		}
-	}
-
-	// 4. Create capabilities.
-	// Keep the legacy SkeletalAssembly coordinator first for current definitions,
-	// but provider discovery and managed-capability wiring no longer depend on it.
+	// Register the coordinator before adapters subscribe to its readiness.
 	static const FName SkeletalAssemblyType(TEXT("SkeletalAssembly"));
 
 	TArray<const FObjectCapabilityEntry*> OrderedCapabilities;
@@ -1084,6 +980,7 @@ AActor* SpawnFromDefinition(
 	// Assembly first
 	for (const FObjectCapabilityEntry& CapEntry : Def->Capabilities)
 	{
+		if (bPresentation && !IsPresentationCapability(CapEntry.Type)) continue;
 		if (CapEntry.Type == SkeletalAssemblyType)
 		{
 			OrderedCapabilities.Insert(&CapEntry, 0);
@@ -1094,10 +991,7 @@ AActor* SpawnFromDefinition(
 		}
 	}
 
-	// Track assembly providers after all components exist so capability wiring
-	// does not depend on definition ordering or a specific assembly type id.
-	// Capabilities targeting assembly-managed meshes (those with roles) are
-	// deferred until the assembly reaches Ready.
+	// Resolve the full provider set after registration, before activating managed layers.
 	IAssemblyCapability* AssemblyComp = nullptr;
 	IAssemblyViewConfigSource* AssemblyData = nullptr;
 	TArray<UActorComponent*> SpawnedCapabilityComponents;
@@ -1321,13 +1215,9 @@ AActor* SpawnFromDefinition(
 				}
 			}
 
-			// Capabilities targeting meshes with assembly roles are always deferred,
-			// regardless of whether the assembly provider was spawned earlier or later.
-			// Detect the current component locally so future assembly providers are
-			// excluded without relying on a specific capability type name.
-			const bool bIsAssemblyProvider = Cast<IAssemblyCapability>(Comp) != nullptr;
-			const bool bManagedByAssembly = TargetMesh && HasAssemblyRoleTag(TargetMesh) && !bIsAssemblyProvider;
-			if (bManagedByAssembly)
+			// Defer mesh-scoped adapters until Ready. A provider cannot manage itself.
+			auto* Provider = Cast<IAssemblyCapability>(Comp);
+			if (TargetMesh && HasAssemblyRoleTag(TargetMesh) && !Provider)
 			{
 				Comp->bAutoActivate = false;
 				PendingManagedCapabilities.Add(Comp);
@@ -1336,14 +1226,20 @@ AActor* SpawnFromDefinition(
 			SpawnedActor->AddInstanceComponent(Comp);
 			Comp->RegisterComponent();
 			SpawnedCapabilityComponents.Add(Comp);
+			// A client pawn has already begun play. Reject a bad coordinator
+			// before adapters can observe a stale Ready state during registration.
+			if (bPresentation && Provider)
+			{
+				if (!Provider->RequestAssembly() || Provider->GetCurrentAssemblyState() != EAssemblyState::Assembling)
+				{
+					if (OutError) *OutError = FText::FromString(TEXT("RequestAssembly failed"));
+					return false;
+				}
+			}
 		}
 	}
 
-	// Guardrail: do not allow partially-applied capabilities.
-	// If any property fails to apply (for example LockTag typo or unsupported property name),
-	// fail spawn with:
-	// "Capability property apply failed ..."
-	// so content issues are fixed at source instead of producing ambiguous runtime behavior.
+	// Reject partially applied properties before activating any managed capabilities.
 	if (bCapabilityPropertyFailure)
 	{
 		SetError(OutError, FText::Format(
@@ -1351,8 +1247,7 @@ AActor* SpawnFromDefinition(
 				"Capability property apply failed for '{0}' (first failure: {1}). Fix definition JSON and regenerate."),
 			FText::FromName(Def->ObjectId),
 			FText::FromString(FirstCapabilityPropertyFailure)));
-		SpawnedActor->Destroy();
-		return nullptr;
+		return false;
 	}
 
 	// Resolve assembly providers after all capability components exist so
@@ -1365,22 +1260,21 @@ AActor* SpawnFromDefinition(
 		if (IAssemblyCapability* Asm = Cast<IAssemblyCapability>(Comp))
 		{
 			++AssemblyProviderCount;
-			if (!AssemblyComp)
-			{
-				AssemblyComp = Asm;
-			}
+			if (!AssemblyComp) AssemblyComp = Asm;
 		}
 
 		if (IAssemblyViewConfigSource* Data = Cast<IAssemblyViewConfigSource>(Comp))
 		{
 			++ViewConfigProviderCount;
-			if (!AssemblyData)
-			{
-				AssemblyData = Data;
-			}
+			if (!AssemblyData) AssemblyData = Data;
 		}
 	}
 
+	if (bPresentation && (AssemblyProviderCount != 1 || ViewConfigProviderCount != 1))
+	{
+		if (OutError) *OutError = FText::FromString(TEXT("Missing or ambiguous assembly or view provider"));
+		return false;
+	}
 	if (AssemblyProviderCount > 1)
 	{
 		UE_LOG(LogProjectObject, Warning,
@@ -1420,8 +1314,15 @@ AActor* SpawnFromDefinition(
 			}
 		}
 
-		AssemblyComp->RequestAssembly();
-		AssemblyComp->CompleteAssembly();
+		const bool bStarted = (bPresentation || AssemblyComp->RequestAssembly())
+			&& AssemblyComp->GetCurrentAssemblyState() == EAssemblyState::Assembling;
+		if (!bStarted || !AssemblyComp->CompleteAssembly() || AssemblyComp->GetCurrentAssemblyState() != EAssemblyState::Ready)
+		{
+			const FText Failure = FText::FromString(bStarted ? TEXT("CompleteAssembly failed") : TEXT("RequestAssembly failed"));
+			if (bPresentation && OutError) *OutError = Failure;
+			else SetError(OutError, Failure);
+			return false;
+		}
 	}
 	else if (PendingManagedCapabilities.Num() > 0)
 	{
@@ -1445,7 +1346,7 @@ AActor* SpawnFromDefinition(
 		InteractableActor->RefreshInteractableComponents();
 	}
 
-	return SpawnedActor;
+	return true;
 }
 
 AActor* SpawnFromDefinition(
@@ -1455,6 +1356,12 @@ AActor* SpawnFromDefinition(
 	const FActorSpawnParameters& SpawnParams,
 	FText* OutError,
 	TSubclassOf<AActor> ActorClass)
+{
+	const UObjectDefinition* Def = LoadDefinition(ObjectId, OutError);
+	return Def ? SpawnFromDefinition(World, Def, Transform, SpawnParams, OutError, ActorClass) : nullptr;
+}
+
+UObjectDefinition* LoadDefinition(FPrimaryAssetId ObjectId, FText* OutError)
 {
 	if (!ObjectId.IsValid())
 	{
@@ -1491,7 +1398,7 @@ AActor* SpawnFromDefinition(
 		return nullptr;
 	}
 
-	return SpawnFromDefinition(World, Def, Transform, SpawnParams, OutError, ActorClass);
+	return Def;
 }
 
 } // namespace ProjectObjectSpawn

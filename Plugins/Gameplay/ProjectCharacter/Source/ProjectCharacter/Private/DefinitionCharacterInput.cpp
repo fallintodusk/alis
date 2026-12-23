@@ -82,10 +82,13 @@ void ADefinitionCharacter::HandleJumpCompleted()
 
 void ADefinitionCharacter::HandleCrouchStarted()
 {
-	if (!GetCharacterMovement()->IsFlying())
-	{
-		StartCrouch();
-	}
+	auto* Movement = GetCharacterMovement();
+	if (Movement->IsFlying()) return;
+	// A blocked stand leaves the capsule crouched with a pending request to rise.
+	// ACharacter::Crouch ignores an already crouched pawn, so restore intent directly.
+	if (Movement->bWantsToCrouch) UnCrouch();
+	else if (bIsCrouched) Movement->bWantsToCrouch = true;
+	else Crouch();
 }
 
 void ADefinitionCharacter::HandleCrouchTriggered()

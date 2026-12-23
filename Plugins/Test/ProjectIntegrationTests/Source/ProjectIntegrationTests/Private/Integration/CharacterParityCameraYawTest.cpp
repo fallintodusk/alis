@@ -1199,15 +1199,15 @@ private:
 			Character->AddMovementInput(Direction, 1.0f);
 		}
 
+		PhaseElapsed += DT;
 		SampleAccum += DT;
-		if (SampleAccum >= 0.25f)
+		if (SampleAccum >= 0.25f && PhaseElapsed < Phase.DurationSec)
 		{
 			SampleAccum -= 0.25f;
 			CaptureSample(Character, PC, Phase, PhaseSampleIdx);
 			++PhaseSampleIdx;
 		}
 
-		PhaseElapsed += DT;
 		if (PhaseElapsed >= Phase.DurationSec)
 		{
 			FRotator EndControlRot = PC->GetControlRotation();

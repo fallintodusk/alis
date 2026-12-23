@@ -2,6 +2,7 @@
 // License terms: see repository root LICENSE.
 
 #include "LocalFirstPersonCapability.h"
+#include "ProjectVisualBodyMeshComponent.h"
 #include "ProjectSkeletalCapabilitiesModule.h"
 
 #include "Interfaces/IAssemblyCapability.h"
@@ -57,39 +58,28 @@ void ULocalFirstPersonCapability::BeginPlay()
 		}
 	}
 
+	if (APawn* Pawn = Cast<APawn>(Owner))
+	{
+		Pawn->ReceiveControllerChangedDelegate.AddUniqueDynamic(this, &ULocalFirstPersonCapability::OnControllerChanged);
+		Pawn->ReceiveRestartedDelegate.AddUniqueDynamic(this, &ULocalFirstPersonCapability::OnRestarted);
+	}
 	if (AssemblyProvider)
 	{
-		const EAssemblyState CurrentState = AssemblyProvider->GetCurrentAssemblyState();
-		if (CurrentState == EAssemblyState::Ready)
-		{
-			DiscoverMeshes();
-			ApplyVisibility();
-		}
-		else
-		{
-			AssemblyStateHandle = AssemblyProvider->AddAssemblyStateChanged(
-				FOnAssemblyStateChangedNative::FDelegate::CreateUObject(
-					this, &ULocalFirstPersonCapability::OnAssemblyStateChanged));
-		}
+		AssemblyStateHandle = AssemblyProvider->AddAssemblyStateChanged(
+			FOnAssemblyStateChangedNative::FDelegate::CreateUObject(
+				this, &ULocalFirstPersonCapability::OnAssemblyStateChanged));
 	}
-	else
-	{
-		// No assembly -- initialize immediately (simple actor with first-person)
-		DiscoverMeshes();
-		ApplyVisibility();
-	}
+	OnAssemblyStateChanged(AssemblyProvider ? AssemblyProvider->GetCurrentAssemblyState() : EAssemblyState::Ready);
 }
 
 void ULocalFirstPersonCapability::EndPlay(EEndPlayReason::Type EndPlayReason)
 {
-	if (AActor* Owner = GetOwner())
+	if (APawn* Pawn = Cast<APawn>(GetOwner()))
 	{
-		if (UWorld* World = Owner->GetWorld())
-		{
-			World->GetTimerManager().ClearTimer(LocalControlRetryHandle);
-		}
+		Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this, &ULocalFirstPersonCapability::OnControllerChanged);
+		Pawn->ReceiveRestartedDelegate.RemoveDynamic(this, &ULocalFirstPersonCapability::OnRestarted);
 	}
-
+	OnAssemblyStateChanged(EAssemblyState::TearingDown);
 	if (CachedAssemblyComponent.IsValid())
 	{
 		if (IAssemblyCapability* Asm = Cast<IAssemblyCapability>(CachedAssemblyComponent.Get()))
@@ -108,11 +98,64 @@ void ULocalFirstPersonCapability::EndPlay(EEndPlayReason::Type EndPlayReason)
 
 void ULocalFirstPersonCapability::OnAssemblyStateChanged(EAssemblyState NewState)
 {
-	if (NewState == EAssemblyState::Ready && !bInitialized)
+	bReady = NewState == EAssemblyState::Ready;
+	if (bReady)
 	{
-		DiscoverMeshes();
-		ApplyVisibility();
+		BindPresentation();
 	}
+	else
+	{
+		ReleaseLocalPose();
+		ReleaseWorldPose();
+	}
+}
+
+void ULocalFirstPersonCapability::OnControllerChanged(APawn*, AController*, AController*)
+{
+	BindPresentation();
+}
+
+void ULocalFirstPersonCapability::OnRestarted(APawn*)
+{
+	BindPresentation();
+}
+
+void ULocalFirstPersonCapability::ReleaseWorldPose()
+{
+	if (auto* Mesh = Cast<UProjectVisualBodyMeshComponent>(WorldBodyMesh.Get()))
+	{
+		if (Mesh->AdjustPose.IsBoundToObject(this)) Mesh->AdjustPose.Unbind();
+	}
+	if (HeadMesh.IsValid() && HeadMesh->LeaderPoseComponent.Get() == WorldBodyMesh.Get())
+	{
+		HeadMesh->SetLeaderPoseComponent(nullptr);
+	}
+}
+
+void ULocalFirstPersonCapability::ReleaseLocalPose()
+{
+	if (LocalBodyMesh.IsValid())
+	{
+		if (auto* Mesh = Cast<UProjectVisualBodyMeshComponent>(LocalBodyMesh.Get()))
+		{
+			if (Mesh->AdjustPose.IsBoundToObject(this)) Mesh->AdjustPose.Unbind();
+		}
+		if (bExtendedBounds)
+		{
+			LocalBodyMesh->bIncludeComponentLocationIntoBounds = false;
+		}
+		if (bOwnsTickDependency && WorldBodyMesh.IsValid())
+		{
+			LocalBodyMesh->RemoveTickPrerequisiteComponent(WorldBodyMesh.Get());
+		}
+		if (bInstalledAnim && LocalBodyMesh->GetAnimClass() == ULocalBodyAnimInstance::StaticClass())
+		{
+			LocalBodyMesh->SetAnimInstanceClass(nullptr);
+		}
+	}
+	bExtendedBounds = false;
+	bOwnsTickDependency = false;
+	bInstalledAnim = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -148,10 +191,20 @@ void ULocalFirstPersonCapability::DiscoverMeshes()
 		return;
 	}
 
-	LocalBodyMesh = FindMeshByRole(Owner, TEXT("LocalBody"));
-	WorldBodyMesh = FindMeshByRole(Owner, TEXT("WorldBody"));
-	HeadMesh = FindMeshByRole(Owner, TEXT("Head"));
-	DriverBodyMesh = FindMeshByRole(Owner, TEXT("DriverBody"));
+	auto* Local = FindMeshByRole(Owner, TEXT("LocalBody"));
+	auto* World = FindMeshByRole(Owner, TEXT("WorldBody"));
+	auto* Head = FindMeshByRole(Owner, TEXT("Head"));
+	if (LocalBodyMesh.Get() != Local || WorldBodyMesh.Get() != World)
+	{
+		ReleaseLocalPose();
+	}
+	if (WorldBodyMesh.Get() != World || HeadMesh.Get() != Head)
+	{
+		ReleaseWorldPose();
+	}
+	LocalBodyMesh = Local;
+	WorldBodyMesh = World;
+	HeadMesh = Head;
 
 	UE_LOG(LogProjectSkeletalCapabilities, Log,
 		TEXT("[LocalFirstPerson] Discovered on '%s': LocalBody=%s WorldBody=%s Head=%s"),
@@ -165,40 +218,40 @@ void ULocalFirstPersonCapability::DiscoverMeshes()
 // Visibility application
 // ---------------------------------------------------------------------------
 
-void ULocalFirstPersonCapability::ApplyVisibility()
+void ULocalFirstPersonCapability::BindPresentation()
 {
-	AActor* Owner = GetOwner();
-	if (!Owner)
+	if (!bReady || !GetOwner() || GetOwner()->GetNetMode() == NM_DedicatedServer) return;
+
+	DiscoverMeshes();
+	auto* WorldBody = WorldBodyMesh.Get();
+	if (auto* Visual = Cast<UProjectVisualBodyMeshComponent>(WorldBody))
 	{
-		return;
+		Visual->AdjustPose.BindUObject(this, &ULocalFirstPersonCapability::AdjustVisualPose);
+	}
+	if (auto* Head = HeadMesh.Get())
+	{
+		if (Head->LeaderPoseComponent.Get() != WorldBody)
+		{
+			Head->SetLeaderPoseComponent(WorldBody);
+		}
+		TArray<USceneComponent*> Children;
+		Head->GetChildrenComponents(true, Children);
+		for (auto* Child : Children)
+		{
+			if (auto* Primitive = Cast<UPrimitiveComponent>(Child))
+			{
+				Primitive->SetOwnerNoSee(true);
+				Primitive->SetCastHiddenShadow(true);
+			}
+		}
 	}
 
-	// Only apply on locally controlled pawns.
-	// Possession may not have happened yet when assembly reaches Ready,
-	// so retry with a bounded count until local control is established.
-	if (const APawn* Pawn = Cast<APawn>(Owner))
+	const auto* Pawn = Cast<APawn>(GetOwner());
+	if (!WorldBody || !WorldBody->GetSkeletalMeshAsset() || !Pawn || !Pawn->IsLocallyControlled()
+		|| !Pawn->IsPlayerControlled())
 	{
-		if (!Pawn->IsLocallyControlled())
-		{
-			if (LocalControlRetryCount < MaxLocalControlRetries)
-			{
-				++LocalControlRetryCount;
-
-				if (UWorld* World = Owner->GetWorld())
-				{
-					World->GetTimerManager().SetTimer(
-						LocalControlRetryHandle,
-						FTimerDelegate::CreateUObject(this, &ULocalFirstPersonCapability::ApplyVisibility),
-						0.1f,
-						false);
-				}
-
-				UE_LOG(LogProjectSkeletalCapabilities, Verbose,
-					TEXT("[LocalFirstPerson] Not locally controlled yet on '%s', retry %d/%d"),
-					*GetNameSafe(Owner), LocalControlRetryCount, MaxLocalControlRetries);
-			}
-			return;
-		}
+		ReleaseLocalPose();
+		return;
 	}
 
 	// LocalBody owns the player-visible fixed mesh and its CopyPose animation.
@@ -220,6 +273,23 @@ void ULocalFirstPersonCapability::ApplyVisibility()
 
 	if (USkeletalMeshComponent* LB = LocalBodyMesh.Get())
 	{
+		if (auto* Visual = Cast<UProjectVisualBodyMeshComponent>(LB))
+		{
+			Visual->AdjustPose.BindUObject(this, &ULocalFirstPersonCapability::AdjustVisualPose);
+		}
+		// CopyPose snapshots a sibling before evaluation starts.
+		const FTickPrerequisite Dependency(WorldBody, WorldBody->PrimaryComponentTick);
+		if (!LB->PrimaryComponentTick.GetPrerequisites().Contains(Dependency))
+		{
+			LB->AddTickPrerequisiteComponent(WorldBody);
+			bOwnsTickDependency = true;
+		}
+		// Root motion can put the asset bounds entirely behind the owner's view.
+		if (!LB->bIncludeComponentLocationIntoBounds)
+		{
+			LB->bIncludeComponentLocationIntoBounds = true;
+			bExtendedBounds = true;
+		}
 		HideBonesOnMesh(LB);
 		if (LB->LeaderPoseComponent.IsValid())
 		{
@@ -232,7 +302,7 @@ void ULocalFirstPersonCapability::ApplyVisibility()
 			if (!Anim || !Anim->IsA(ULocalBodyAnimInstance::StaticClass()))
 			{
 				LB->SetAnimInstanceClass(ULocalBodyAnimInstance::StaticClass());
-				LB->InitAnim(true);
+				bInstalledAnim = true;
 
 				UE_LOG(LogProjectSkeletalCapabilities, Log,
 					TEXT("[LocalFirstPerson] Installed LocalBodyAnimInstance on '%s'"),
@@ -240,46 +310,4 @@ void ULocalFirstPersonCapability::ApplyVisibility()
 			}
 		}
 	}
-
-	// Head mesh follows the world visual layer.
-	// This keeps the hidden first-person head/shadow aligned with the same body
-	// source that drives LocalBody. Fall back to DriverBody during early init.
-	if (USkeletalMeshComponent* Head = HeadMesh.Get())
-	{
-		USkeletalMeshComponent* LeaderSource = WorldBodyMesh.Get();
-		if (!LeaderSource || !LeaderSource->GetSkeletalMeshAsset())
-		{
-			LeaderSource = DriverBodyMesh.Get();
-		}
-		if (LeaderSource)
-		{
-			Head->SetLeaderPoseComponent(LeaderSource);
-		}
-		Head->SetOwnerNoSee(true);
-		Head->SetCastHiddenShadow(true);
-	}
-
-	// Head children (Groom bindings: hair, beard, eyebrows, etc.)
-	if (USkeletalMeshComponent* Head = HeadMesh.Get())
-	{
-		TArray<USceneComponent*> HeadChildren;
-		Head->GetChildrenComponents(true, HeadChildren);
-
-		for (USceneComponent* Child : HeadChildren)
-		{
-			if (UPrimitiveComponent* PrimChild = Cast<UPrimitiveComponent>(Child))
-			{
-				PrimChild->SetOwnerNoSee(true);
-				PrimChild->SetCastHiddenShadow(true);
-			}
-		}
-	}
-
-	bInitialized = true;
-	bVisibilityApplied = true;
-	LocalControlRetryCount = 0;
-
-	UE_LOG(LogProjectSkeletalCapabilities, Verbose,
-		TEXT("[LocalFirstPerson] Applied visibility on '%s'"),
-		*GetNameSafe(Owner));
 }

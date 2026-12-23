@@ -130,3 +130,15 @@ Use focused exact tests during implementation and run the complete matrix for ac
 - City17's three gramophone tracks and sniper shot passed listener controls. The gramophone was audible near the host and silent beyond the authored falloff. The gas and sniper gameplay triggers passed. Both Kazan and Manhattan rendered near and distant birds. Each city's full ambience and both isolated voices (wind and bird calls) were audible, went silent when the authored host was muted and returned when restored. The disposable copy was restored to the accepted assets and sources after these controls.
 
 Local replay receipts are under `tmp/editor/definition_discovery/step6/step7-matrix/`. The successful fresh reload and bird captures are recorded in `reload-retry.log` and `birds-retry-*.log`. Bird screenshots are under the disposable project's `tmp/editor/definition_discovery/`.
+
+## Auto-parse proposal reviewed on 2026-12-21
+
+Retired the proposal to migrate every definition to reflection alone.
+None of the six registered schemas declares `FieldMappings`. The
+[importer](../../../Plugins/Editor/ProjectDefinitionGenerator/Source/ProjectDefinitionGenerator/Private/DefinitionJsonParser.cpp#L414-L469)
+uses reflection for five types and handles ObjectDefinition explicitly,
+including the public `id` key, mesh entries and typed sections.
+[Optional mappings](../../../Plugins/Editor/ProjectDefinitionGenerator/Source/ProjectDefinitionGenerator/Private/DefinitionJsonParser.cpp#L897-L909)
+run after either path. The [schema refresh test](../../../Plugins/Editor/ProjectDefinitionGenerator/Tests/test_schema_refresh.py#L61-L73)
+uses one to change a generated property and verify that the next import
+skips the unchanged asset. Keep that extension and the existing JSON keys.

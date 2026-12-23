@@ -33,8 +33,9 @@ projection that starts during a cleanup is outside this check.
 The wrapper holds the project-wide [generated-content lock](../generated_content/README.md),
 or joins a live owner that delegated it, refuses while an Unreal process for this project
 runs, snapshots exact prior output and manifest state, journals the transaction, launches
-one hidden launcher-engine commandlet, authenticates its receipt, and restores after
-rejection, crash, or timeout. A restore never deletes live content first: it copies the
+one hidden launcher-engine commandlet, checks the receipt's operation ID and
+consistency digest, and restores after rejection, crash, or timeout.
+A restore never deletes live content first: it copies the
 snapshot to staging, checks it, moves the live roots aside, moves the copy in, and checks
 again. If that restore fails, for example because another process holds an output file
 open, the journal and its snapshot are both kept and the next run of any mode restores

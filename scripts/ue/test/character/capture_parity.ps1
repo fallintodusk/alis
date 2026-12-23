@@ -11,6 +11,8 @@ param(
     [int]$TimeoutSeconds = 300,
     [string]$Map = "/Game/Project/Maps/Test/ClipMatrix_CleanMap.ClipMatrix_CleanMap",
     [string]$TestFilter = "ProjectIntegrationTests.Character.Parity",
+    [ValidatePattern('^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$')]
+    [string]$ViewSize,
     [switch]$SkipDefinitionGeneration = $false
 )
 
@@ -156,6 +158,7 @@ if ($expectedTests.Count -gt 0) {
     }
 }
 
+$isMotion = $TestFilter -ceq "ProjectIntegrationTests.Character.Motion.JumpAndStairs"
 $testArgs = @{
     TestFilter = $TestFilter
     Mode = "Gate"
@@ -163,14 +166,23 @@ $testArgs = @{
     Game = $true
     PreExecCmds = "Module Load ProjectIntegrationTests"
     RequiredLogPatterns = @(
-        "LogProjectIntegrationTestsPersistent: Display: \[PersistentEditor\] Ready to start automation"
+        "LogProjectIntegrationTestsPersistent: Display: Character capture ready $captureRunId\b"
+        "LogAutomationCommandLine: Display: Ready to start automation"
     )
     UseTestExitOnly = $true
     TimeoutSeconds = $TimeoutSeconds
     ExtraArgs = "-ProjectSkipFrontEnd -CharacterCaptureRunId=$captureRunId"
 }
+if ($ViewSize) {
+    $width, $height = $ViewSize -split 'x'
+    $testArgs.ExtraArgs += " -ResX=$width -ResY=$height -ForceRes -Windowed"
+    # Restore the requested viewport after startup applies the saved display settings.
+    $testArgs.PreExecCmds += ", r.SetRes ${width}x${height}w"
+}
 if ($expectedTests.Count -gt 0) {
     $testArgs.ExpectedTestNames = $expectedTests
+} elseif ($isMotion -or $TestFilter -cmatch '^ProjectIntegrationTests\.Character\.FirstPerson\.(?:ClipMatrix\.)?\w+$') {
+    $testArgs.ExpectedTestNames = @($TestFilter)
 }
 
 & $testScript @testArgs
@@ -185,14 +197,26 @@ if ($testExitCode -eq 124) {
     exit 124
 }
 elseif ($testExitCode -eq 2) {
-    Write-Host "WARNING: No tests found (check test name)" -ForegroundColor Yellow
-    exit 2
+    Write-Host "Invalid automation evidence. Check discovery, start, completion and readiness above." -ForegroundColor Red
 }
 elseif ($testExitCode -ne 0) {
     Write-Host "FAILED: Test exited with code $testExitCode" -ForegroundColor Red
 }
 else {
     Write-Host "Test completed" -ForegroundColor Green
+}
+
+if ($isMotion -or $TestFilter -cmatch '^ProjectIntegrationTests\.Character\.FirstPerson\.') {
+    & python -B "$PSScriptRoot/validate_capture.py" "$projectRoot/Saved/Validation/ClipMatrix" $captureRunId $TestFilter
+    if ($LASTEXITCODE -ne 0 -and $testExitCode -eq 0) { exit 2 }
+    exit $testExitCode
+}
+
+foreach ($test in $expectedTests) {
+    if ($test -cmatch '\.(CameraYawTimeline|CleanPathIsolationMatrix)$') {
+        & python -B "$PSScriptRoot/validate_capture.py" $outputDir $captureRunId $test
+        if ($LASTEXITCODE -ne 0 -and $testExitCode -eq 0) { $testExitCode = 2 }
+    }
 }
 
 # Select artifacts by the explicit RunId passed to every character test. This

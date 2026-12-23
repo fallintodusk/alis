@@ -53,13 +53,11 @@ The generator handles all logic: parsing, field mapping, incremental generation,
 |  Data/                    |
 |    Schemas/               |
 |      object.schema.json   |  <- x-alis-generator block defines type
-|    Objects/               |
-|      Template/            |
-|        door.json          |  <- SOT (Source of Truth)
 |                           |
-|  Content/Objects/         |
-|    Template/              |
-|      door.uasset          |  <- Generated DataAsset
+|  Content/                 |
+|    Environment/Hazard/    |
+|      GasCloud.json        |  <- Object source
+|      GasCloud.uasset      |  <- Generated DataAsset
 +---------------------------+
          |
          v
@@ -211,11 +209,13 @@ gathers the published ProjectObject assets for translation.
 
 ### Folder Hierarchy Preservation
 
-Source JSON folder structure is mirrored to generated Content:
+Each publisher defines its roots. The [object schema](../../Resources/ProjectObject/Data/Schemas/object.schema.json)
+selects `../Content` relative to the plugin's `Data/` directory and publishes
+under `/ProjectObject`. The generated package sits beside its JSON source.
 
 ```
-Data/Objects/Template/door.json
-    -> /ProjectObject/Objects/Template/door.uasset
+ProjectObject/Content/Environment/Hazard/GasCloud.json
+    -> /ProjectObject/Environment/Hazard/GasCloud
 ```
 
 ### Orphan Cleanup
@@ -255,7 +255,7 @@ Both JSON paths and property names support dot notation:
 | `DefinitionClass` | Yes | - | Full class path |
 | `GeneratedContentPath` | Yes | - | Content path for generated assets |
 | `PluginName` | No | Inferred | Plugin name for FProjectPaths |
-| `SourceSubDir` | No | "" | Subdirectory within Data/ |
+| `SourceSubDir` | No | "" | Path relative to the publisher's `Data/` directory, such as `../Content` for objects |
 | `IdPropertyName` | No | "Id" | Property name for asset ID |
 | `GeneratorVersion` | No | 1 | Increment for output-affecting changes |
 | `HashPropertyName` | No | "SourceJsonHash" | Property for hash storage |

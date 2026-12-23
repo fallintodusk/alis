@@ -4,6 +4,9 @@
 #include "Services/ObjectSpawnServiceImpl.h"
 #include "Data/ObjectDefinition.h"
 #include "Spawning/ObjectSpawnUtility.h"
+#include "Spawning/ObjectSpawnInternal.h"
+#include "ProjectObjectModule.h"
+#include "GameFramework/Character.h"
 
 #include "Engine/AssetManager.h"
 
@@ -32,6 +35,19 @@ AActor* FObjectSpawnServiceImpl::SpawnFromDefinitionWithIdentity(
 	return ProjectObjectSpawn::SpawnFromDefinition(World, ObjectId, Transform, Parameters, OutError);
 }
 #endif
+
+bool FObjectSpawnServiceImpl::AssembleCharacterPresentation(ACharacter* Character, FPrimaryAssetId ObjectId)
+{
+	if (!Character || Character->HasAuthority() || Character->GetNetMode() != NM_Client) return false;
+	const auto* Def = ProjectObjectSpawn::LoadDefinition(ObjectId, nullptr);
+	if (!Def || Def->GetPrimaryAssetId() != ObjectId || Def->SpawnClass.LoadSynchronous() != Character->GetClass()) return false;
+	// Only definitions with an explicit owner view construct client-local presentation layers.
+	if (!Def->HasSection(ObjectSectionIds::View)) return true;
+	FText Error;
+	if (ProjectObjectSpawn::ApplyComponents(Character, Def, ProjectObjectSpawn::EComponents::CharacterPresentation, &Error)) return true;
+	UE_LOG(LogProjectObject, Error, TEXT("Cannot assemble %s: %s"), *ObjectId.ToString(), *Error.ToString());
+	return false;
+}
 
 bool FObjectSpawnServiceImpl::GetDefinitionIdentity(
 	FPrimaryAssetId ObjectId,

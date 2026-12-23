@@ -122,44 +122,23 @@ LogInventoryVM: RefreshFromInventory: 0 entries, 3 containers
    Container: Item.Container.Backpack (6x6)   <-- still 6x6 after drop
 ```
 
-**Root cause:** `GetEffectiveContainers` in
-`ProjectInventoryComponent_Containers.cpp:101-134` derives the granted
-containers (e.g. `Item.Container.Backpack` 6x6) by iterating
-`EquippedItems` and reading each equipped item's
-`ItemData.ContainerGrants` (or the slot-level fallback). The grant is
-implicit: present iff `EquippedItems[Slot]` is present.
+**Root cause.** The old drop path removed the inventory entry without
+clearing the equipped slot. [Container projection](../Source/ProjectInventory/Private/Components/ProjectInventoryComponent_Containers.cpp#L101-L134)
+derives granted storage from equipped items. Leaving a stale slot also
+leaves inconsistent equipment state.
 
-`Internal_UnequipItem` (line 1645) correctly does
-`EquippedItems.Remove(EquipSlot)` so the grant disappears on the normal
-unequip path. But `Server_DropItem` (in
-`ProjectInventoryComponent_Mutation.cpp`) only called
-`Internal_RemoveItem` and **never touched `EquippedItems`**. The item
-was removed from the inventory but the equip slot map entry stayed,
-keeping the granted container alive forever.
+**Fix.** [Server_DropItem_Implementation](../Source/ProjectInventory/Private/Components/ProjectInventoryComponent_Mutation.cpp#L196-L333)
+calls `Internal_CanRevokeEquipSlotForRemoval` before spawning a pickup.
+Occupied storage blocks the drop. A failed spawn leaves the item equipped.
+After a successful spawn, `Internal_CommitRevokeEquipSlotForRemoval` checks
+that the same instance still holds the slot, releases granted abilities
+when an ability system is present and clears the slot. The server then
+removes the dropped quantity and broadcasts the inventory change.
 
-**Fix:** New helper `Internal_RevokeEquipSlotForRemoval(InstanceId,
-ItemData)` in `ProjectInventoryComponent_Mutation.cpp`. Mirrors
-`Internal_UnequipItem`'s storage-empty validation but skips the
-rehome-to-hand step (the caller is destroying the item). Pure cleanup:
-GAS abilities released via `UProjectAbilitySet::TakeFromAbilitySystem`,
-`EquippedItems.Remove(Slot)`. `Server_DropItem` calls it BEFORE the
-spawn, so a non-empty backpack drop is blocked atomically with a
-player-facing error ("Cannot drop - empty the equipped item's storage
-first"), matching the unequip UX.
-
-**Files:**
-- `Public/Components/ProjectInventoryComponent.h` - declaration
-- `Private/Components/ProjectInventoryComponent_Mutation.cpp` - helper
-  body + call from `Server_DropItem_Implementation`
-
-**Why no automated test was added:** the bug-relevant code path needs a
-fully-equipped item (real `ObjectDefinition` data + ASC) to exercise
-the storage-empty / GAS-cleanup branches. A unit test of the
-not-equipped early-out would catch nothing meaningful. Manual repro is
-30 seconds (equip backpack, drop from silhouette, observe cells
-disappear). Future Phase 5 Layer A "equip-grant lifecycle" integration
-test (per `docs/agents/canonical.md` section 7) should add the equip ->
-drop -> verify-revoke flow alongside equip -> unequip.
+**Regression check.** Equip an empty backpack, drop it from the silhouette
+and confirm the pickup appears and the grid disappears. Repeat with an
+occupied backpack and a failed spawn. Both refusals must preserve the
+backpack, contents, grid and granted abilities.
 
 **Investigation pattern (reusable):** when a UI shows stale state after
 a successful backend mutation, check whether the backend's *derived*

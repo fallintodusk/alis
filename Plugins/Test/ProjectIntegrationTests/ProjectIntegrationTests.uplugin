@@ -14,6 +14,7 @@
 	"IsExperimentalVersion": false,
 	"Installed": false,
 	"Plugins": [
+		{ "Name": "PoseSearch", "Enabled": true },
 		{ "Name": "ProjectVFXSystem", "Enabled": true },
 		{ "Name": "ProjectTime", "Enabled": true },
 		{ "Name": "Niagara", "Enabled": true },

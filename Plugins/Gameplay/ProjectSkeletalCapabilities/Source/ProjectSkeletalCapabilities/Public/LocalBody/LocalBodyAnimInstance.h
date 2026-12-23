@@ -28,6 +28,16 @@ struct FSpineLockData
 
 	float YawDeltaDeg = 0.f;
 	float NeckPitchDeg = 0.f;
+	FQuat FacingRotationCS = FQuat::Identity;
+	FVector RootOffsetCS = FVector::ZeroVector;
+#if WITH_DEV_AUTOMATION_TESTS
+	FVector StanceOffsetWorld = FVector::ZeroVector;
+	int32 StanceSweeps = 0;
+	bool bStanceFailed = false;
+	double StanceUs = 0.;
+#endif
+	FQuat TorsoRotationCS = FQuat::Identity;
+	FQuat CollarRotationCS = FQuat::Identity;
 	FVector NeckTargetCS = FVector::ZeroVector;
 	bool bNeckTargetValid = false;
 	FVector UpperSpineFollowCS = FVector::ZeroVector;
@@ -41,6 +51,18 @@ struct FSpineLockData
 	FVector JointTargetLCS = FVector::ZeroVector;
 	FVector JointTargetRCS = FVector::ZeroVector;
 	bool bHandTargetsValid = false;
+
+	bool HasNeckTarget() const
+	{
+		return bValid && bNeckTargetValid && !NeckTargetCS.ContainsNaN()
+			&& FMath::IsFinite(NeckPitchDeg);
+	}
+
+	bool HasHandTargets() const
+	{
+		return bValid && bHandTargetsValid && !HandLTargetCS.ContainsNaN()
+			&& !HandRTargetCS.ContainsNaN() && !JointTargetLCS.ContainsNaN() && !JointTargetRCS.ContainsNaN();
+	}
 };
 
 // Custom proxy: owns base anim nodes + delegates to correction strategy.
@@ -68,6 +90,13 @@ struct FLocalBodyAnimInstanceProxy : public FAnimInstanceProxy
 	ILocalBodyCorrection* ActiveCorrection = nullptr;
 
 	FSpineLockData SpineLockData;
+#if WITH_DEV_AUTOMATION_TESTS
+	uint64 TargetFrame = 0;
+	uint64 CopyFrame = 0;
+	uint32 SourceRevision = 0;
+	FSpineLockData Consumed;
+	uint64 ConsumedFrame = 0;
+#endif
 };
 
 UCLASS()
@@ -79,6 +108,14 @@ public:
 	UFUNCTION()
 	FName GetCurrentSourceName() const;
 
+#if WITH_DEV_AUTOMATION_TESTS
+	const FLocalBodyAnimInstanceProxy& GetPoseDiagnostics() const { return LocalBodyProxy; }
+	ELocalBodyUpperChainMode GetBoundMode() const { return InitializedMode; }
+	uint64 LastEvaluation = 0;
+	uint64 LastInitialization = 0;
+	virtual void NativePostEvaluateAnimation() override;
+#endif
+
 	UPROPERTY(EditDefaultsOnly, Category = "FirstPerson")
 	FName AnchorBoneName = TEXT("head");
 
@@ -86,7 +123,7 @@ public:
 	bool bEnableSpineLock = true;
 
 	UPROPERTY(EditAnywhere, Category = "FirstPerson")
-	ELocalBodyUpperChainMode UpperChainMode = ELocalBodyUpperChainMode::ChainIK;
+	ELocalBodyUpperChainMode UpperChainMode = ELocalBodyUpperChainMode::AngleClamp;
 
 	FVector NeckOffsetFromCamera = FVector(-23.f, -1.f, -23.f);
 
@@ -101,7 +138,8 @@ protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override;
 	virtual void NativeInitializeAnimation() override;
-	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	friend struct FLocalBodyAnimInstanceProxy;
+	void PreparePose(float DeltaSeconds);
 
 private:
 	FLocalBodyAnimInstanceProxy LocalBodyProxy;
@@ -109,7 +147,7 @@ private:
 	bool bModeReinitPending = false;
 
 	// Track which mode was wired at init so we can detect runtime changes.
-	ELocalBodyUpperChainMode InitializedMode = ELocalBodyUpperChainMode::ChainIK;
+	ELocalBodyUpperChainMode InitializedMode = ELocalBodyUpperChainMode::AngleClamp;
 
 	// Correction strategy instances (one per mode, created at init)
 	FLocalBodyCorrectionDisabled CorrectionDisabled;

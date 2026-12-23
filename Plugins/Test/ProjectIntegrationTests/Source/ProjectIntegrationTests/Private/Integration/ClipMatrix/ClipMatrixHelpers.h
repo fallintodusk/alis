@@ -5,6 +5,8 @@
 #pragma once
 
 #include "ClipMatrixTypes.h"
+#include "LocalBody/LocalBodyAnimInstance.h"
+#include "Interfaces/IAssemblyViewConfigSource.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "Dom/JsonObject.h"
@@ -145,41 +147,15 @@ inline USkeletalMeshComponent* FindOwnerVisibleMesh(AActor* Actor)
 	return nullptr;
 }
 
-inline USkeletalMeshComponent* FindMeshByName(AActor* Actor, const FString& MeshName)
+inline USkeletalMeshComponent* BoundSource(USkeletalMeshComponent* Mesh)
 {
-	if (!Actor || MeshName.IsEmpty() || MeshName == TEXT("none") || MeshName == TEXT("unknown"))
-	{
-		return nullptr;
-	}
-
-	TArray<USkeletalMeshComponent*> Meshes;
-	Actor->GetComponents<USkeletalMeshComponent>(Meshes);
-	for (USkeletalMeshComponent* Mesh : Meshes)
-	{
-		if (Mesh && Mesh->GetName() == MeshName)
-		{
-			return Mesh;
-		}
-	}
-
-	return nullptr;
+	const auto* Anim = Mesh ? Cast<ULocalBodyAnimInstance>(Mesh->GetAnimInstance()) : nullptr;
+	return Anim ? Anim->GetPoseDiagnostics().CopyPoseNode.SourceMeshComponent.Get() : nullptr;
 }
 
 inline FString GetCopyPoseSourceName(USkeletalMeshComponent* Mesh)
 {
-	if (!Mesh) return TEXT("none");
-	UAnimInstance* Anim = Mesh->GetAnimInstance();
-	if (!Anim) return TEXT("no_anim");
-
-	UFunction* Func = Anim->FindFunction(FName("GetCurrentSourceName"));
-	if (Func)
-	{
-		struct { FName ReturnValue; } Params;
-		Anim->ProcessEvent(Func, &Params);
-		return Params.ReturnValue.ToString();
-	}
-
-	return TEXT("unknown");
+	return GetNameSafe(BoundSource(Mesh));
 }
 
 inline TSharedPtr<FJsonObject> CollectMeshIdentity(AActor* Actor)
@@ -253,133 +229,81 @@ inline TSharedPtr<FJsonObject> CollectMeshIdentity(AActor* Actor)
 // JSON loading helpers
 // -------------------------------------------------------------------------
 
-inline FVector LoadNeckOffsetFromHeroJson()
+inline bool LoadHeroView(AActor* Hero, FAssemblyViewConfig& Authored, FAssemblyViewConfig& Generated)
 {
-	FVector Result(-8.f, 0.f, -10.f);
 	const FString Path = FPaths::ProjectPluginsDir() /
 		TEXT("Resources/ProjectObject/Content/Human/Hero/Hero.json");
-	FString JsonStr;
-	if (!FFileHelper::LoadFileToString(JsonStr, *Path))
-	{
-		return Result;
-	}
-
+	FString Json, Eye, Neck;
 	TSharedPtr<FJsonObject> Root;
-	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
-	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
-	{
-		return Result;
-	}
-
 	const TSharedPtr<FJsonObject>* Sections = nullptr;
-	if (!Root->TryGetObjectField(TEXT("sections"), Sections))
-	{
-		return Result;
-	}
-
 	const TSharedPtr<FJsonObject>* View = nullptr;
-	if (!(*Sections)->TryGetObjectField(TEXT("view"), View))
+	if (!FFileHelper::LoadFileToString(Json, *Path)
+		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root)
+		|| !Root || !Root->TryGetObjectField(TEXT("sections"), Sections)
+		|| !(*Sections)->TryGetObjectField(TEXT("view"), View)
+		|| !(*View)->TryGetStringField(TEXT("neckOffset"), Neck)
+		|| !(*View)->TryGetStringField(TEXT("relativeOffset"), Eye)
+		|| !Authored.NeckOffsetFromCamera.InitFromString(Neck)
+		|| !Authored.RelativeOffset.InitFromString(Eye)
+		|| Authored.RelativeOffset.ContainsNaN() || Authored.NeckOffsetFromCamera.ContainsNaN())
 	{
-		return Result;
+		return false;
 	}
-
-	FString OffsetStr;
-	if ((*View)->TryGetStringField(TEXT("neckOffset"), OffsetStr))
+	for (UActorComponent* Component : Hero->GetComponents())
 	{
-		FVector Parsed;
-		if (Parsed.InitFromString(OffsetStr))
+		if (auto* Source = Cast<IAssemblyViewConfigSource>(Component))
 		{
-			Result = Parsed;
+			return Source->GetViewConfig(Generated)
+				&& Generated.RelativeOffset.Equals(Authored.RelativeOffset, 0.001)
+				&& Generated.NeckOffsetFromCamera.Equals(Authored.NeckOffsetFromCamera, 0.001);
 		}
 	}
-
-	return Result;
+	return false;
 }
 
-inline FVector LoadViewRelativeOffsetFromHeroJson()
+// Independent reference for the flat Hero fixture, with no overhead obstructions.
+struct FHeroViewReference
 {
-	FVector Result(23.f, 0.f, 55.f);
-	const FString Path = FPaths::ProjectPluginsDir() /
-		TEXT("Resources/ProjectObject/Content/Human/Hero/Hero.json");
-	FString JsonStr;
-	if (!FFileHelper::LoadFileToString(JsonStr, *Path))
+	double Height = 161;
+
+	FVector Step(const ACharacter* Hero)
 	{
-		return Result;
+		const double Target = Hero->bIsCrouched ? 105.0 : 161.0;
+		const double Travel = 56.0 * FMath::Min(1.0 / 30.0, double(Hero->GetWorld()->GetDeltaSeconds())) / 0.2;
+		Height += FMath::Clamp(Target - Height, -Travel, Travel);
+		return FVector(11, 0, Height - (Hero->bIsCrouched ? 60 : 88));
 	}
+};
 
-	TSharedPtr<FJsonObject> Root;
-	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
-	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
-	{
-		return Result;
-	}
-
-	const TSharedPtr<FJsonObject>* Sections = nullptr;
-	if (!Root->TryGetObjectField(TEXT("sections"), Sections))
-	{
-		return Result;
-	}
-
-	const TSharedPtr<FJsonObject>* View = nullptr;
-	if (!(*Sections)->TryGetObjectField(TEXT("view"), View))
-	{
-		return Result;
-	}
-
-	FString OffsetStr;
-	if ((*View)->TryGetStringField(TEXT("relativeOffset"), OffsetStr))
-	{
-		FVector Parsed;
-		if (Parsed.InitFromString(OffsetStr))
-		{
-			Result = Parsed;
-		}
-	}
-
-	return Result;
-}
-
-// -------------------------------------------------------------------------
-// Anim instance targeting
-// -------------------------------------------------------------------------
-
-// Find the anim instance that owns LocalBody correction (has UpperChainMode).
-// Primary: LocalBody role mesh. Fallback: scan all skeletal meshes.
-inline UAnimInstance* FindLocalBodyCorrectionAnimInstance(
-	ACharacter* Character,
-	FString* OutMeshName = nullptr)
+inline bool HasPoseInputs(ACharacter* Hero, USkeletalMeshComponent* Local)
 {
-	if (!Character) return nullptr;
-
-	// Primary: LocalBody role mesh
-	if (USkeletalMeshComponent* LB = FindMeshByRole(Character, TEXT("LocalBody")))
+	auto* World = FindMeshByRole(Hero, TEXT("WorldBody"));
+	if (!Local || !World || !World->GetSkeletalMeshAsset() || !World->GetAnimInstance()
+		|| Local != FindOwnerVisibleMesh(Hero) || BoundSource(Local) != World
+		|| World->GetSkeletalMeshAsset() != Local->GetSkeletalMeshAsset()
+		|| World->GetPredictedLODLevel() != Local->GetPredictedLODLevel())
 	{
-		if (UAnimInstance* Anim = LB->GetAnimInstance())
+		return false;
+	}
+	for (auto* Mesh : { World, Local })
+	{
+		auto IsPresent = [Mesh](FName Name)
 		{
-			if (Anim->GetClass()->FindPropertyByName(FName("UpperChainMode")))
-			{
-				if (OutMeshName) *OutMeshName = LB->GetName();
-				return Anim;
-			}
+			const int32 Index = Mesh->GetBoneIndex(Name);
+			return Mesh->RequiredBones.Contains(Index) && Mesh->GetComponentSpaceTransforms().IsValidIndex(Index)
+				&& Mesh->GetBoneTransform(Index).IsValid() && !Mesh->IsBoneHiddenByName(Name);
+		};
+		for (FName Name : TrackedBones)
+		{
+			if (!IsPresent(Name)) return false;
+		}
+		for (const TCHAR* Name : { TEXT("lowerarm_l"), TEXT("lowerarm_r"), TEXT("hand_l"), TEXT("hand_r"),
+			TEXT("index_01_l"), TEXT("index_01_r"), TEXT("pinky_01_l"), TEXT("pinky_01_r") })
+		{
+			if (!IsPresent(FName(Name))) return false;
 		}
 	}
-
-	// Fallback: scan all skeletal meshes
-	TArray<USkeletalMeshComponent*> AllSKCs;
-	Character->GetComponents<USkeletalMeshComponent>(AllSKCs);
-	for (USkeletalMeshComponent* SKC : AllSKCs)
-	{
-		if (UAnimInstance* Anim = SKC->GetAnimInstance())
-		{
-			if (Anim->GetClass()->FindPropertyByName(FName("UpperChainMode")))
-			{
-				if (OutMeshName) *OutMeshName = SKC->GetName();
-				return Anim;
-			}
-		}
-	}
-
-	return nullptr;
+	return true;
 }
 
 } // namespace ClipMatrixHelpers

@@ -580,7 +580,9 @@ Key parameters:
   public source wrapper supplies it
 - `-OutputDir` explicit archive directory
 - `-RequiredCookMap` extends the configured release map set for an exact
-  profile-owned package proof; normal release packaging should omit it
+  profile-owned package proof. Omit it for normal releases. Development also
+  supports `/Game/Project/Maps/Test/` for the [two-process character check](../../../docs/testing/character_parity.md#separate-packaged-players).
+  The inspector requires one matching map entry in the cooked containers.
 - `-SkipBuild` skips the build step but still cooks/packages
 - `-IncludeStagedDebugFiles` keeps `.pdb` files in the packaged output
 - `-EncryptContent` opt-in override for encrypted containers

@@ -7,36 +7,13 @@
 #include "Components/ActorComponent.h"
 #include "UObject/PrimaryAssetId.h"
 #include "Interfaces/AssemblyTypes.h"
+#include "VisualContactProfile.h"
 #include "LocalFirstPersonCapability.generated.h"
 
 class USkeletalMeshComponent;
 class ULocalBodyAnimInstance;
 
-/**
- * First-person body visibility capability for the skeletal assembly framework.
- *
- * Handles owner-only visibility and animation policy for the fixed skeletal
- * assembly:
- *
- * - Hide head/neck bones on the LocalBody mesh (owner sees headless body)
- * - Hide Head mesh and Groom components from owner (with CastHiddenShadow)
- * - Set Head mesh LeaderPoseComponent to the active visual body source
- *   (prefer WorldBody, fall back to DriverBody only during early init)
- * - Install the owner-visible CopyPose animation instance on LocalBody
- *
- * Capability ID: "LocalFirstPerson"
- * Scope: per-mesh (attached to LocalBody mesh component)
- *
- * ## Timing
- *
- * Self-managed via assembly state delegate. On assembly Ready:
- * - Discovers LocalBody, WorldBody, Head, and Groom components via role tags
- * - Applies visibility policy
- *
- * ## Properties (set from JSON)
- *
- * - HiddenBones: comma-separated bone names to hide (e.g. "head,neck_01")
- */
+/** Binds the world head on assembly readiness and the owner pose on possession. */
 UCLASS(ClassGroup = (ProjectCapabilities), meta = (BlueprintSpawnableComponent))
 class PROJECTSKELETALCAPABILITIES_API ULocalFirstPersonCapability : public UActorComponent
 {
@@ -47,16 +24,37 @@ public:
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 
+#if WITH_DEV_AUTOMATION_TESTS
+	void BeginContactProfile() { ContactProfile = MakeUnique<FProjectContactProfile>(); }
+	FProjectContactProfile EndContactProfile()
+	{
+		auto Captured = MoveTemp(ContactProfile);
+		return Captured ? *Captured : FProjectContactProfile{};
+	}
+#endif
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+	TUniquePtr<FProjectContactProfile> ContactProfile;
+#endif
+
 	// Discover meshes by role tags
 	void DiscoverMeshes();
 
-	// Apply full first-person visibility policy
-	void ApplyVisibility();
+	void BindPresentation();
+	void ReleaseLocalPose();
+	void AdjustVisualPose(USkeletalMeshComponent& Mesh, TArray<FTransform>& Pose);
+	void ReleaseWorldPose();
+
+	UFUNCTION()
+	void OnControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
+
+	UFUNCTION()
+	void OnRestarted(APawn* Pawn);
 
 	// Assembly state callback
 	void OnAssemblyStateChanged(EAssemblyState NewState);
@@ -69,19 +67,13 @@ private:
 	TWeakObjectPtr<USkeletalMeshComponent> LocalBodyMesh;
 	TWeakObjectPtr<USkeletalMeshComponent> WorldBodyMesh;
 	TWeakObjectPtr<USkeletalMeshComponent> HeadMesh;
-	TWeakObjectPtr<USkeletalMeshComponent> DriverBodyMesh;
+	bool bInstalledAnim = false;
+	bool bExtendedBounds = false;
+	bool bOwnsTickDependency = false;
 
 	// Assembly lifecycle binding
 	TWeakObjectPtr<UActorComponent> CachedAssemblyComponent;
 	FDelegateHandle AssemblyStateHandle;
 
-	// Timers
-	FTimerHandle LocalControlRetryHandle;
-
-	// Retry tracking
-	int32 LocalControlRetryCount = 0;
-	static constexpr int32 MaxLocalControlRetries = 30;
-
-	bool bInitialized = false;
-	bool bVisibilityApplied = false;
+	bool bReady = false;
 };

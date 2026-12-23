@@ -2,18 +2,26 @@
 
 ## Prerequisites
 
-- Unreal Engine 5.5
-- Windows OS
-- Python (built into UE)
+- The project's Unreal Editor with Python enabled
+- A compiled Blueprint in your checkout
 
 ## Step 1: Export Blueprint to JSON
 
-Open UE Python Console (Window → Developer Tools → Output Log → Cmd tab)
+Check `TEST_ASSET` in the [exporter](../export_blueprint.py) before running it.
+It names one Blueprint and may point to content absent from your checkout.
+Set it to your intended asset in a local working copy. Run the following in
+the Unreal Editor Python console.
 
 ```python
+import runpy
 import sys
-sys.path.append("<repo>/scripts/ue/editor/blueprint_json_converter/scripts")
-exec(open("<repo>/scripts/ue/editor/blueprint_json_converter/scripts/export_blueprint.py").read())
+from pathlib import Path
+import unreal
+
+helpers = Path(unreal.SystemLibrary.get_project_directory()) / "scripts/ue/editor/blueprint"
+if str(helpers) not in sys.path:
+    sys.path.insert(0, str(helpers))
+snapshot = runpy.run_path(str(helpers / "export_blueprint.py"))
 ```
 
 **Output:** JSON file saved to `Saved/AI_Snapshots/blueprint_YYYYMMDD_HHMMSS.json`
@@ -32,20 +40,25 @@ Send the JSON file to Claude with your desired changes:
 
 ## Step 3: Import modified JSON back
 
-```python
-import sys
-sys.path.append("<repo>/scripts/ue/editor/blueprint_json_converter/scripts")
-exec(open("<repo>/scripts/ue/editor/blueprint_json_converter/scripts/import_blueprint.py").read())
+In the same console session, list the snapshots and substitute the reviewed
+filename. Keep only the properties you intend to change in the edited copy.
 
-# List available snapshots
+```python
 from import_blueprint import list_available_snapshots, import_from_file
 list_available_snapshots()
+filename = "blueprint_20250114_120000.json"
+preview = import_from_file(filename, dry_run=True)
+print(preview)
+```
 
-# Import (dry run first for safety)
-import_from_file("blueprint_20250114_120000.json", dry_run=True)
+Check the target asset and preview errors before applying. A dry run reads
+properties but cannot prove they are writable. The [importer](../import_blueprint.py)
+can save successful edits even if other fields fail. Review the result and
+reopen the asset to verify it.
 
-# If looks good, apply changes
-import_from_file("blueprint_20250114_120000.json", dry_run=False)
+```python
+result = import_from_file(filename, dry_run=False)
+print(result)
 ```
 
 ## Common Use Cases
