@@ -7,8 +7,10 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ClipMatrix/ClipMatrixHelpers.h"
+#include "ClipMatrix/SplineContactProbe.h"
+#include "ClipMatrix/GroundingAudit.h"
 #include "Editor.h"
-#include "LocalFirstPersonCapability.h"
+#include "VisualBodyContactCapability.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -94,19 +96,6 @@ public:
 	}
 };
 
-static bool ValidTurnStance(bool bFailed, const FVector& Shift, int32 Sweeps, const FQuat& Facing)
-{
-	return !bFailed && (Shift.IsNearlyZero() ||
-		(Sweeps > 0 && FMath::IsNearlyZero(Shift.Z) && !Facing.Equals(FQuat::Identity)));
-}
-
-static bool ValidTurnContact(const FProjectContactTotals& Stats, int32 Samples)
-{
-	// An unchanged owner copy can skip every arm sweep in a phase.
-	return Stats.Poses >= Samples && Stats.Poses > 0 && !Stats.MissingArms &&
-		!Stats.InitialOverlaps && !Stats.Unresolved;
-}
-
 class FCrouchTurnPIE final : public FCharacterPIECommand
 {
 	const FString Run = ProjectCharacterTest::ResolveCaptureRunId();
@@ -119,9 +108,10 @@ class FCrouchTurnPIE final : public FCharacterPIECommand
 	double InitialYaw = 0, MinNeck = 0, MinChest = 0, MinLeg = 0;
 	int32 BadLeg = 0, BadView = 0;
 	bool bShot = false;
+	ClipMatrixHelpers::FSplineContactProbe Surface;
 	FVector LastStanding = FVector::ZeroVector;
 	bool bLeavingBlocker = false;
-	TWeakObjectPtr<ULocalFirstPersonCapability> Contact;
+	TWeakObjectPtr<UVisualBodyContactCapability> Contact;
 
 	void Begin(ACharacter* Hero, APlayerController* PC)
 	{
@@ -150,7 +140,7 @@ public:
 			TEXT("upperarm_l"), TEXT("upperarm_r") };
 		if (Csv.IsEmpty())
 		{
-			Contact = Hero->FindComponentByClass<ULocalFirstPersonCapability>();
+			Contact = Hero->FindComponentByClass<UVisualBodyContactCapability>();
 			if (!Test.TestNotNull(TEXT("Turn contact capability"), Contact.Get())) return true;
 			IFileManager::Get().MakeDirectory(*FPaths::GetPath(Prefix), true);
 			Csv = TEXT("phase,frame,time,crouch,speed,yaw,actor,pitch,neck,head,chest,shoulder,tilt,eye_x,eye_y,eye_z");
@@ -226,6 +216,7 @@ public:
 				Source->GetBoneTransformRevisionNumber(), GFrameCounter));
 			return true;
 		}
+		Surface.Capture(Frame, P.Name, *Source, *Local, Contact->HasUnresolvedWorldContact(Frame), Contact->HasUnresolvedOwnerContact(Frame));
 		const double Neck = Bottom.PlaneDot(Local->GetSocketLocation(TEXT("neck_01")));
 		const double Head = Bottom.PlaneDot(Local->GetSocketLocation(TEXT("head")));
 		const double Chest = FVector::Dist(View.ViewOrigin, Local->GetSocketLocation(TEXT("spine_05")));
@@ -264,17 +255,11 @@ public:
 		MinNeck = FMath::Min(MinNeck, Clearance);
 		const bool bView = !FMath::IsFinite(Clearance + Chest + Shoulder) || Clearance < 6 || Chest < 12 || Shoulder < 12 ||
 			(Span.GetSafeNormal2D() | Right) < FMath::Cos(FMath::DegreesToRadians(30.));
-		const FQuat Basis = Local->GetComponentQuat();
-		const FQuat Facing = Basis * Anim->GetPoseDiagnostics().Consumed.FacingRotationCS * Basis.Inverse();
-		const FVector Center = Local->GetComponentLocation();
-		const FVector Shift = Pose.Consumed.StanceOffsetWorld;
-		if (!ValidTurnStance(Pose.Consumed.bStanceFailed, Shift, Pose.Consumed.StanceSweeps, Facing)) ++BadLeg;
 		auto MatchesCopy = [&](FName Bone)
 		{
-			FTransform Expected = Source->GetSocketTransform(Bone);
-			Expected.SetLocation(Center + Shift + Facing.RotateVector(Expected.GetLocation() - Center));
-			Expected.SetRotation(Facing * Expected.GetRotation());
-			return Expected.Equals(Local->GetSocketTransform(Bone), .01);
+			const int32 Id = Source->GetBoneIndex(Bone);
+			return Id != INDEX_NONE && Local->GetBoneIndex(Bone) == Id && Source->RequiredBones.Contains(Id)
+				&& Local->RequiredBones.Contains(Id) && Source->GetBoneTransform(Id).Equals(Local->GetBoneTransform(Id), .01);
 		};
 		if (bView) ++BadView;
 		if (!MatchesCopy(TEXT("root")) || !MatchesCopy(TEXT("pelvis"))) ++BadLeg;
@@ -285,7 +270,9 @@ public:
 			auto Rise = [&](auto* Mesh){ return Mesh->GetSocketLocation(Knee).Z - Mesh->GetSocketLocation(Foot).Z; };
 			MinLeg = FMath::Min(MinLeg,Rise(Source));
 			if ((Rise(Driver) > 5 && Rise(Source) <= 0) || FMath::Abs(Rise(Driver) - Rise(Source)) > 9
-				|| !MatchesCopy(Knee) || !MatchesCopy(Foot)) ++BadLeg;
+				|| !MatchesCopy(Knee) || !MatchesCopy(Foot)
+				|| !MatchesCopy(FName(*FString::Printf(TEXT("thigh_%s"),Side)))
+				|| !MatchesCopy(FName(*FString::Printf(TEXT("ball_%s"),Side)))) ++BadLeg;
 		}
 		if (!bShot && (bView || Alpha >= .78))
 		{
@@ -301,10 +288,12 @@ public:
 		{
 			const FString Detail = FString::Printf(TEXT("TurnContact %s %s %s"), *Run, P.Name, *Stats.Describe(Role));
 			Test.AddInfo(Detail);
-			Test.TestTrue(Detail, ValidTurnContact(Stats, Samples));
+			Test.TestTrue(Detail, Stats.HasResolvedPoses(Samples));
 		};
 		CheckContact(TEXT("WorldBody"), Profile.World);
 		CheckContact(TEXT("LocalBody"), Profile.Owner);
+		Test.TestTrue(TEXT("No owner stance queries"), Profile.Owner.StanceSweeps == 0
+			&& Profile.Owner.StanceOverlaps == 0 && Profile.Owner.StancePenetrations == 0 && Profile.Owner.SupportQueries == 0);
 		const FString Report = FString::Printf(TEXT("TurnMatrix %s %s samples=%d turn=%.1f speed=%.1f neck=%.2f chest=%.2f knee=%.2f badView=%d badLeg=%d"),
 			*Run, P.Name, Samples, YawTravel, PeakSpeed, MinNeck, MinChest, MinLeg, BadView, BadLeg);
 		Test.AddInfo(Report);
@@ -316,6 +305,7 @@ public:
 			Begin(Hero,PC);
 			return false;
 		}
+		Test.TestTrue(TEXT("Independent rail surface verification"), Surface.Verify(Test));
 		Test.TestTrue(TEXT("Save turn timeline"), FFileHelper::SaveStringToFile(Csv, *(Prefix + TEXT(".csv")),
 			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
 		return true;
@@ -403,25 +393,11 @@ bool StartCharacterViewTest(FAutomationTestBase& Test, TSharedRef<IAutomationLat
 }
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectTurnContactTest, "ProjectIntegrationTests.Character.FirstPerson.TurnContact",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
-bool FProjectTurnContactTest::RunTest(const FString&)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectGroundingTest, "ProjectIntegrationTests.Character.Motion.Grounding",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter | EAutomationTestFlags::NonNullRHI)
+bool FProjectGroundingTest::RunTest(const FString&)
 {
-	const FQuat Turn(FVector::UpVector, UE_HALF_PI);
-	TestFalse(TEXT("Failed stance with zero displacement"), ValidTurnStance(true, FVector::ZeroVector, 2, Turn));
-	TestTrue(TEXT("Clear stance needs no shift"), ValidTurnStance(false, FVector::ZeroVector, 0, FQuat::Identity));
-	TestFalse(TEXT("Shift needs a sweep"), ValidTurnStance(false, FVector::ForwardVector, 0, Turn));
-	TestTrue(TEXT("Resolved turned stance"), ValidTurnStance(false, FVector::ForwardVector, 2, Turn));
-	FProjectContactTotals Stats;
-	TestFalse(TEXT("Missing profile"), ValidTurnContact(Stats, 1));
-	Stats.Poses = 1;
-	TestTrue(TEXT("Observed clear pose"), ValidTurnContact(Stats, 1));
-	Stats.Unresolved = 1;
-	TestFalse(TEXT("Unresolved without shift"), ValidTurnContact(Stats, 1));
-	Stats.Unresolved = 0;
-	Stats.InitialOverlaps = 1;
-	TestFalse(TEXT("Initially blocked without shift"), ValidTurnContact(Stats, 1));
-	return true;
+	return StartCharacterViewTest(*this, ClipMatrixHelpers::CaptureMotion(*this));
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectCrouchTurnTest, "ProjectIntegrationTests.Character.FirstPerson.CrouchTurn",

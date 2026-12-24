@@ -6,24 +6,12 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "UObject/PrimaryAssetId.h"
-#include "Interfaces/AssemblyTypes.h"
 #include "MotionMatchingCapability.generated.h"
 
-class IAssemblyCapability;
 class UAnimInstance;
-class USkeletalMeshComponent;
+class USkeletalMesh;
 
-/**
- * Motion Matching adapter for the skeletal assembly framework.
- *
- * Installs the PostProcess AnimBP bridge on DriverBody that injects CMC data
- *    into the primary ABP's CharacterProperties via UE reflection.
- *    The bridge is a BP AnimBP (ABP_MotionMatchingBridge) with a pass-through
- *    AnimGraph that preserves the primary ABP's pose unchanged.
- *
- * Capability ID: "MotionMatching"
- * Scope: per-mesh (targets DriverBody)
- */
+// Publishes the character snapshot from the primary animation update.
 UCLASS(ClassGroup = (ProjectCapabilities), meta = (BlueprintSpawnableComponent))
 class PROJECTSKELETALCAPABILITIES_API UMotionMatchingCapability : public UActorComponent
 {
@@ -33,31 +21,38 @@ public:
 	UMotionMatchingCapability();
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
-protected:
-	virtual void BeginPlay() override;
-	virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
+
+	UFUNCTION(BlueprintCallable, Category = "Motion Matching", meta = (DefaultToSelf = "Primary"))
+	static void PublishMotionInputs(UAnimInstance* Primary);
 
 private:
-	void OnAssemblyStateChanged(EAssemblyState NewState);
-	void InitializeMotionMatching();
+	void UpdateInputs(UAnimInstance* Primary);
 
-	// PostProcess bridge lifecycle
-	bool TryInstallPostProcessBridge();
-	void RetryBridgeInstall();
+	friend class FProjectMotionBridgeTest;
+	static bool ConfigureFootPlacement(UAnimInstance& Primary, const USkeletalMesh& Mesh, const FVector& Scale);
+	struct FGraphFields
+	{
+		FStructProperty* Properties = nullptr;
+		FStructProperty* OffsetRoot = nullptr;
+		FBoolProperty* ThreadSafe = nullptr;
+		FByteProperty *Mode = nullptr, *Stance = nullptr, *Rotation = nullptr, *Gait = nullptr;
+		FStructProperty *Transform = nullptr, *Velocity = nullptr, *Acceleration = nullptr;
+		FNumericProperty *MaxAcceleration = nullptr, *MaxDeceleration = nullptr;
+		FStructProperty *Orientation = nullptr, *Aim = nullptr, *LandVelocity = nullptr, *Floor = nullptr;
+		FBoolProperty* Landed = nullptr;
+		FStructProperty* Input = nullptr;
+		FBoolProperty *Sprint = nullptr, *Walk = nullptr, *Strafe = nullptr, *WantsAim = nullptr, *Crouch = nullptr;
 
-	USkeletalMeshComponent* FindMeshByRole(const TCHAR* RoleName) const;
+		uint8 OnGround, InAir, Stand, CrouchPose, StrafeMode, WalkGait, RunGait, SprintGait;
+		static bool Resolve(const FByteProperty* Field, const TCHAR* Name, uint8& Value);
+		bool Bind(UClass* Primary);
+		void LimitTurnLag(UAnimInstance& Primary, const FQuat& Current) const;
+	};
 
-	// PostProcess bridge AnimBP class (set from Hero.json properties)
-	UPROPERTY(EditAnywhere, Category = "MotionMatching")
-	TSoftClassPtr<UAnimInstance> BridgeAnimBPPath;
-
-	TWeakObjectPtr<UActorComponent> CachedAssemblyComponent;
-
-	FDelegateHandle AssemblyStateHandle;
-	FTimerHandle BridgeRetryHandle;
-
-	static constexpr int32 MaxRetries = 10;
-	int32 BridgeRetryCount = 0;
-
-	bool bBridgeInstalled = false;
+	FGraphFields Fields;
+	TWeakObjectPtr<UAnimInstance> CachedPrimary;
+	TWeakObjectPtr<USkeletalMesh> CachedDriver;
+	FVector CachedScale = FVector::ZeroVector;
+	bool bBound = false;
+	FVector PreviousFallVelocity = FVector::ZeroVector;
 };

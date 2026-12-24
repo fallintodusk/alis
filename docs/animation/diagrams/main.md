@@ -6,13 +6,13 @@ copy. The shared pose drives the complete character seen from outside.
 
 ```mermaid
 flowchart LR
-    Pawn[ProjectCharacter] -->|movement and aim| Bridge[ProjectSkeletalCapabilities]
-    Bridge -->|Motion Matching| Driver[Hidden DriverBody]
-    Driver -->|retarget| World[WorldBody with shared contact]
-    Obstacles[Pawn blockers] -->|arm and stance sweeps| World
+    Pawn[ProjectCharacter] -->|CMC state, gait and aim| Bridge[ProjectSkeletalCapabilities]
+    Bridge -->|sample inputs and turn lag bound| Driver[Motion Matching on hidden DriverBody]
+    Driver -->|IK Retargeter| World[WorldBody with shared contact]
+    Obstacles[Pawn blockers] -->|VisualBodyContact| World
     World -->|leader pose| Head[Head]
-    World -->|CopyPose| Local[LocalBody correction]
-    Obstacles -->|turned stance and changed arms| Local
+    World -->|CopyPose| Local[LocalBody upper body correction]
+    Obstacles -->|changed arms only| Local
     Pawn -->|fitted eye and view direction| Local
     World --> Scene[External view and shadows]
     Head --> Scene

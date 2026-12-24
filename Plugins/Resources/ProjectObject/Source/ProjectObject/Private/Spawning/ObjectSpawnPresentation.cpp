@@ -20,7 +20,8 @@ namespace ProjectObjectSpawn
 {
 bool IsPresentationCapability(FName Type)
 {
-	return Type == TEXT("SkeletalAssembly") || Type == TEXT("MotionMatching") || Type == TEXT("LocalFirstPerson");
+	return Type == TEXT("SkeletalAssembly") || Type == TEXT("MotionMatching")
+		|| Type == TEXT("VisualBodyContact") || Type == TEXT("LocalFirstPerson");
 }
 
 static bool ValidatePresentation(const UObjectDefinition& Def, FText& Error)

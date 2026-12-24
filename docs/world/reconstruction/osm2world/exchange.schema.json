@@ -1,0 +1,955 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OSM2World reconstruction exchange (draft)",
+  "oneOf": [
+    {"$ref": "#/$defs/Configuration"},
+    {"$ref": "#/$defs/Request"},
+    {"$ref": "#/$defs/Progress"},
+    {"$ref": "#/$defs/Diagnostic"},
+    {"$ref": "#/$defs/Batch"},
+    {"$ref": "#/$defs/Result"},
+    {"$ref": "#/$defs/Manifest"},
+    {"$ref": "#/$defs/IndexPage"},
+    {"$ref": "#/$defs/Boundary"},
+    {"$ref": "#/$defs/Object"},
+    {"$ref": "#/$defs/Definition"},
+    {"$ref": "#/$defs/Decision"}
+  ],
+  "$defs": {
+    "Configuration": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/Source"}
+        },
+        "rules": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/Rules"}
+        },
+        "maxWorkingBytes": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "delivery": {"$ref": "#/$defs/Limits"},
+        "snapshotRoot": {"type": "string", "minLength": 1}
+      },
+      "required": ["sources", "rules", "maxWorkingBytes", "delivery"],
+      "additionalProperties": false
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable provider locator without credentials. Resolve through the configured source provider."
+        },
+        "revision": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "kind": {"enum": ["osm", "ground", "surface", "survey"]},
+        "frame": {"$ref": "#/$defs/Frame", "description": "Measurement reference frame after input normalization."},
+        "extent": {"$ref": "#/$defs/Bounds"},
+        "uncertaintyM": {"type": "number", "minimum": 0},
+        "observedAt": {"type": "string", "format": "date-time", "description": "RFC 3339 timestamp with offset."},
+        "bytes": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "rightsRef": {"type": "string", "minLength": 1},
+        "registration": {
+          "enum": ["post", "pixelCenter"],
+          "description": "Required for raster layers. Use post for node samples and pixelCenter for area samples."
+        }
+      },
+      "required": ["uri", "revision", "sha256", "kind", "bytes", "snapshotId", "rightsRef"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "survey"}}},
+          "then": {"required": ["frame", "extent", "uncertaintyM", "observedAt"]}
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["ground", "surface"]}}},
+          "then": {"required": ["frame", "extent", "registration"]}
+        }
+      ]
+    },
+    "Rules": {
+      "type": "object",
+      "properties": {
+        "revision": {"type": "string", "minLength": 1},
+        "priority": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+          "description": "Property to ordered aliases in Request.sources. Survey corrections are applied after baseline selection."
+        },
+        "toleranceM": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"type": "number", "minimum": 0}
+        },
+        "allowEstimates": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 0, "uniqueItems": true},
+        "maxAdjustmentM": {"type": "number", "minimum": 0},
+        "floorHeightM": {"type": "number", "exclusiveMinimum": 0},
+        "styleRevision": {"type": "string", "minLength": 1},
+        "solver": {"type": "string", "minLength": 1},
+        "adjustmentLimitsM": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"type": "number", "minimum": 0}
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "enum": ["foundationSupport", "thresholdAccess", "bridgeClearance", "approachJoins", "levelWater", "nonRisingFlow"]
+          },
+          "minItems": 0,
+          "uniqueItems": true,
+          "description": "Enabled relationships to solve. Use an empty list for the unconstrained control."
+        },
+        "maxFetchRequests": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "maxFetchBytes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      },
+      "required": [
+        "revision",
+        "priority",
+        "toleranceM",
+        "allowEstimates",
+        "maxAdjustmentM",
+        "constraints",
+        "maxFetchRequests",
+        "maxFetchBytes"
+      ],
+      "additionalProperties": false,
+      "description": "Property keys map to ordered source roles, tolerances in metres and the list of properties permitted to use estimates."
+    },
+    "Limits": {
+      "type": "object",
+      "properties": {
+        "maxBatchObjects": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "maxBatchBytes": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      },
+      "required": ["maxBatchObjects", "maxBatchBytes"],
+      "additionalProperties": false
+    },
+    "XY": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "XYZ": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "Bounds": {
+      "type": "array",
+      "items": {"type": "number"},
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "West, south, east, north in the associated horizontal CRS."
+    },
+    "Frame": {
+      "type": "object",
+      "properties": {
+        "xy": {"type": "string", "pattern": "^EPSG:[1-9][0-9]*$"},
+        "z": {"type": "string", "pattern": "^EPSG:[1-9][0-9]*$"},
+        "unit": {"const": "m"}
+      },
+      "required": ["xy", "z", "unit"],
+      "additionalProperties": false
+    },
+    "Grid": {
+      "type": "object",
+      "properties": {
+        "origin": {"$ref": "#/$defs/XY"},
+        "spacing": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2},
+        "cellQuads": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "halo": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      },
+      "required": ["origin", "spacing", "cellQuads", "halo"],
+      "additionalProperties": false
+    },
+    "LatLonBounds": {
+      "type": "object",
+      "description": "OSM2World LatLonBounds in WGS84 degrees. Require minlat < maxlat and minlon < maxlon before conversion.",
+      "properties": {
+        "minlat": {"type": "number", "minimum": -90, "maximum": 90},
+        "minlon": {"type": "number", "minimum": -180, "maximum": 180},
+        "maxlat": {"type": "number", "minimum": -90, "maximum": 90},
+        "maxlon": {"type": "number", "minimum": -180, "maximum": 180}
+      },
+      "required": ["minlat", "minlon", "maxlat", "maxlon"],
+      "additionalProperties": false
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "requestId": {"type": "string", "minLength": 1},
+        "sources": {
+          "type": "object",
+          "properties": {
+            "osm": {"type": "string", "minLength": 1},
+            "ground": {"type": "string", "minLength": 1},
+            "surface": {"type": "string", "minLength": 1},
+            "survey": {"type": "string", "minLength": 1}
+          },
+          "required": ["osm"],
+          "additionalProperties": {"type": "string", "minLength": 1},
+          "description": "Role to configured source name. Additional aliases allow multiple independent sources of the same kind.",
+          "propertyNames": {"minLength": 1}
+        },
+        "bounds": {"$ref": "#/$defs/LatLonBounds"},
+        "boundaryId": {
+          "type": "string", "pattern": "^relation/[1-9][0-9]*$",
+          "description": "Optional administrative selection within the acquisition bounds. Resolve from the pinned OSM source."
+        },
+        "objectId": {
+          "type": "string", "pattern": "^(node|way|relation)/[1-9][0-9]*$",
+          "description": "OSM source ID. Resolve one owner through sourceIds, relationId or a part sourceId. Include its required dependencies."
+        },
+        "layers": {
+          "type": "array",
+          "items": {"enum": ["buildings", "terrain", "roads", "water"]},
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "detail": {"enum": ["geometry", "components"]},
+        "frame": {"$ref": "#/$defs/Frame"},
+        "grid": {"$ref": "#/$defs/Grid"},
+        "rules": {"type": "string", "minLength": 1},
+        "require": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "levelHeights",
+              "openingFits",
+              "entranceContact",
+              "surfaceCoverage",
+              "sharedEdges",
+              "completeObjects",
+              "physicalContacts"
+            ]
+          },
+          "minItems": 0,
+          "uniqueItems": true,
+          "description": "All listed properties must resolve for a complete result, including a cache hit."
+        },
+        "cache": {"enum": ["reuse", "refresh", "only"]},
+        "baseRevision": {"type": "string", "minLength": 1},
+        "persist": {"type": "boolean"},
+        "delivery": {"$ref": "#/$defs/Limits", "description": "Optional lower limits for this request."},
+        "observations": {"type": "array", "items": {"$ref": "#/$defs/Observation"}, "minItems": 1, "uniqueItems": true},
+        "tiles": {"type": "array", "items": {"$ref": "#/$defs/Tile"}, "minItems": 1, "uniqueItems": true},
+        "measure": {"type": "boolean", "default": false}
+      },
+      "required": ["requestId", "sources", "bounds", "layers", "detail", "frame", "rules", "require", "cache", "persist"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"require": {"contains": {"enum": ["openingFits", "entranceContact"]}}}},
+          "then": {"properties": {"detail": {"const": "components"}, "layers": {"contains": {"const": "buildings"}}}}
+        },
+        {
+          "if": {"properties": {"require": {"contains": {"enum": ["entranceContact", "surfaceCoverage", "sharedEdges"]}}}},
+          "then": {"properties": {"layers": {"contains": {"const": "terrain"}}}}
+        },
+        {
+          "if": {"properties": {"require": {"contains": {"const": "levelHeights"}}}},
+          "then": {"properties": {"layers": {"contains": {"const": "buildings"}}}}
+        },
+        {
+          "if": {"properties": {"layers": {"contains": {"const": "terrain"}}}},
+          "then": {
+            "properties": {"sources": {"anyOf": [{"required": ["surface"]}, {"required": ["ground"]}, {"required": ["survey"]}]}}
+          }
+        },
+        {"if": {"required": ["grid"]}, "then": {"properties": {"layers": {"contains": {"const": "terrain"}}}}},
+        {"if": {"required": ["observations"]}, "then": {"properties": {"sources": {"required": ["survey"]}}}},
+        {
+          "if": {"properties": {"require": {"contains": {"const": "physicalContacts"}}}},
+          "then": {"properties": {"layers": {"contains": {"const": "terrain"}}}}
+        },
+        {"if": {"required": ["observations"]}, "then": {"properties": {"layers": {"contains": {"const": "terrain"}}}}}
+      ],
+      "dependentRequired": {"tiles": ["grid"]}
+    },
+    "Progress": {
+      "type": "object",
+      "properties": {
+        "requestId": {"type": "string", "minLength": 1},
+        "phase": {
+          "enum": ["MAP_DATA", "REPRESENTATION", "ELEVATION", "TERRAIN", "OUTPUT", "FINISHED", "LOOKUP", "REPLAY", "VALIDATION", "PUBLICATION"]
+        },
+        "fraction": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "required": ["requestId", "phase"],
+      "additionalProperties": false,
+      "description": "Forward OSM2World ProgressListener phases during conversion. FINISHED ends conversion only. The exchange adds LOOKUP, REPLAY, VALIDATION and PUBLICATION."
+    },
+    "Diagnostic": {
+      "type": "object",
+      "properties": {
+        "severity": {"enum": ["info", "warning", "error"]},
+        "code": {"type": "string", "minLength": 1},
+        "message": {"type": "string", "minLength": 1},
+        "objectId": {"type": "string", "minLength": 1},
+        "field": {"$ref": "#/$defs/Pointer"}
+      },
+      "required": ["severity", "code", "message"],
+      "additionalProperties": false
+    },
+    "Gap": {
+      "type": "object",
+      "properties": {
+        "reason": {"type": "string", "minLength": 1},
+        "objectId": {"type": "string", "minLength": 1},
+        "field": {"$ref": "#/$defs/Pointer"},
+        "bounds": {"$ref": "#/$defs/Bounds"},
+        "missingId": {"type": "string", "minLength": 1}
+      },
+      "required": ["reason"],
+      "additionalProperties": false,
+      "anyOf": [{"required": ["objectId"]}, {"required": ["bounds"]}]
+    },
+    "Result": {
+      "type": "object",
+      "properties": {
+        "requestId": {"type": "string", "minLength": 1},
+        "status": {"enum": ["complete", "partial", "miss", "cancelled", "failed"]},
+        "reused": {"type": "boolean"},
+        "revision": {"type": "string", "minLength": 1},
+        "snapshot": {"type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"},
+        "coverageGaps": {"type": "array", "items": {"$ref": "#/$defs/Gap"}, "minItems": 0},
+        "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/Diagnostic"}, "minItems": 0},
+        "work": {"$ref": "#/$defs/Work"}
+      },
+      "required": ["requestId", "status", "reused", "coverageGaps", "diagnostics"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"enum": ["complete"]}}},
+          "then": {"required": ["revision"], "properties": {"coverageGaps": {"maxItems": 0}}},
+          "else": {"properties": {"revision": false, "snapshot": false, "reused": {"const": false}}}
+        },
+        {
+          "if": {"properties": {"status": {"enum": ["partial"]}}},
+          "then": {"properties": {"coverageGaps": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"status": {"enum": ["failed"]}}},
+          "then": {"properties": {"diagnostics": {"contains": {"properties": {"severity": {"const": "error"}}}}}}
+        },
+        {
+          "if": {"properties": {"reused": {"const": true}}},
+          "then": {"properties": {"work": {"properties": {"rebuilt": {"const": 0}, "removed": {"const": 0}}}}}
+        }
+      ]
+    },
+    "Pointer": {
+      "type": "string",
+      "pattern": "^(/([^~/]|~[01])*)+$",
+      "description": "Nonempty JSON Pointer relative to the affected object."
+    },
+    "Evidence": {
+      "type": "object",
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "revision": {"type": "string", "minLength": 1},
+        "sourceId": {"type": "string", "minLength": 1},
+        "method": {"enum": ["mapped", "measured", "inferred", "default", "corrected"]},
+        "rule": {"type": "string", "minLength": 1},
+        "uncertaintyM": {"type": "number", "minimum": 0},
+        "beforeM": {"type": "number"},
+        "afterM": {"type": "number"},
+        "parameters": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"type": ["number", "string", "boolean"]}
+        },
+        "observationId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Survey observation ID or stable solver constraint ID for an automatic adjustment."
+        }
+      },
+      "required": ["source", "revision", "sourceId", "method"],
+      "additionalProperties": false,
+      "allOf": [
+        {"if": {"properties": {"method": {"enum": ["inferred", "default", "corrected"]}}}, "then": {"required": ["rule"]}},
+        {"if": {"properties": {"method": {"const": "inferred"}}}, "then": {"required": ["parameters"]}},
+        {
+          "if": {"properties": {"method": {"const": "corrected"}}},
+          "then": {"required": ["beforeM", "afterM", "observationId"]}
+        }
+      ]
+    },
+    "Provenance": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/Pointer"},
+      "minProperties": 1,
+      "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/Evidence"}, "minItems": 1},
+      "description": "Property pointers mapped to source observations and derivation steps in application order."
+    },
+    "Ring": {"type": "array", "items": {"$ref": "#/$defs/XY"}, "minItems": 4},
+    "Polygon": {
+      "type": "object",
+      "properties": {"outer": {"$ref": "#/$defs/Ring"}, "holes": {"type": "array", "items": {"$ref": "#/$defs/Ring"}, "minItems": 0}},
+      "required": ["outer", "holes"],
+      "additionalProperties": false
+    },
+    "Level": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "type": {"enum": ["aboveGround", "basement", "roof"]},
+        "levelHeight": {
+          "type": "number", "exclusiveMinimum": 0,
+          "description": "Full bottom-to-top distance in metres, corresponding to OSM2World Level.height."
+        },
+        "floorZ": {"type": "number", "description": "Absolute finished floor elevation in the output vertical datum."},
+        "clearHeight": {
+          "type": "number", "exclusiveMinimum": 0,
+          "description": "Vertical clearance in metres from the finished floor to the underside of the ceiling or roof. Must not exceed levelHeight."
+        }
+      },
+      "required": ["id", "type", "levelHeight", "floorZ", "clearHeight"],
+      "additionalProperties": false
+    },
+    "Part": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "sourceId": {"type": "string", "minLength": 1},
+        "role": {"type": "string", "minLength": 1, "description": "Original relation member role or outline for a standalone way."},
+        "footprint": {"$ref": "#/$defs/Polygon"},
+        "baseHeight": {"type": "number"},
+        "topHeight": {"type": "number"},
+        "levels": {"type": "array", "items": {"$ref": "#/$defs/Level"}, "minItems": 0}
+      },
+      "required": ["id", "sourceId", "role", "footprint", "baseHeight", "topHeight", "levels"],
+      "additionalProperties": false,
+      "description": "Part heights are offsets from building supportZ. Floor elevations are absolute."
+    },
+    "Pose": {
+      "type": "object",
+      "properties": {"origin": {"$ref": "#/$defs/XYZ"}, "yawDeg": {"type": "number"}},
+      "required": ["origin", "yawDeg"],
+      "additionalProperties": false,
+      "description": "Lower local bounding-box corner in projected XYZ. Rotate once counterclockwise about up from east."
+    },
+    "Definition": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "role": {"enum": ["foundation", "floor", "ceiling", "wall", "door", "window", "roof"]},
+        "size": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3},
+        "materials": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/Material"}
+        },
+        "profile": {"$ref": "#/$defs/Polygon"},
+        "vertices": {"type": "array", "items": {"$ref": "#/$defs/XYZ"}, "minItems": 3},
+        "triangles": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "minItems": 1
+        },
+        "wall": {"$ref": "#/$defs/Wall"},
+        "slab": {"$ref": "#/$defs/Slab"},
+        "roof": {"$ref": "#/$defs/Roof"},
+        "foundation": {"$ref": "#/$defs/Foundation"}
+      },
+      "required": ["id", "role", "size", "materials"],
+      "additionalProperties": false,
+      "dependentRequired": {"vertices": ["triangles"], "triangles": ["vertices"]},
+      "description": "Local width, depth and height in metres. An optional profile bounds the face. Mesh triangles use zero-based vertex indices.",
+      "allOf": [
+        {
+          "if": {"properties": {"role": {"enum": ["wall"]}}},
+          "then": {"required": ["wall"]},
+          "else": {"properties": {"wall": false}}
+        },
+        {
+          "if": {"properties": {"role": {"enum": ["floor", "ceiling"]}}},
+          "then": {"required": ["slab"]},
+          "else": {"properties": {"slab": false}}
+        },
+        {
+          "if": {"properties": {"role": {"enum": ["roof"]}}},
+          "then": {"required": ["roof"]},
+          "else": {"properties": {"roof": false}}
+        },
+        {
+          "if": {"properties": {"role": {"enum": ["foundation"]}}},
+          "then": {"required": ["foundation"]},
+          "else": {"properties": {"foundation": false}}
+        }
+      ]
+    },
+    "Placement": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "definitionId": {"type": "string", "minLength": 1},
+        "partId": {"type": "string", "minLength": 1},
+        "levelId": {"type": "string", "minLength": 1},
+        "pose": {"$ref": "#/$defs/Pose"},
+        "materialOverrides": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/Material"}
+        },
+        "supportId": {"type": "string", "minLength": 1}
+      },
+      "required": ["id", "definitionId", "partId", "pose"],
+      "additionalProperties": false
+    },
+    "Opening": {
+      "type": "object",
+      "properties": {
+        "occurrenceId": {"type": "string", "minLength": 1},
+        "wallId": {"type": "string", "minLength": 1},
+        "cutout": {"$ref": "#/$defs/Polygon"},
+        "outerWH": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2},
+        "clearWH": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2},
+        "inset": {"type": "number", "minimum": 0},
+        "frameDepth": {"type": "number", "exclusiveMinimum": 0},
+        "sillZ": {"type": "number"},
+        "approachSurfaceId": {"type": "string", "minLength": 1},
+        "contact": {"$ref": "#/$defs/XYZ"}
+      },
+      "required": ["occurrenceId", "wallId", "cutout", "outerWH", "clearWH", "inset", "frameDepth", "sillZ"],
+      "additionalProperties": false,
+      "dependentRequired": {"contact": ["approachSurfaceId"], "approachSurfaceId": ["contact"]},
+      "description": "Cutout coordinates in the parent wall frame, right and up. WH pairs are width and height in metres. sillZ is the absolute sill or threshold elevation."
+    },
+    "Node": {
+      "type": "object",
+      "properties": {"id": {"type": "string", "minLength": 1}, "position": {"$ref": "#/$defs/XYZ"}},
+      "required": ["id", "position"],
+      "additionalProperties": false
+    },
+    "Crossing": {
+      "type": "object",
+      "properties": {
+        "otherId": {"type": "string", "minLength": 1},
+        "relation": {"enum": ["above", "below", "atGrade"]},
+        "clearanceM": {"type": "number", "minimum": 0}
+      },
+      "required": ["otherId", "relation"],
+      "if": {"properties": {"relation": {"const": "atGrade"}}},
+      "then": {"properties": {"clearanceM": {"const": 0}}},
+      "else": {"required": ["clearanceM"]},
+      "additionalProperties": false
+    },
+    "Block": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "bytes": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      },
+      "required": ["path", "sha256", "bytes"],
+      "additionalProperties": false
+    },
+    "Manifest": {
+      "type": "object",
+      "properties": {
+        "revision": {"type": "string", "minLength": 1},
+        "request": {
+          "allOf": [
+            {"$ref": "#/$defs/Request"},
+            {"properties": {"persist": {"const": true}, "cache": {"enum": ["reuse", "refresh"]}}}
+          ]
+        },
+        "sources": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/Source"}
+        },
+        "rules": {"$ref": "#/$defs/Rules"},
+        "producerRevision": {"type": "string", "minLength": 1},
+        "settingsSha256": {
+          "type": "string", "pattern": "^[0-9a-f]{64}$",
+          "description": "Digest of effective conversion settings and referenced resources, including style content."
+        },
+        "boundary": {"$ref": "#/$defs/Block", "description": "Resolved Boundary polygons in the request frame."},
+        "spatialIndex": {"$ref": "#/$defs/Block"},
+        "objectIndex": {"$ref": "#/$defs/Block"},
+        "definitionIndex": {"$ref": "#/$defs/Block"},
+        "schemaRef": {"$ref": "#/$defs/Block", "description": "Schema for this snapshot, including decisions and provenance."},
+        "partition": {"type": "string", "minLength": 1}
+      },
+      "required": [
+        "revision",
+        "request",
+        "sources",
+        "rules",
+        "producerRevision",
+        "settingsSha256",
+        "spatialIndex",
+        "objectIndex",
+        "definitionIndex",
+        "schemaRef",
+        "partition"
+      ],
+      "additionalProperties": false,
+      "if": {"properties": {"request": {"required": ["boundaryId"]}}},
+      "then": {"required": ["boundary"]},
+      "else": {"properties": {"boundary": false}},
+      "description": "Committed root with a pinned copy of this schema and the exact reconstruction inputs. Block paths are relative to the store root."
+    },
+    "IndexPage": {
+      "type": "object",
+      "properties": {"entries": {"type": "array", "items": {"$ref": "#/$defs/IndexEntry"}, "minItems": 0}},
+      "required": ["entries"],
+      "additionalProperties": false
+    },
+    "IndexEntry": {
+      "type": "object",
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "bounds": {"$ref": "#/$defs/Bounds"},
+        "block": {"$ref": "#/$defs/Block"},
+        "target": {"enum": ["page", "object", "definition"]}
+      },
+      "required": ["key", "block", "target"],
+      "additionalProperties": false,
+      "description": "A page key is its inclusive lower bound. Leaf keys are unique record IDs. Spatial pages include enclosing bounds."
+    },
+    "Boundary": {
+      "type": "array", "items": {"$ref": "#/$defs/Polygon"}, "minItems": 1,
+      "description": "All closed administrative outer rings with their assigned holes in the request frame."
+    },
+    "Batch": {
+      "type": "object",
+      "properties": {
+        "boundary": {"$ref": "#/$defs/Boundary"},
+        "sequence": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "objects": {"type": "array", "items": {"$ref": "#/$defs/Object"}, "minItems": 0},
+        "definitions": {"type": "array", "items": {"$ref": "#/$defs/Definition"}, "minItems": 0}
+      },
+      "required": ["sequence", "objects", "definitions"],
+      "additionalProperties": false,
+      "description": "Deliver a definition no later than its first placement.",
+      "if": {"required": ["boundary"]},
+      "then": {"properties": {"sequence": {"const": 0}}},
+      "anyOf": [{"required": ["boundary"]}, {"properties": {"objects": {"minItems": 1}}}, {"properties": {"definitions": {"minItems": 1}}}]
+    },
+    "Building": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "building"},
+        "id": {"type": "string", "minLength": 1},
+        "sourceIds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "tags": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 0,
+          "additionalProperties": {"type": "string"}
+        },
+        "provenance": {"$ref": "#/$defs/Provenance"},
+        "outline": {"$ref": "#/$defs/Polygon", "description": "Original footprint in the requested projected frame."},
+        "parts": {"type": "array", "items": {"$ref": "#/$defs/Part"}, "minItems": 1},
+        "placements": {"type": "array", "items": {"$ref": "#/$defs/Placement"}, "minItems": 0},
+        "openings": {"type": "array", "items": {"$ref": "#/$defs/Opening"}, "minItems": 0},
+        "supportIds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "supportZ": {"type": "number"},
+        "relationId": {"type": "string", "minLength": 1},
+        "attachments": {"type": "array", "items": {"$ref": "#/$defs/Attachment"}, "minItems": 1}
+      },
+      "required": ["kind", "id", "sourceIds", "tags", "provenance", "outline", "parts", "supportZ"],
+      "additionalProperties": false
+    },
+    "Terrain": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "terrain"},
+        "id": {"type": "string", "minLength": 1},
+        "sourceIds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "tags": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 0,
+          "additionalProperties": {"type": "string"}
+        },
+        "provenance": {"$ref": "#/$defs/Provenance"},
+        "surface": {"enum": ["ground", "surfaceModel"]},
+        "vertices": {"type": "array", "items": {"$ref": "#/$defs/XYZ"}, "minItems": 3},
+        "triangles": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "minItems": 1
+        },
+        "bounds": {"$ref": "#/$defs/Bounds"},
+        "samples": {"$ref": "#/$defs/Samples"},
+        "tile": {"$ref": "#/$defs/Tile"}
+      },
+      "required": ["kind", "id", "sourceIds", "tags", "provenance", "surface", "vertices", "triangles", "bounds"],
+      "additionalProperties": false
+    },
+    "Road": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "road"},
+        "id": {"type": "string", "minLength": 1},
+        "sourceIds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "tags": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 0,
+          "additionalProperties": {"type": "string"}
+        },
+        "provenance": {"$ref": "#/$defs/Provenance"},
+        "nodes": {"type": "array", "items": {"$ref": "#/$defs/Node"}, "minItems": 2},
+        "widthM": {"type": "number", "exclusiveMinimum": 0},
+        "junctionIds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 0, "uniqueItems": true},
+        "crossings": {"type": "array", "items": {"$ref": "#/$defs/Crossing"}, "minItems": 0}
+      },
+      "required": ["kind", "id", "sourceIds", "tags", "provenance", "nodes", "widthM", "junctionIds", "crossings"],
+      "additionalProperties": false
+    },
+    "Water": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "water"},
+        "id": {"type": "string", "minLength": 1},
+        "sourceIds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "tags": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 0,
+          "additionalProperties": {"type": "string"}
+        },
+        "provenance": {"$ref": "#/$defs/Provenance"},
+        "outline": {"$ref": "#/$defs/Polygon"},
+        "axis": {"type": "array", "items": {"$ref": "#/$defs/Node"}, "minItems": 2},
+        "flow": {"enum": ["standing", "flowing"]},
+        "elevationM": {"type": "number"},
+        "widthM": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "required": ["kind", "id", "sourceIds", "tags", "provenance", "flow"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {"flow": {"const": "standing"}, "axis": false, "widthM": false},
+          "required": ["outline", "elevationM"]
+        },
+        {"properties": {"flow": {"const": "flowing"}, "elevationM": false}, "required": ["axis", "widthM"]}
+      ],
+      "description": "The object ID identifies the water surface. Flow axes run upstream to downstream. Heights use the requested vertical datum."
+    },
+    "Object": {
+      "oneOf": [{"$ref": "#/$defs/Building"}, {"$ref": "#/$defs/Terrain"}, {"$ref": "#/$defs/Road"}, {"$ref": "#/$defs/Water"}]
+    },
+    "Samples": {
+      "type": "object",
+      "properties": {
+        "cell": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["number", "null"]}, "minItems": 1}, "minItems": 1}
+      },
+      "required": ["cell", "rows"],
+      "additionalProperties": false,
+      "description": "Elevations including the halo, ordered south to north and west to east. Null denotes an unresolved sample."
+    },
+    "Tile": {
+      "type": "object",
+      "properties": {
+        "cell": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "lod": {"type": "integer", "minimum": 0, "maximum": 4, "description": "OSM2World LevelOfDetail for this output grid cell."}
+      },
+      "required": ["cell", "lod"],
+      "additionalProperties": false
+    },
+    "Observation": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "source": {"type": "string", "minLength": 1},
+        "targetId": {"type": "string", "minLength": 1, "description": "Unique owning object ID in the baseline."},
+        "occurrenceId": {"type": "string", "minLength": 1, "description": "Opening occurrence within the owning building."},
+        "field": {"$ref": "#/$defs/Pointer"},
+        "position": {"$ref": "#/$defs/XYZ"},
+        "area": {"$ref": "#/$defs/Bounds"},
+        "maxAdjustmentM": {"type": "number", "minimum": 0},
+        "property": {"type": "string", "minLength": 1}
+      },
+      "required": ["id", "source", "targetId", "field", "position", "area", "maxAdjustmentM", "property"],
+      "additionalProperties": false,
+      "if": {"properties": {"property": {"const": "approachZ"}}},
+      "then": {"required": ["occurrenceId"], "properties": {"field": {"const": "/contact/2"}}},
+      "description": "Survey XYZ and applicable area in the source frame. Resolve field within the selected opening if occurrenceId is present, otherwise within the owner."
+    },
+    "Decision": {
+      "type": "object",
+      "properties": {
+        "requestId": {"type": "string", "minLength": 1},
+        "objectId": {"type": "string", "minLength": 1},
+        "action": {
+          "enum": [
+            "fetched",
+            "selected",
+            "skipped",
+            "accepted",
+            "rejected",
+            "adjusted",
+            "rebuilt",
+            "reused",
+            "removed",
+            "fullRebuild"
+          ]
+        },
+        "reason": {"type": "string", "minLength": 1},
+        "field": {"$ref": "#/$defs/Pointer"},
+        "source": {"type": "string", "minLength": 1},
+        "relatedId": {"type": "string", "minLength": 1, "description": "For a survey decision, the observation ID within this request."},
+        "beforeM": {"type": "number"},
+        "afterM": {"type": "number"},
+        "solver": {"type": "string", "minLength": 1},
+        "cell": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "bounds": {"$ref": "#/$defs/Bounds"}
+      },
+      "required": ["requestId", "objectId", "action", "reason"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"action": {"const": "adjusted"}}},
+          "then": {"required": ["beforeM", "afterM", "field", "relatedId"]}
+        },
+        {"if": {"properties": {"action": {"enum": ["fetched", "selected", "skipped"]}}}, "then": {"required": ["source"]}},
+        {"if": {"properties": {"action": {"const": "fullRebuild"}}}, "then": {"required": ["bounds"]}},
+        {"if": {"properties": {"action": {"const": "adjusted"}}}, "then": {"required": ["solver"]}}
+      ],
+      "description": "One observed choice, reported as it happens. Rejected opening candidates never become placements."
+    },
+    "Work": {
+      "type": "object",
+      "properties": {
+        "scanned": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "rebuilt": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "reused": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "removed": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "elapsedMs": {"type": "number", "minimum": 0},
+        "peakWorkingBytes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "cacheBytes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "writtenBytes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "definitionCount": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "placementBytes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "geometryBytes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "partition": {"type": "string", "minLength": 1}
+      },
+      "required": [
+        "scanned",
+        "rebuilt",
+        "reused",
+        "removed",
+        "elapsedMs",
+        "peakWorkingBytes",
+        "cacheBytes",
+        "writtenBytes",
+        "definitionCount",
+        "placementBytes",
+        "geometryBytes",
+        "partition"
+      ],
+      "additionalProperties": false,
+      "description": "Object counts cover the full request. Geometry, placement, cache and write sizes are bytes."
+    },
+    "Material": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "sourceTags": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "minProperties": 0,
+          "additionalProperties": {"type": "string"}
+        },
+        "basis": {"enum": ["mapped", "inherited", "default"]},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/Evidence"}, "minItems": 1},
+        "styleRevision": {"type": "string", "minLength": 1},
+        "texture": {"type": "string", "minLength": 1},
+        "scaleM": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2},
+        "colour": {"type": "string", "minLength": 1}
+      },
+      "required": ["id", "sourceTags", "basis", "styleRevision"],
+      "additionalProperties": false,
+      "dependentRequired": {"texture": ["scaleM"], "scaleM": ["texture"]},
+      "if": {"properties": {"basis": {"enum": ["mapped", "inherited"]}}},
+      "then": {
+        "required": ["evidence"],
+        "properties": {
+          "sourceTags": {"minProperties": 1},
+          "evidence": {"contains": {"properties": {"method": {"const": "mapped"}}}}
+        }
+      }
+    },
+    "Wall": {
+      "type": "object",
+      "properties": {
+        "baseline": {"type": "array", "items": {"$ref": "#/$defs/XY"}, "minItems": 2},
+        "bottom": {"type": "array", "items": {"$ref": "#/$defs/XY"}, "minItems": 2},
+        "top": {"type": "array", "items": {"$ref": "#/$defs/XY"}, "minItems": 2},
+        "thicknessM": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "required": ["baseline", "bottom", "top", "thicknessM"],
+      "additionalProperties": false,
+      "description": "Local XY path. Bottom and top pairs are distance along the path and local Z."
+    },
+    "Slab": {
+      "type": "object",
+      "properties": {"footprint": {"$ref": "#/$defs/Polygon"}, "thicknessM": {"type": "number", "exclusiveMinimum": 0}},
+      "required": ["footprint", "thicknessM"],
+      "additionalProperties": false
+    },
+    "Roof": {
+      "type": "object",
+      "properties": {
+        "faces": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/XYZ"}, "minItems": 3}, "minItems": 1},
+        "ridges": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/XYZ"}, "minItems": 2}, "minItems": 0},
+        "eaves": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/XYZ"}, "minItems": 2}, "minItems": 0},
+        "overhangM": {"type": "number", "minimum": 0},
+        "thicknessM": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "required": ["faces", "ridges", "eaves", "overhangM", "thicknessM"],
+      "additionalProperties": false
+    },
+    "Foundation": {
+      "type": "object",
+      "properties": {
+        "footprint": {"$ref": "#/$defs/Polygon"},
+        "bottom": {"type": "array", "items": {"$ref": "#/$defs/XYZ"}, "minItems": 3},
+        "top": {"type": "array", "items": {"$ref": "#/$defs/XYZ"}, "minItems": 3}
+      },
+      "required": ["footprint", "bottom", "top"],
+      "additionalProperties": false
+    },
+    "Attachment": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "hostId": {"type": "string", "minLength": 1},
+        "position": {"$ref": "#/$defs/XYZ"}
+      },
+      "required": ["id", "hostId", "position"],
+      "additionalProperties": false
+    }
+  }
+}

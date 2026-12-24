@@ -323,7 +323,7 @@ static const FClipPhase GPhases[] = {
 	// 0: idle looking straight down
 	{ TEXT("Idle_MaxDown"),             2.0f, {0, 0},  RequestedMaxDownPitchDeg,  0.f,   false, false, false },
 	// 1-2: sprint forward looking down, then sudden stop
-	{ TEXT("Sprint_MaxDown"),           2.0f, {1, 0},  RequestedMaxDownPitchDeg,  0.f,   true,  false, false },
+	{ TEXT("Sprint_MaxDown"),           5.0f, {1, 0},  RequestedMaxDownPitchDeg,  0.f,   true,  false, false },
 	{ TEXT("SprintStop_MaxDown"),       2.0f, {0, 0},  RequestedMaxDownPitchDeg,  0.f,   false, false, false },
 	// 3: jump while looking down
 	{ TEXT("Jump_MaxDown"),             0.5f, {0, 0},  RequestedMaxDownPitchDeg,  0.f,   false, false, true  },
@@ -346,9 +346,9 @@ static const FClipPhase GPhases[] = {
 static constexpr int32 GNumPhases = UE_ARRAY_COUNT(GPhases);
 
 static const FClipPhase GSprintStopLoopPhases[] = {
-	{ TEXT("SprintForwardA_MaxDown"),   2.0f, {1, 0},  RequestedMaxDownPitchDeg,  0.f,   true,  false, false },
+	{ TEXT("SprintForwardA_MaxDown"),   5.0f, {1, 0},  RequestedMaxDownPitchDeg,  0.f,   true,  false, false },
 	{ TEXT("SprintStopA_MaxDown"),      2.0f, {0, 0},  RequestedMaxDownPitchDeg,  0.f,   false, false, false },
-	{ TEXT("SprintForwardB_MaxDown"),   2.0f, {1, 0},  RequestedMaxDownPitchDeg,  0.f,   true,  false, false },
+	{ TEXT("SprintForwardB_MaxDown"),   5.0f, {1, 0},  RequestedMaxDownPitchDeg,  0.f,   true,  false, false },
 	{ TEXT("SprintStopB_MaxDown"),      2.0f, {0, 0},  RequestedMaxDownPitchDeg,  0.f,   false, false, false },
 	{ TEXT("SprintStopFinalSettle"),    1.0f, {0, 0},  RequestedMaxDownPitchDeg,  0.f,   false, false, false },
 };

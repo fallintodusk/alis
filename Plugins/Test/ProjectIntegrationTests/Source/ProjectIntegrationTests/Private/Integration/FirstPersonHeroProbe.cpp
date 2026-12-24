@@ -12,7 +12,7 @@
 #include "Camera/CameraComponent.h"
 #include "DefinitionCharacter.h"
 #include "InputKeyEventArgs.h"
-#include "LocalFirstPersonCapability.h"
+#include "VisualBodyContactCapability.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -67,6 +67,10 @@ class FHeroProbe final : public IAutomationLatentCommand
 	TArray<TWeakObjectPtr<ULightComponent>> SunLights;
 	UPointLightComponent* Lamp = nullptr;
 	int32 ToggleStep = 0;
+	const bool bWall;
+	TWeakObjectPtr<AWorldSettings> HitchWorld;
+	float PreviousMin = 0, PreviousMax = 0;
+	static constexpr float HitchSeconds = .328f;
 	bool bContact = false, bCrouched = false, bReleased = false;
 	enum class EDescent { Interrupt, Wide, Rise, Narrow, Enter, UnderRoof };
 	EDescent Descent = EDescent::Interrupt;
@@ -100,10 +104,19 @@ class FHeroProbe final : public IAutomationLatentCommand
 		return Mesh;
 	}
 
+	void RestoreTickLimits()
+	{
+		if (auto* Settings = HitchWorld.Get())
+		{
+			Settings->MinUndilatedFrameTime = PreviousMin;
+			Settings->MaxUndilatedFrameTime = PreviousMax;
+		}
+		HitchWorld.Reset();
+	}
+
 	void BeginStep()
 	{
 		Time = 0;
-		const bool bWall = Case == TEXT("ViewContact");
 		const bool bPose = Case == TEXT("PoseDirections");
 		const float Pitch = bWall ? (Stage == 2 ? -50.f : 0.f) : -79.f;
 		PC->SetControlRotation(FRotator(Pitch, Yaw + (Stage == 1 ? 35.f : 0.f), 0));
@@ -141,7 +154,20 @@ class FHeroProbe final : public IAutomationLatentCommand
 		}
 		if (bPose && Stage == 5) Hero->Jump();
 		if (Stage == 2) Hero->Crouch();
-		if (Stage == 3) Hero->UnCrouch();
+		if (Stage == 3)
+		{
+			Hero->UnCrouch();
+			if (Case == TEXT("BlockedStandHitch"))
+			{
+				// Pin only this world's next simulation tick. Screenshot readback
+				// contributes a variable delay to the application clock.
+				auto* Settings = Hero->GetWorld()->GetWorldSettings();
+				HitchWorld = Settings;
+				PreviousMin = Settings->MinUndilatedFrameTime;
+				PreviousMax = Settings->MaxUndilatedFrameTime;
+				Settings->MinUndilatedFrameTime = Settings->MaxUndilatedFrameTime = HitchSeconds;
+			}
+		}
 		if (Case == TEXT("BodyPresentation") && Stage == 3)
 		{
 			for (TActorIterator<ADirectionalLight> It(Hero->GetWorld()); It; ++It)
@@ -192,21 +218,23 @@ class FHeroProbe final : public IAutomationLatentCommand
 			const FName Elbow(*(TEXT("lowerarm_")+Side));
 			const FTransform A = Source->GetSocketTransform(Hand);
 			const FTransform B = Local->GetSocketTransform(Hand);
-			if (Stage != 1 && FMath::Abs(Anim->GetPoseDiagnostics().Consumed.YawDeltaDeg) < .001)
+			if (Stage != 1)
 			{
 				const auto& Pose = Anim->GetPoseDiagnostics().Consumed;
 				const FQuat Basis = Local->GetComponentQuat();
-				const FQuat Facing = Basis * Pose.FacingRotationCS * Basis.Inverse();
-				const FVector Center = Local->GetComponentLocation();
 				const FQuat Turn = Basis * Pose.TorsoRotationCS * Basis.Inverse();
 				const FVector Pivot = Source->GetSocketLocation(TEXT("spine_01"));
+				const FVector Middle = Source->GetSocketLocation(TEXT("spine_02"));
 				const FName Clavicle(*(TEXT("clavicle_")+Side));
-				const FVector Lever = Facing.RotateVector(Source->GetSocketLocation(Clavicle) - Pivot);
-				const FVector Shift = Turn.RotateVector(Lever) - Lever;
+				const FQuat SpineYaw = FRotator(0, Pose.YawDeltaDeg * .7, 0).Quaternion();
+				const FQuat Lower = FRotator(0, Pose.YawDeltaDeg * .4, 0).Quaternion();
+				const FVector WorldClavicle = Source->GetSocketLocation(Clavicle);
+				const FVector Lever = Lower.RotateVector(Middle - Pivot) + SpineYaw.RotateVector(WorldClavicle - Middle);
+				const FVector Shoulder = Pivot + Turn.RotateVector(Lever);
 				auto Expected = [&](FTransform T)
 				{
-					T.SetLocation(Center + Facing.RotateVector(T.GetLocation() - Center) + Shift);
-					T.SetRotation(Facing * T.GetRotation());
+					T.SetLocation(Shoulder + SpineYaw.RotateVector(T.GetLocation() - WorldClavicle));
+					T.SetRotation(SpineYaw * T.GetRotation());
 					return T;
 				};
 				Require(Expected(A).Equals(B,0.01), Side + TEXT(" wrist diverged from shoulder motion"));
@@ -459,7 +487,7 @@ class FHeroProbe final : public IAutomationLatentCommand
 
 	bool Finish()
 	{
-		if (Case == TEXT("ViewContact") && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->SetFOV(OriginalFovLock);
+		if (bWall && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->SetFOV(OriginalFovLock);
 		if (Observer) Observer->Destroy();
 		if (Marker) Marker->DestroyComponent();
 		if (Corner) Corner->DestroyComponent();
@@ -473,7 +501,7 @@ class FHeroProbe final : public IAutomationLatentCommand
 			Hero->UnCrouch();
 			if (PC) PC->SetControlRotation(FRotator(0,Yaw,0));
 		}
-		if (Case == TEXT("ViewContact"))
+		if (bWall)
 		{
 			Require(WorldSurface.Measure(*Source, TEXT("world_"), Samples, *Test), TEXT("Missing world skin evidence"));
 			Require(OwnerSurface.Measure(*Local, TEXT("local_"), Samples, *Test), TEXT("Missing owner skin evidence"));
@@ -504,9 +532,9 @@ class FHeroProbe final : public IAutomationLatentCommand
 		if (Case == TEXT("PoseDirections")) Require(MaxYaw > 1,TEXT("Missing yaw control"));
 		Require(bCrouched, TEXT("No crouch observed"));
 		auto Root = MakeShared<FJsonObject>();
-		if (Case == TEXT("ViewContact"))
+		if (bWall)
 		{
-			auto* Capability = Hero->FindComponentByClass<ULocalFirstPersonCapability>();
+			auto* Capability = Hero->FindComponentByClass<UVisualBodyContactCapability>();
 			const auto Profile = Capability ? Capability->EndContactProfile() : FProjectContactProfile{};
 			auto Record = [&](const TCHAR* Role, const FProjectContactTotals& Stats)
 			{
@@ -525,6 +553,9 @@ class FHeroProbe final : public IAutomationLatentCommand
 				Report->SetNumberField(TEXT("sweeps"), Stats.Sweeps);
 				Report->SetNumberField(TEXT("maxSweeps"), Stats.MaxSweeps);
 				Report->SetNumberField(TEXT("stanceSweeps"), Stats.StanceSweeps);
+				Report->SetNumberField(TEXT("stanceOverlaps"), Stats.StanceOverlaps);
+				Report->SetNumberField(TEXT("stancePenetrations"), Stats.StancePenetrations);
+				Report->SetNumberField(TEXT("supportQueries"), Stats.SupportQueries);
 				Report->SetNumberField(TEXT("maxStanceSweeps"), Stats.MaxStanceSweeps);
 				Report->SetNumberField(TEXT("visitedBones"), Stats.VisitedBones);
 				Report->SetNumberField(TEXT("freeUs"), Stats.FreeUs);
@@ -560,12 +591,17 @@ class FHeroProbe final : public IAutomationLatentCommand
 	}
 
 public:
-	FHeroProbe(FAutomationTestBase* InTest, const FString& InCase) : Test(InTest), Case(InCase) {}
+	FHeroProbe(FAutomationTestBase* InTest, const FString& InCase)
+		: Test(InTest), Case(InCase), bWall(InCase == TEXT("ViewContact") || InCase == TEXT("BlockedStandHitch")) {}
+
+	virtual ~FHeroProbe() override { RestoreTickLimits(); }
 
 	virtual bool Update() override
 	{
 		if (GFrameCounter == Last) return false;
 		Last = GFrameCounter;
+		const bool bHitch = HitchWorld.IsValid();
+		if (bHitch) RestoreTickLimits();
 		if (bImagePending)
 		{
 			if (FScreenshotRequest::IsScreenshotRequested()) return false;
@@ -596,9 +632,9 @@ public:
 				Origin = Hero->GetActorLocation();
 				Yaw = Hero->GetActorRotation().Yaw;
 				Forward = FRotator(0,Yaw,0).Vector();
-				if (Case == TEXT("ViewContact"))
+				if (bWall)
 				{
-					auto* Capability = Hero->FindComponentByClass<ULocalFirstPersonCapability>();
+					auto* Capability = Hero->FindComponentByClass<UVisualBodyContactCapability>();
 					if (!Test->TestNotNull(TEXT("Missing arm contact capability"), Capability)) return true;
 					OriginalFovLock = PC->PlayerCameraManager->GetLockedFOV();
 					PC->PlayerCameraManager->SetFOV(90);
@@ -696,7 +732,6 @@ public:
 			Require(false,TEXT("Lost bound source or required pose inputs"));
 			return Finish();
 		}
-		const bool bWall = Case == TEXT("ViewContact");
 		if (bWall && Stage != 5)
 		{
 			Hero->AddMovementInput(Forward);
@@ -731,6 +766,14 @@ public:
 			Row->SetNumberField(TEXT("fov"), Fov);
 			Require(WorldSurface.Capture(*Source, Wall, Corner), TEXT("Missing world skin matrices"));
 			Require(OwnerSurface.Capture(*Local, Wall, Corner), TEXT("Missing owner skin matrices"));
+			if (bHitch)
+			{
+				const double Delta = Hero->GetWorld()->GetDeltaSeconds();
+				Row->SetNumberField(TEXT("blockedStandDelta"), Delta);
+				Test->AddInfo(FString::Printf(TEXT("Blocked stand dt=%.6f"), Delta));
+				Require(Stage == 3 && Roof && Hero->bIsCrouched && FMath::IsNearlyEqual(Delta, double(HitchSeconds), 1.e-6),
+					TEXT("Missing blocked-stand hitch"));
+			}
 			MeasureContact(*Row, FreeEyeZ);
 			if (Time > 0.35)
 			{
@@ -789,5 +832,15 @@ bool FHeroViewContactTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Project/Maps/Test/ClipMatrix_CleanMap"));
 	ADD_LATENT_AUTOMATION_COMMAND(ClipMatrixHelpers::FHeroProbe(this, TEXT("ViewContact")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeroBlockedStandHitchTest,
+	"ProjectIntegrationTests.Character.FirstPerson.BlockedStandHitch",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter | EAutomationTestFlags::NonNullRHI)
+bool FHeroBlockedStandHitchTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Project/Maps/Test/ClipMatrix_CleanMap"));
+	ADD_LATENT_AUTOMATION_COMMAND(ClipMatrixHelpers::FHeroProbe(this, TEXT("BlockedStandHitch")));
 	return true;
 }

@@ -8,8 +8,14 @@
 
 namespace ClipMatrixHelpers
 {
-// On ClipMatrix_CleanMap the shirt and shaded jeans are darker than the floor shadow.
-// Hands can cross the center. Check opening exposure separately with the projection.
+// The lit Hero shirt can be brighter than the blue floor shadow during a
+// turn. Count its warm, low-saturation fabric separately from skin and jeans.
+inline bool IsOwnerGarment(const FLinearColor& C)
+{
+	if (FMath::Max3(C.R, C.G, C.B) < .027f) return true;
+	return C.R < .18f && C.R > C.G && C.G > C.B && C.R <= 1.22f * C.G && C.G <= 1.17f * C.B;
+}
+
 inline bool InspectOwnerImage(const FString& Path, FJsonObject& Row)
 {
 	FImage Pixels;
@@ -25,7 +31,7 @@ inline bool InspectOwnerImage(const FString& Path, FJsonObject& Row)
 			const auto C = Pixels.GetOnePixelLinear(X, Y);
 			++Count;
 			if (C.R > .18f && C.R > 1.22f * C.G && C.G > 1.17f * C.B) ++Skin;
-			if (Y > Pixels.SizeY * .75f && FMath::Max3(C.R, C.G, C.B) < .027f) ++Shirt;
+			if (Y > Pixels.SizeY * .75f && IsOwnerGarment(C)) ++Shirt;
 		}
 	}
 	// A moving crouch can put the entire shirt below the image and a single leg off center.
@@ -35,7 +41,7 @@ inline bool InspectOwnerImage(const FString& Path, FJsonObject& Row)
 		{
 			const auto C = Pixels.GetOnePixelLinear(X, Y);
 			++Lower;
-			if (FMath::Max3(C.R, C.G, C.B) < .027f) ++Garment;
+			if (IsOwnerGarment(C)) ++Garment;
 		}
 	}
 	Row.SetNumberField(TEXT("lowerPixels"), Lower);

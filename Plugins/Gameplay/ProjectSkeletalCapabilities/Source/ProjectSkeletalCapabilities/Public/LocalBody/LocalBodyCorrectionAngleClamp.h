@@ -25,7 +25,6 @@ public:
 	virtual void EvaluateGameThread(const FLocalBodyFrameContext& Context, FSpineLockData& OutData) override;
 
 private:
-	FAnimNode_ModifyBone FacingNode;
 	FAnimNode_ModifyBone TorsoNode;
 	FAnimNode_ModifyBone ArmLeftNode;
 	FAnimNode_ModifyBone ArmRightNode;

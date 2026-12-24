@@ -83,23 +83,23 @@
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/GrandPa.uasset",
-      "artifact_sha256": "a31414c8fcb2ce65031b689d588534ac73b07e89335a7b58cd4e93a911bd2385",
+      "artifact_sha256": "a62fe55d1d11b4508da46ced2085b6d3a52d768417404098b16a03ba4d37661b",
       "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Human/GrandPa/GrandPa",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "7955e90046718c9206e04fd9d366de52",
+      "source_json_hash_md5": "4f0b472bdde67c0657e84bcfe4e2f729",
       "source_path": "Plugins/Resources/ProjectObject/Content/Human/GrandPa/GrandPa.json",
-      "source_sha256": "0fef56c2da579b2588a9020c19e3b163d8ff293a730f9677fc9855717de17d05"
+      "source_sha256": "1e6b3285feb1c31f7398b08204647577711997b31c026116fd8d85258b0de60f"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/Human/Hero/Hero.uasset",
-      "artifact_sha256": "9cf57581cf7bc77f55d20fd2bbdb96a3d5c14f3144098da54fc1a207a2586976",
+      "artifact_sha256": "70728f5f97a3585daeb6863e5b81d432ca82479369f7daac22445b12e7d80b40",
       "asset_class": "/Script/ProjectObject.ObjectDefinition",
       "package_name": "/ProjectObject/Human/Hero/Hero",
       "schema_path": "Plugins/Resources/ProjectObject/Data/Schemas/object.schema.json",
-      "source_json_hash_md5": "9b2fec0584483462de1bda3604691b65",
+      "source_json_hash_md5": "3f7a8e676e1f4d3bd2bff128ecea1801",
       "source_path": "Plugins/Resources/ProjectObject/Content/Human/Hero/Hero.json",
-      "source_sha256": "29a555077fca5b52810def9be097e356ff3791356736243cadafbdb069410b36"
+      "source_sha256": "3b3390457d4a7b73ac79edb3997ce760675ac6e2029915043ad5ea8b8ba127a3"
     },
     {
       "artifact_path": "Plugins/Resources/ProjectObject/Content/HumanMade/Building/EngineeringSystem/ElectricalInfrastructure/DistributionPanel/ElectricPanel_Entrance.uasset",

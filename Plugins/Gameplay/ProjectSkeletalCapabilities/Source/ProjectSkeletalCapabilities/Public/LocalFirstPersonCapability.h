@@ -7,7 +7,6 @@
 #include "Components/ActorComponent.h"
 #include "UObject/PrimaryAssetId.h"
 #include "Interfaces/AssemblyTypes.h"
-#include "VisualContactProfile.h"
 #include "LocalFirstPersonCapability.generated.h"
 
 class USkeletalMeshComponent;
@@ -24,30 +23,17 @@ public:
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 
-#if WITH_DEV_AUTOMATION_TESTS
-	void BeginContactProfile() { ContactProfile = MakeUnique<FProjectContactProfile>(); }
-	FProjectContactProfile EndContactProfile()
-	{
-		auto Captured = MoveTemp(ContactProfile);
-		return Captured ? *Captured : FProjectContactProfile{};
-	}
-#endif
-
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
 
 private:
-#if WITH_DEV_AUTOMATION_TESTS
-	TUniquePtr<FProjectContactProfile> ContactProfile;
-#endif
-
 	// Discover meshes by role tags
 	void DiscoverMeshes();
 
-	void BindPresentation();
+	void BindWorldPresentation();
+	void RefreshOwnerPresentation();
 	void ReleaseLocalPose();
-	void AdjustVisualPose(USkeletalMeshComponent& Mesh, TArray<FTransform>& Pose);
 	void ReleaseWorldPose();
 
 	UFUNCTION()

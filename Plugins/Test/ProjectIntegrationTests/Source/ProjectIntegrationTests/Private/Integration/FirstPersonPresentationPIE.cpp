@@ -16,7 +16,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "ImageUtils.h"
-#include "LocalFirstPersonCapability.h"
+#include "VisualBodyContactCapability.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Support/CharacterTestRunContext.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -175,7 +175,7 @@ public:
 		{
 			for (auto* Remote : Other)
 			{
-				auto* Capability = Remote->FindComponentByClass<ULocalFirstPersonCapability>();
+				auto* Capability = Remote->FindComponentByClass<UVisualBodyContactCapability>();
 				if (!Test.TestNotNull(TEXT("Remote presentation capability"), Capability)) return true;
 				Capability->BeginContactProfile();
 			}
@@ -184,7 +184,7 @@ public:
 		if (!Test.TestTrue(TEXT("Independent player views"), Views[0] != Views[1])) return true;
 		for (int32 I = 0; I < 2; ++I)
 		{
-			auto* Capability = Other[I]->FindComponentByClass<ULocalFirstPersonCapability>();
+			auto* Capability = Other[I]->FindComponentByClass<UVisualBodyContactCapability>();
 			if (!Test.TestNotNull(TEXT("Remote capability remained active"), Capability)) return true;
 			const FProjectContactProfile Profile = Capability->EndContactProfile();
 			Test.TestTrue(TEXT("Remote world contact evaluated"), Profile.World.IsClear() && Profile.Owner.Poses == 0);

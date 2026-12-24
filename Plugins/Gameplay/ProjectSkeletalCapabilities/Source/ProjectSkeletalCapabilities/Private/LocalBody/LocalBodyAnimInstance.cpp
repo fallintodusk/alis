@@ -4,8 +4,6 @@
 #include "LocalBodyAnimInstance.h"
 #include "LocalBodyDebug.h"
 #include "FirstPersonProjection.h"
-#include "VisualStanceContact.h"
-#include "Components/CapsuleComponent.h"
 #include "ProjectSkeletalCapabilitiesModule.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -260,7 +258,7 @@ void ULocalBodyAnimInstance::PreparePose(float DeltaSeconds)
 	const FRotator ActorRot = PawnOwner->GetActorRotation();
 	const float YawDelta = FMath::FindDeltaAngleDegrees(ActorRot.Yaw, ControlRot.Yaw);
 	if (!FMath::IsFinite(YawDelta) || ControlRot.ContainsNaN()) return;
-	const float ClampedYaw = FMath::Clamp(YawDelta, -90.f, 90.f);
+	float ClampedYaw = FMath::Clamp(YawDelta, -90.f, 90.f);
 
 	const float ControlPitch = FRotator::NormalizeAxis(ControlRot.Pitch);
 	float NeckPitch = 0.f;
@@ -361,21 +359,28 @@ void ULocalBodyAnimInstance::PreparePose(float DeltaSeconds)
 			Ctx.CameraTransform.SetRotation(ControlRot.Quaternion());
 			const int32 Pivot = SourceMesh->GetBoneIndex(TEXT("spine_01"));
 			const int32 Middle = SourceMesh->GetBoneIndex(TEXT("spine_02"));
-			const int32 Root = SourceMesh->GetBoneIndex(TEXT("root"));
 			const int32 Left = SourceMesh->GetBoneIndex(TEXT("upperarm_l"));
 			const int32 Right = SourceMesh->GetBoneIndex(TEXT("upperarm_r"));
 			const int32 LeftClavicle = SourceMesh->GetBoneIndex(TEXT("clavicle_l"));
 			const int32 RightClavicle = SourceMesh->GetBoneIndex(TEXT("clavicle_r"));
-			if (Pivot != INDEX_NONE && Middle != INDEX_NONE && SourceMesh->GetComponentSpaceTransforms().IsValidIndex(Root)
+			if (Pivot != INDEX_NONE && Middle != INDEX_NONE
 				&& Left != INDEX_NONE && Right != INDEX_NONE && LeftClavicle != INDEX_NONE && RightClavicle != INDEX_NONE)
 			{
-				Ctx.SourceRootCS = SourceMesh->GetComponentSpaceTransforms()[Root].GetLocation();
 				Ctx.ShouldersWorld[0] = {SourceMesh->GetBoneTransform(LeftClavicle).GetLocation(),
 					SourceMesh->GetBoneTransform(Left).GetLocation()};
 				Ctx.ShouldersWorld[1] = {SourceMesh->GetBoneTransform(RightClavicle).GetLocation(),
 					SourceMesh->GetBoneTransform(Right).GetLocation()};
 				Ctx.SourceSpine01World = SourceMesh->GetBoneTransform(Pivot).GetLocation();
-				Ctx.bHasSourceSpine01 = true;
+				// The driver can still be turning after the capsule catches up to the view.
+				const FVector Span = (Ctx.ShouldersWorld[1].UpperArm - Ctx.ShouldersWorld[0].UpperArm).GetSafeNormal2D();
+				Ctx.bHasSourceSpine01 = Span.IsNormalized();
+				if (Ctx.bHasSourceSpine01)
+				{
+					const FVector ViewRight = Ctx.CameraTransform.GetUnitAxis(EAxis::Y);
+					const double Lag = FMath::RadiansToDegrees(FMath::Atan2((Span ^ ViewRight).Z, Span | ViewRight));
+					ClampedYaw = FMath::Clamp(float(Lag), -90.f, 90.f);
+					LocalBodyProxy.SpineLockData.YawDeltaDeg = ClampedYaw;
+				}
 				if (!FMath::IsNearlyZero(ClampedYaw))
 				{
 					const FVector P = Ctx.SourceSpine01World;
@@ -400,34 +405,6 @@ void ULocalBodyAnimInstance::PreparePose(float DeltaSeconds)
 		const UCharacterMovementComponent* MoveComp = CharacterOwner
 			? CharacterOwner->GetCharacterMovement()
 			: nullptr;
-#if WITH_DEV_AUTOMATION_TESTS
-		auto& Contact = LocalBodyProxy.SpineLockData;
-		Contact.StanceOffsetWorld = FVector::ZeroVector;
-		Contact.StanceSweeps = 0;
-		Contact.bStanceFailed = false;
-		Contact.StanceUs = 0.;
-#endif
-		if (CharacterOwner && UpperChainMode == ELocalBodyUpperChainMode::AngleClamp)
-		{
-			Ctx.FitTurn = [&](const FQuat& Turn)
-			{
-#if WITH_DEV_AUTOMATION_TESTS
-				const uint64 Start = FPlatformTime::Cycles64();
-#endif
-				const auto Fit = ProjectVisualStance::Fit(*SourceMesh, *CharacterOwner->GetCapsuleComponent(),
-					SourceMesh->GetComponentSpaceTransforms(), &Turn);
-				const FVector Shift = SourceMesh->GetComponentTransform().TransformVector(Fit.Offset);
-				if (!Fit.bResolved)
-					UE_LOG(LogProjectSkeletalCapabilities, Verbose, TEXT("Unresolved turned stance on %s"), *SourceMesh->GetName());
-#if WITH_DEV_AUTOMATION_TESTS
-				Contact.StanceOffsetWorld = Shift;
-				Contact.StanceSweeps = Fit.Sweeps;
-				Contact.bStanceFailed = !Fit.bResolved;
-				Contact.StanceUs = FPlatformTime::ToMilliseconds64(FPlatformTime::Cycles64() - Start) * 1000.;
-#endif
-				return Shift;
-			};
-		}
 		Ctx.HorizontalSpeed = CharacterOwner
 			? CharacterOwner->GetVelocity().Size2D()
 			: PawnOwner->GetVelocity().Size2D();

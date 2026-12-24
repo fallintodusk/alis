@@ -5,12 +5,8 @@ and Unreal realization/runtime consumption.
 
 ```mermaid
 flowchart LR
-    Sources[Accepted source evidence] -->|accepted receipts| Compiler[CanonicalCompilation]
-    Compiler -->|provider-neutral compile result| Canonical[ProjectWorldData canonical authority]
-    Canonical -->|authenticated base or selected-child effective input| Editor[ProjectWorldEditor]
-    Refinement[CanonicalCompilation refinement API] -->|separately identified feature child| Canonical
-    Host[World generation host] -->|qualified canonical transition and recovery| Refinement
-    Host -->|selected Apply and output recovery| Editor
+    Canonical[ProjectWorldData canonical authority] -->|authenticated base or selected-child effective input| Editor[ProjectWorldEditor]
+    Host[World generation host] -->|selected Apply and output recovery| Editor
     Editor -->|saved output and accepted consumed identities| Host
 
     subgraph ProjectWorld[ProjectWorld]
@@ -39,8 +35,8 @@ flowchart LR
     Fixtures[ProjectWorldTestData] -->|synthetic contract inputs| Editor
 ```
 
-The [refinement-owned views](../../../../../../tools/World/CanonicalCompilation/refinement/docs/architecture/diagrams/README.md)
-describe candidate construction and selection internals. The
+The [World pipeline](../../../../../../docs/world/architecture/diagrams/main.md) shows
+source intake, compilation and cross-system verification. The
 [World host contract](../../../../../../scripts/ue/world/README.md) owns coordinated
 canonical/World commit and recovery; a child pointer change alone cannot certify
 saved World output. Pure Ground/platform construction is not an admitted child.

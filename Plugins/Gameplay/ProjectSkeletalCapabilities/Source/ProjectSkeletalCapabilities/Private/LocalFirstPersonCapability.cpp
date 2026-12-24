@@ -2,7 +2,6 @@
 // License terms: see repository root LICENSE.
 
 #include "LocalFirstPersonCapability.h"
-#include "ProjectVisualBodyMeshComponent.h"
 #include "ProjectSkeletalCapabilitiesModule.h"
 
 #include "Interfaces/IAssemblyCapability.h"
@@ -38,25 +37,9 @@ void ULocalFirstPersonCapability::BeginPlay()
 		return;
 	}
 
-	// Find assembly provider and bind to state delegate
-	TArray<UActorComponent*> Components;
-	Owner->GetComponents(Components);
-
-	IAssemblyCapability* AssemblyProvider = nullptr;
-	for (UActorComponent* Comp : Components)
-	{
-		if (Comp == this)
-		{
-			continue;
-		}
-
-		AssemblyProvider = Cast<IAssemblyCapability>(Comp);
-		if (AssemblyProvider)
-		{
-			CachedAssemblyComponent = Comp;
-			break;
-		}
-	}
+	auto* Provider = Owner->FindComponentByInterface(UAssemblyCapability::StaticClass());
+	auto* AssemblyProvider = Cast<IAssemblyCapability>(Provider);
+	CachedAssemblyComponent = Provider;
 
 	if (APawn* Pawn = Cast<APawn>(Owner))
 	{
@@ -101,7 +84,8 @@ void ULocalFirstPersonCapability::OnAssemblyStateChanged(EAssemblyState NewState
 	bReady = NewState == EAssemblyState::Ready;
 	if (bReady)
 	{
-		BindPresentation();
+		BindWorldPresentation();
+		RefreshOwnerPresentation();
 	}
 	else
 	{
@@ -112,20 +96,16 @@ void ULocalFirstPersonCapability::OnAssemblyStateChanged(EAssemblyState NewState
 
 void ULocalFirstPersonCapability::OnControllerChanged(APawn*, AController*, AController*)
 {
-	BindPresentation();
+	RefreshOwnerPresentation();
 }
 
 void ULocalFirstPersonCapability::OnRestarted(APawn*)
 {
-	BindPresentation();
+	RefreshOwnerPresentation();
 }
 
 void ULocalFirstPersonCapability::ReleaseWorldPose()
 {
-	if (auto* Mesh = Cast<UProjectVisualBodyMeshComponent>(WorldBodyMesh.Get()))
-	{
-		if (Mesh->AdjustPose.IsBoundToObject(this)) Mesh->AdjustPose.Unbind();
-	}
 	if (HeadMesh.IsValid() && HeadMesh->LeaderPoseComponent.Get() == WorldBodyMesh.Get())
 	{
 		HeadMesh->SetLeaderPoseComponent(nullptr);
@@ -136,10 +116,6 @@ void ULocalFirstPersonCapability::ReleaseLocalPose()
 {
 	if (LocalBodyMesh.IsValid())
 	{
-		if (auto* Mesh = Cast<UProjectVisualBodyMeshComponent>(LocalBodyMesh.Get()))
-		{
-			if (Mesh->AdjustPose.IsBoundToObject(this)) Mesh->AdjustPose.Unbind();
-		}
 		if (bExtendedBounds)
 		{
 			LocalBodyMesh->bIncludeComponentLocationIntoBounds = false;
@@ -162,27 +138,6 @@ void ULocalFirstPersonCapability::ReleaseLocalPose()
 // Mesh discovery
 // ---------------------------------------------------------------------------
 
-static const FString RoleTagPrefix(TEXT("AssemblyRole="));
-
-static USkeletalMeshComponent* FindMeshByRole(AActor* Actor, const FString& RoleName)
-{
-	TArray<USkeletalMeshComponent*> SkeletalComps;
-	Actor->GetComponents<USkeletalMeshComponent>(SkeletalComps);
-
-	const FString WantedTag = RoleTagPrefix + RoleName;
-	for (USkeletalMeshComponent* SKC : SkeletalComps)
-	{
-		for (const FName& Tag : SKC->ComponentTags)
-		{
-			if (Tag.ToString() == WantedTag)
-			{
-				return SKC;
-			}
-		}
-	}
-	return nullptr;
-}
-
 void ULocalFirstPersonCapability::DiscoverMeshes()
 {
 	AActor* Owner = GetOwner();
@@ -191,9 +146,9 @@ void ULocalFirstPersonCapability::DiscoverMeshes()
 		return;
 	}
 
-	auto* Local = FindMeshByRole(Owner, TEXT("LocalBody"));
-	auto* World = FindMeshByRole(Owner, TEXT("WorldBody"));
-	auto* Head = FindMeshByRole(Owner, TEXT("Head"));
+	auto* Local = Owner->FindComponentByTag<USkeletalMeshComponent>(TEXT("AssemblyRole=LocalBody"));
+	auto* World = Owner->FindComponentByTag<USkeletalMeshComponent>(TEXT("AssemblyRole=WorldBody"));
+	auto* Head = Owner->FindComponentByTag<USkeletalMeshComponent>(TEXT("AssemblyRole=Head"));
 	if (LocalBodyMesh.Get() != Local || WorldBodyMesh.Get() != World)
 	{
 		ReleaseLocalPose();
@@ -218,16 +173,12 @@ void ULocalFirstPersonCapability::DiscoverMeshes()
 // Visibility application
 // ---------------------------------------------------------------------------
 
-void ULocalFirstPersonCapability::BindPresentation()
+void ULocalFirstPersonCapability::BindWorldPresentation()
 {
 	if (!bReady || !GetOwner() || GetOwner()->GetNetMode() == NM_DedicatedServer) return;
 
 	DiscoverMeshes();
 	auto* WorldBody = WorldBodyMesh.Get();
-	if (auto* Visual = Cast<UProjectVisualBodyMeshComponent>(WorldBody))
-	{
-		Visual->AdjustPose.BindUObject(this, &ULocalFirstPersonCapability::AdjustVisualPose);
-	}
 	if (auto* Head = HeadMesh.Get())
 	{
 		if (Head->LeaderPoseComponent.Get() != WorldBody)
@@ -245,7 +196,12 @@ void ULocalFirstPersonCapability::BindPresentation()
 			}
 		}
 	}
+}
 
+void ULocalFirstPersonCapability::RefreshOwnerPresentation()
+{
+	if (!bReady || !GetOwner() || GetOwner()->GetNetMode() == NM_DedicatedServer) return;
+	auto* WorldBody = WorldBodyMesh.Get();
 	const auto* Pawn = Cast<APawn>(GetOwner());
 	if (!WorldBody || !WorldBody->GetSkeletalMeshAsset() || !Pawn || !Pawn->IsLocallyControlled()
 		|| !Pawn->IsPlayerControlled())
@@ -273,10 +229,6 @@ void ULocalFirstPersonCapability::BindPresentation()
 
 	if (USkeletalMeshComponent* LB = LocalBodyMesh.Get())
 	{
-		if (auto* Visual = Cast<UProjectVisualBodyMeshComponent>(LB))
-		{
-			Visual->AdjustPose.BindUObject(this, &ULocalFirstPersonCapability::AdjustVisualPose);
-		}
 		// CopyPose snapshots a sibling before evaluation starts.
 		const FTickPrerequisite Dependency(WorldBody, WorldBody->PrimaryComponentTick);
 		if (!LB->PrimaryComponentTick.GetPrerequisites().Contains(Dependency))

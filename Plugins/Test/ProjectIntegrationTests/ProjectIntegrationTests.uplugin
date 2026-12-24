@@ -15,6 +15,9 @@
 	"Installed": false,
 	"Plugins": [
 		{ "Name": "PoseSearch", "Enabled": true },
+		{ "Name": "BlendStack", "Enabled": true },
+		{ "Name": "FullBodyIK", "Enabled": true },
+		{ "Name": "AnimationWarping", "Enabled": true },
 		{ "Name": "ProjectVFXSystem", "Enabled": true },
 		{ "Name": "ProjectTime", "Enabled": true },
 		{ "Name": "Niagara", "Enabled": true },

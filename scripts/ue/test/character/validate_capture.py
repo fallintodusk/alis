@@ -60,13 +60,20 @@ def verify_contact_profile(stats, world):
     free, blocked, skipped = (stats[key] for key in ("freePoses", "contactPoses", "skippedPoses"))
     require(all(type(stats[key]) is int and stats[key] >= 0 for key in
                 ("poses", "freePoses", "contactPoses", "skippedPoses", "sweeps", "maxSweeps", "visitedBones",
-                 "stanceSweeps", "maxStanceSweeps"))
+                 "stanceSweeps", "maxStanceSweeps", "stanceOverlaps", "stancePenetrations", "supportQueries"))
             and free + blocked + skipped == stats["poses"] and blocked > 0 and (free > 0 or not world)
             and stats["initialOverlaps"] == stats["unresolved"] == stats["missingArms"] == 0,
             "Incomplete or unresolved arm contact")
-    require((0 < stats["maxStanceSweeps"] <= (33 if world else 12))
-            and stats["maxStanceSweeps"] <= stats["stanceSweeps"] <= (free + blocked) * stats["maxStanceSweeps"],
-            "Invalid stance query costs")
+    if world:
+        require(0 < stats["maxStanceSweeps"] <= 33
+                and stats["supportQueries"] <= 36 * min(free + blocked, stats["stanceOverlaps"])
+                and 0 < stats["stanceOverlaps"] <= stats["poses"]
+                and stats["maxStanceSweeps"] <= stats["stanceSweeps"]
+                <= min(free + blocked, stats["stanceOverlaps"]) * stats["maxStanceSweeps"],
+                "Invalid stance query costs")
+    else:
+        require(all(stats[key] == 0 for key in ("stanceSweeps", "maxStanceSweeps", "stanceOverlaps",
+                                                 "stancePenetrations", "supportQueries")), "Owner queried stance")
     require((stats["visitedBones"] > 0 or not world) and 0 < stats["maxSweeps"] <= 16
             and stats["maxSweeps"] <= stats["sweeps"] <= (free + blocked) * stats["maxSweeps"]
             and all(math.isfinite(stats[key]) and stats[key] > 0 for key in ("contactUs", "peakUs"))
@@ -100,9 +107,44 @@ OWNER_SHOTS = "Idle Walk Run Sprint Brake Jump Land Left Right Crouch CrouchRun 
 
 # Hero's Dense sprint loop bank also contains the incoming gait transitions.
 HERO_SPRINT_BANK = "PSD_Dense_Stand_Sprint_Loops"
+HERO_SPRINT_STARTS = {f"M_Neutral_Sprint_Start_{direction}_{side}foot"
+                      for direction in ("F", "FL", "FR") for side in "LR"}
 HERO_SPRINT_ASSETS = {f"M_Neutral_Sprint_Loop_{direction}" for direction in ("F", "FL", "FR")} | {
     f"M_Neutral_Transition_{gait}_to_Sprint_{side}foot" for gait in ("Walk", "Run") for side in "LR"
 }
+
+
+def verify_sprint(running):
+    # Allow acceleration to finish in the start bank. Once the loop bank
+    # takes over, every remaining at-speed sample must stay in that bank.
+    in_loop = False
+    for row in running:
+        playing = row["playingSequence"]
+        selected = row["motionAsset"]
+        starting = selected in HERO_SPRINT_STARTS
+        expected = "PSD_Dense_Stand_Sprint_Starts" if starting else HERO_SPRINT_BANK
+        require(row["motionDatabase"] == expected, f"Wrong sprint bank at {row['frame']}")
+        require(row["gait"] == 2 and (starting or selected in HERO_SPRINT_ASSETS)
+                and (playing in HERO_SPRINT_STARTS or playing in HERO_SPRINT_ASSETS),
+                f"Wrong sprint selection at {row['frame']}")
+        if starting or playing in HERO_SPRINT_STARTS:
+            require(not in_loop, f"Sprint restarted at {row['frame']}")
+        else:
+            in_loop = True
+    verify_loop(running, "Sprint")
+
+
+def verify_loop(moving, name):
+    # The Dense loop database also indexes starts and incoming transitions.
+    bank, prefix = f"PSD_Dense_Stand_{name}_Loops", f"M_Neutral_{name}_Loop_"
+    settled = 0
+    for sample in reversed(moving):
+        if (sample["frame"] != moving[-1]["frame"] - settled or sample.get("playingLoop") is not True
+                or sample["motionDatabase"] != bank
+                or not all(sample[key].startswith(prefix) for key in ("motionAsset", "playingSequence"))):
+            break
+        settled += 1
+    require(settled >= 2 and settled * 2 > len(moving), f"Missing sustained {name} loop playback")
 
 
 def selection_reference(value):
@@ -148,10 +190,66 @@ def matches_movement(row, name, yaw_key):
     return planar < 1
 
 
+def verify_playback(samples):
+    previous = None
+    recent = []
+    for row in samples:
+        time, length = row.get("playingTime"), row.get("playingLength")
+        current = (row["playingSequence"], time)
+        require(finite(time) and finite(length) and 0 <= time <= length and length > 0
+                and finite(row.get("playingRate")) and row["playingRate"] > 0
+                and finite(row.get("deltaSeconds")) and row["deltaSeconds"] > 0
+                and type(row.get("motionContinuing")) is bool and type(row.get("playingLoop")) is bool,
+                f"Invalid playback metadata at {row['frame']}")
+        if previous and previous["frame"] + 1 == row["frame"]:
+            if current[0] == previous["playingSequence"]:
+                advance = time - previous["playingTime"]
+                require(advance != 0, f"Frozen playback at {row['frame']}")
+                if row["motionContinuing"]:
+                    budget = max(row["deltaSeconds"], previous["deltaSeconds"]) * max(
+                        row["playingRate"], previous["playingRate"])
+                    if advance < 0 and row["playingLoop"]:
+                        advance += length
+                    require(0 < advance <= budget + 1e-5, f"Unexplained playback step at {row['frame']}")
+        else:
+            recent.clear()
+        recent.append(current)
+        if len(recent) > 4:
+            recent.pop(0)
+        require(len(recent) < 4 or recent[:2] != recent[2:], f"Alternating playback at {row['frame']}")
+        previous = row
+
+
+def verify_framing_selection(row):
+    name = row["phaseName"]
+    samples = row["selection"]
+    end = row["frame"]
+    require(len(samples) == row["views"] and samples
+            and [s["frame"] for s in samples] == list(range(end - len(samples) + 1, end + 1)),
+            f"Missing owner selection frames in {name}")
+    for s in samples:
+        require(all(selection_reference(s.get(k)) for k in ("motionAsset", "motionDatabase", "playingSequence"))
+                and finite(s["motionWeight"]) and s["motionWeight"] > 0 and finite(s["speed"]),
+                f"Invalid owner selection in {name} at {s['frame']}")
+    verify_playback(samples)
+    if name not in ("Walk", "Run", "Sprint"):
+        return
+    cap = row.get("speedCap")
+    require(finite(cap), f"Invalid speed cap in {name}")
+    moving = [s for s in samples if math.isclose(s["speed"], cap, abs_tol=1)]
+    require(moving and moving[-1] == samples[-1] and all(s["gait"] == row["gait"] for s in moving),
+            f"Missing settled owner gait in {name}")
+    if name == "Sprint":
+        verify_sprint(moving)
+        return
+    verify_loop(moving, name)
+
+
 def verify_framing_movement(rows):
     for row in rows:
         name = row["phaseName"]
         require(matches_movement(row, name, "actorYaw"), f"Missed owner motion {name}")
+        verify_framing_selection(row)
     by_name = {r["phaseName"]: r for r in rows}
     previous_cap = 0
     for gait, name in enumerate(("Walk", "Run", "Sprint")):
@@ -168,6 +266,15 @@ def verify_framing_movement(rows):
     require(abs(turn) >= 100, "Missing owner turn")
 
 
+def check_action(row, banks, clips):
+    # Hero fixture naming belongs here, outside the runtime input adapter.
+    databases = tuple("PSD_Dense_" + bank for bank in banks)
+    sequences = tuple("M_Neutral_" + clip for clip in clips)
+    require(row["motionDatabase"].startswith(databases)
+            and all(row[k].startswith(sequences) for k in ("motionAsset", "playingSequence")),
+            f"Wrong selection for {row['phaseName']} at {row['frame']}")
+
+
 def verify_driver(rows):
     for row in rows:
         require(all(finite(row[key]) for key in ("driver_root_z", "driver_pelvis_z", "driver_head_z",
@@ -177,20 +284,46 @@ def verify_driver(rows):
         require(all(selection_reference(row.get(k)) for k in ("motionAsset", "motionDatabase", "playingSequence"))
                 and finite(row.get("motionWeight")) and row["motionWeight"] > 0 and finite(row.get("sequence_head_z")),
                 f"Invalid motion selection at {row['frame']}")
+    verify_playback(rows)
     for phase, group in groupby(rows, lambda r: r["phaseName"]):
         samples = list(group)
         if phase.startswith(("Sprint_", "SprintForward")):
             running = [r for r in samples if matches_movement(r, "Sprint", "ctrlYaw")]
-            require(running and all(r.get("gait") == 2 for r in running), f"Missing sprint gait in {phase}")
-            require(any(r["motionDatabase"] == HERO_SPRINT_BANK and r["motionAsset"] in HERO_SPRINT_ASSETS
-                        and r["playingSequence"] in HERO_SPRINT_ASSETS for r in running),
-                    f"Missing Hero sprint selection in {phase}")
+            verify_sprint(running)
+        elif phase.startswith("SprintStop"):
+            # The first stop update can still be blending out of the running bank.
+            if samples[0]["motionDatabase"] == "PSD_Dense_Stand_Run_Loops":
+                samples = samples[1:]
+            idle = phase == "SprintStopFinalSettle" and samples and samples[0]["motionDatabase"] == "PSD_Dense_Stand_Idles"
+            for index, row in enumerate(samples):
+                if row["motionDatabase"] == "PSD_Dense_Stand_Idles":
+                    require((idle or index >= 2) and row["speed"] == 0 and row["grounded"],
+                            f"Idle before stopping in {phase}")
+                    idle = True
+                    check_action(row, ("Stand_Idles",), ("Stand_Idle_",))
+                else:
+                    require(not idle, f"Restarted stop after idle in {phase}")
+                    check_action(row, ("Stand_Run_Stops", "Stand_Sprint_Stops"), ("Run_Stop_", "Sprint_Stop_"))
+            require(len(samples) >= 2, f"Insufficient selection history for {phase}")
+        elif phase.startswith(("Crouch_", "CrouchRun_")):
+            require(len(samples) >= 2, f"Insufficient selection history for {phase}")
+            for row in samples:
+                if phase.startswith("CrouchRun_"):
+                    check_action(row, ("Crouch_Walk_Starts", "Crouch_Walk_Loops"), ("Crouch_Start_", "Crouch_Loop_"))
+                else:
+                    check_action(row, ("Crouch_Idles",), ("Crouch_Idle_", "Transition_Stand_to_Crouch"))
     previous = None
-    for row in rows:
+    for index, row in enumerate(rows):
+        if row["falling"]:
+            check_action(row, ("Jumps",), ("Jump_F_Start_", "Jump_F_Off_", "Jump_B_Start_", "Jump_Loop_Fall"))
         landed = previous is not None and previous["falling"] and row["grounded"]
         impact = row["landVelocityZ"]
         require(row["justLanded"] is landed and finite(impact) and (impact < 0 if landed else impact == 0),
                 f"Incorrect landing signal at {row['frame']}")
+        if landed:
+            require(index + 1 < len(rows), "No playback after touchdown")
+            for sample in rows[index:index + 2]:
+                check_action(sample, ("Stand_Idle_Lands_", "Stand_Run_Lands_"), ("Jump_F_Land_", "Jump_B_Land_"))
         if landed and row["evalFrame"] == previous["evalFrame"] + 1:
             require(same_landing_velocity(impact, previous["velocityZ"]),
                     f"Landing velocity differs from last airborne sample at {row['frame']}")
@@ -298,6 +431,40 @@ def verify_descent(rows):
 def verify_motion(directory):
     with (directory / "timeline.csv").open(encoding="utf-8-sig") as stream:
         rows = list(csv.DictReader(stream))
+    selection = [json.loads(line) for line in (directory / "selection.jsonl").read_text(encoding="utf-8-sig").splitlines()]
+    require(len(selection) == len(rows), "Incomplete motion selection")
+    verify_playback(selection)
+    paired = {key: key for key in ("driver_root_z", "driver_pelvis_z", "driver_head_z",
+                                   "world_root_z", "world_pelvis_z", "world_head_z", "landVelocityZ")}
+    paired.update(sequence_head_z="sequenceHeadZ", sequence_pelvis_z="sequencePelvisZ", openingBottomGapCm="gap")
+    for row, trace in zip(rows, selection):
+        require(all(finite(trace.get(key)) and abs(trace[key] - float(row[column])) <= .001
+                    for key, column in paired.items()) and abs(trace["deltaSeconds"] - float(row["dt"])) <= .000001
+                and row["justLanded"] in ("0", "1") and trace.get("justLanded") is (row["justLanded"] == "1")
+                and row["falling"] in ("0", "1"), f"Conflicting motion measurements at {row['frame']}")
+        controls = trace.get("driverControls")
+        require(isinstance(controls, list) and all(isinstance(c, dict) for c in controls), "Missing grounding controls")
+        for node in ("AnimNode_FootPlacement", "AnimNode_LegIK"):
+            matches = [c for c in controls if c.get("type") == node]
+            require(len(matches) == 1 and all(finite(matches[0].get(k)) and 0 < matches[0][k] <= 1
+                                              for k in ("alpha", "branchWeight")),
+                    f"Invalid grounding control {node} at {row['frame']}")
+        trace["phaseName"] = row["phase"]
+        if row["falling"] == "1":
+            check_action(trace, ("Jumps",), ("Jump_F_Start_", "Jump_F_Off_", "Jump_B_Start_", "Jump_Loop_Fall"))
+        if trace["justLanded"]:
+            check_action(trace, ("Stand_Idle_Lands_", "Stand_Run_Lands_"), ("Jump_F_Land_", "Jump_B_Land_"))
+        require(trace["frame"] == int(row["frame"]) and row["sequence"] == trace["playingSequence"]
+                and trace["gait"] == int(row["gait"])
+                and all(selection_reference(trace[k]) for k in ("motionAsset", "motionDatabase"))
+                and finite(trace["motionWeight"]) and trace["motionWeight"] > 0, f"Unpaired selection at {row['frame']}")
+        stack = trace["blendStack"]
+        require(isinstance(stack, list) and stack and stack[0]["asset"] == row["sequence"]
+                and stack[0]["time"] == trace["playingTime"]
+                and all(finite(p["blendIn"]) and finite(p["time"]) and type(p["profileBones"]) is int
+                        and p["profileBones"] >= 0 and type(p["storedPose"]) is bool
+                        and (p["storedPose"] or selection_reference(p["asset"])) for p in stack),
+                f"Invalid animation stack at {row['frame']}")
     require(list(dict.fromkeys(r["phase"] for r in rows)) == ["level", "jump", "runJump", "sprint", "flat", "stairs"],
             "Incomplete comparison")
     last = -1
@@ -330,17 +497,53 @@ def verify_motion(directory):
             require(airborne and airborne[0] > 0 > airborne[-1] and part[-1]["falling"] == "0", "Incomplete jump")
         else:
             if phase == "sprint":
-                running = [r for r in part if float(r["speed"]) >= 600]
-                require(all(int(r["gait"]) == 2 for r in running)
-                        and any(r["sequence"] in HERO_SPRINT_ASSETS for r in running), "Incorrect sprint playback")
+                verify_sprint([trace for r, trace in zip(rows, selection)
+                               if r["phase"] == phase and float(r["speed"]) >= 600])
             minimum = 600 if phase == "sprint" else 450
             require(max(float(r["speed"]) for r in part) >= minimum and float(part[-1]["speed"]) < 1, "Missing run or stop")
-    treads = {int(r["step"]) for r in rows if r["phase"] == "stairs" and int(r["step"]) >= 0}
-    require(len(treads) >= 5, "Missing tread contacts")
+    # Only an uninterrupted deceleration into the final stop can use stop clips.
+    braking = set()
+    for phase in ("flat", "stairs"):
+        part = [r for r in rows if r["phase"] == phase]
+        for previous, current in reversed(list(zip(part, part[1:]))):
+            speed = float(current["speed"])
+            if speed < 1:
+                continue
+            if speed >= float(previous["speed"]) or speed >= 450:
+                break
+            braking.add(current["frame"])
+    treads = []
+    for row, trace in zip(rows, selection):
+        step = int(row["step"])
+        require(step == -1 or (row["phase"] == "stairs" and 0 <= step < 8),
+                f"Invalid tread {step} at {row['frame']}")
+        if step >= 0 and row["falling"] == "0" and float(row["speed"]) > 0:
+            require(not treads or step >= treads[-1], f"Reversed descent at {row['frame']}")
+            treads.append(step)
+        if row["phase"] in ("flat", "stairs") and float(row["speed"]) >= 1:
+            require(trace["gait"] == 1, f"Wrong run gait at {row['frame']}")
+            if row["frame"] in braking and trace["motionDatabase"].endswith("_Stops"):
+                check_action(trace, ("Stand_Run_Stops", "Stand_Walk_Stops"), ("Run_Stop_", "Walk_Stop_"))
+            else:
+                check_action(trace, ("Stand_Run_Starts", "Stand_Run_Loops"),
+                             ("Run_Start_", "Run_Loop_", "Transition_Walk_to_Run_", "Transition_Sprint_to_Run_"))
+    for phase in ("flat", "stairs"):
+        # Starts can persist at full speed. Require consecutive loop playback
+        # at the end of a sustained run, before the terminal deceleration.
+        run = []
+        for row, trace in zip(rows, selection):
+            if row["phase"] != phase or row["frame"] in braking:
+                continue
+            if float(row["speed"]) >= 450 or (run and float(row["speed"]) >= 1):
+                run.append(trace)
+        if len(run) >= 3:
+            verify_loop(run[-2:], "Run")
+    require(len(set(treads)) >= 5, "Missing grounded tread traversal")
 
 
 def verify(root, capture, test):
     case = test.split(".")[-1]
+    hitch = case == "BlockedStandHitch"
     if case == "JumpAndStairs":
         return verify_motion(root / f"{capture}_Motion")
     parity = {"CameraYawTimeline": "camera_yaw", "CleanPathIsolationMatrix": "clean_path"}
@@ -366,16 +569,22 @@ def verify(root, capture, test):
         trials = [r for r in report["samples"] if "trial" in r]
         require([r["trial"] for r in trials] == (list(range(8)) if case == "BodyPresentation" else []),
                 "Missing trial")
-        count = {"BodyPresentation": 16, "ViewContact": 6, "PoseDirections": 1, "OwnerFraming": len(shots)}[case]
+        count = {"BodyPresentation": 16, "ViewContact": 6, "BlockedStandHitch": 6, "PoseDirections": 1, "OwnerFraming": len(shots)}[case]
         require(report["images"] == [f"{capture}_{case}_{i}.png" for i in range(count)], "Image coverage")
         for image in report["images"]:
             require(image.startswith(f"{capture}_{case}_") and Path(image).name == image, image)
             require_image(root / image)
-        if case in ("BodyPresentation", "ViewContact", "OwnerFraming"):
+        if hitch or case in ("BodyPresentation", "ViewContact", "OwnerFraming"):
             for row in rows:
                 verify_pose(row, 2)
-        if case == "ViewContact":
+        if hitch or case == "ViewContact":
             verify_descent(rows)
+            if hitch:
+                blocked = next(r for r in rows if r["phase"] == 3)
+                require(blocked["underRoof"] and blocked["crouched"] and finite(blocked.get("dt"))
+                        and blocked["dt"] > 0 and finite(blocked.get("blockedStandDelta"))
+                        and math.isclose(blocked["blockedStandDelta"], .328, abs_tol=1e-6)
+                        and sum("blockedStandDelta" in r for r in rows) == 1, "Missing blocked-stand hitch")
             verify_contact_profile(report["contactWorld"], True)
             verify_contact_profile(report["contactOwner"], False)
         for row in trials:

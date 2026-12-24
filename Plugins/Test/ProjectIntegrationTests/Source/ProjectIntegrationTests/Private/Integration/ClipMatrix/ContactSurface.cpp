@@ -57,7 +57,7 @@ struct FSkinVertex
 // Use only referenced vertices of visible sections. Any positive arm influence
 // includes the vertex in the sleeve/hand subset, including blended seams.
 bool ClassifyVertices(USkeletalMeshComponent& Mesh, const FContactSurface::FFrame& Frame,
-	const FSkeletalMeshLODRenderData& Lod, TArray<FSkinVertex>& Out)
+	const FSkeletalMeshLODRenderData& Lod, TArray<FSkinVertex>& Out, TArray<FIntVector>* Triangles = nullptr)
 {
 	const auto& Weights = *Frame.Weights;
 	if (!Lod.MultiSizeIndexContainer.IsIndexBufferValid() || !Lod.StaticVertexBuffers.PositionVertexBuffer.GetVertexData()
@@ -81,6 +81,12 @@ bool ClassifyVertices(USkeletalMeshComponent& Mesh, const FContactSurface::FFram
 		{
 			const int32 Vertex = Indices->Get(Section.BaseIndex + I);
 			if (!Seen.IsValidIndex(Vertex)) return false;
+			if (Triangles && I % 3 == 2)
+			{
+				const int32 A = Indices->Get(Section.BaseIndex + I - 2);
+				const int32 B = Indices->Get(Section.BaseIndex + I - 1);
+				if (A != B && B != Vertex && A != Vertex) Triangles->Emplace(A, B, Vertex);
+			}
 			if (Seen[Vertex]) continue;
 			Seen[Vertex] = true;
 			FSkinVertex Entry{ Vertex, INDEX_NONE, false };
@@ -128,10 +134,41 @@ struct FSurfaceGap
 		}
 	}
 };
+}
 
 // 0.1 mm covers float skinning roundoff at character scale. No garment radius
 // is added because the sampled vertices already describe the outer surface.
 bool SurfaceClear(double Gap) { return FMath::IsFinite(Gap) && Gap >= -.01; }
+
+// Reuse the visible index and weight mapping only within one mesh capture.
+// Each frame still requires its own reference matrices and UE skinning.
+bool FContactSurface::ReadTriangles(USkeletalMeshComponent& Mesh, FFrame& Frame, TArray<FVector>& Positions,
+	FTopology& Topology)
+{
+	const auto* Render = Mesh.GetSkeletalMeshRenderData();
+	if (!Render || !Render->LODRenderData.IsValidIndex(Frame.Lod) || !Frame.Weights ||
+		Frame.Weights != Mesh.GetSkinWeightBuffer(Frame.Lod) || Frame.Matrices.IsEmpty()) return false;
+	const auto& Lod = Render->LODRenderData[Frame.Lod];
+	if (Topology.Lod != Frame.Lod)
+	{
+		TArray<FSkinVertex> Vertices;
+		Topology.Triangles.Reset();
+		if (!ClassifyVertices(Mesh, Frame, Lod, Vertices, &Topology.Triangles) || Topology.Triangles.IsEmpty()) return false;
+		Topology.DominantBones.Init(INDEX_NONE, Lod.GetNumVertices());
+		for (const auto& Vertex : Vertices) Topology.DominantBones[Vertex.Index] = Vertex.Bone;
+		Topology.Lod = Frame.Lod;
+	}
+	TArray<FVector3f> Points;
+	USkinnedMeshComponent::ComputeSkinnedPositions(&Mesh, Points, Frame.Matrices, Lod, *Frame.Weights);
+	if (Points.Num() != Topology.DominantBones.Num()) return false;
+	Positions.SetNumZeroed(Points.Num());
+	for (int32 I = 0; I < Points.Num(); ++I)
+	{
+		if (Topology.DominantBones[I] == INDEX_NONE) continue;
+		Positions[I] = Frame.World.TransformPosition(FVector(Points[I]));
+		if (Positions[I].ContainsNaN()) return false;
+	}
+	return true;
 }
 
 bool FContactSurface::Measure(USkeletalMeshComponent& Mesh, const FString& Role,
@@ -193,23 +230,6 @@ bool FContactSurface::Measure(USkeletalMeshComponent& Mesh, const FString& Role,
 		}
 	}
 	if (!Failure.IsEmpty()) Test.AddError(Failure);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectContactSurfaceTest,
-	"ProjectIntegrationTests.Character.FirstPerson.ContactSurface",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
-
-bool FProjectContactSurfaceTest::RunTest(const FString&)
-{
-	const FTransform Frame(FRotator(0, 31, 0), FVector(18, 19, 20), FVector(.1, 3, 5));
-	const FContactFace Face{ Frame, FVector(-1), FVector(1), 0 };
-	double Gap = 0;
-	TestTrue(TEXT("Joint clears face"), Face.Project(Frame.TransformPosition(FVector(-90, 0, 0)), Gap) && Gap > 7);
-	TestTrue(TEXT("Tangent garment"), Face.Project(Frame.TransformPosition(FVector(-1, 0, 0)), Gap) && SurfaceClear(Gap));
-	TestTrue(TEXT("Vertex penetrates despite joint clearance"),
-		Face.Project(Frame.TransformPosition(FVector(-.5, 0, 0)), Gap) && !SurfaceClear(Gap));
-	TestFalse(TEXT("Outside finite face"), Face.Project(Frame.TransformPosition(FVector(-.5, 1.2, 0)), Gap));
 	return true;
 }
 }

@@ -380,14 +380,8 @@ Source basis:
 
 ## Ownership layers
 
-| Layer | Owns | Must not own |
-|---|---|---|
-| Source Ingestion | Provider payload admission, provenance, normalized shards | Unreal assets or visual style |
-| Canonical Compilation | Metric terrain and typed geographic features per cell | Engine actors or materials |
-| ProjectWorld realization | Generic Unreal generation, serialization, manifest, and runtime logic | Territory data or place-specific assets |
-| ProjectWorldTestData | Synthetic profiles, inputs, and authored fixtures; ignored generated packages/manifests during test transactions | Reusable logic, shipping content, or durable generated authority |
-| ProjectWorldData | Concrete territory profiles, canonical JSON, authored assets, and realized Unreal packages | Reusable generator logic |
-| Authored Unreal overlay | Protected hero locations and game-specific art | Base geographic truth |
+[World composition](../../../../docs/world/architecture/structure.md#ownership) defines the
+responsibilities of the source, compiler, data, fixture and realization owners.
 
 Terrain, river and water geometry, land cover, vegetation areas or points,
 road graphs, and building footprints must enter through canonical documents.

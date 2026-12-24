@@ -1,10 +1,17 @@
 """Negative controls for the same evidence reader as standalone capture."""
 import math
+from contextlib import ExitStack
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+from validate_capture import verify_playback, verify_sprint, verify_framing_selection
 from validate_capture import MATRIX, SPRINT_LOOP, owner_fit, verify, verify_garment, verify_matrix_movement, verify_driver
+
+
+def playback(**changes):
+    return dict(dict(playingLength=10, playingLoop=True, playingRate=1, motionContinuing=True, deltaSeconds=.03), **changes)
 
 
 def sample(frame):
@@ -70,14 +77,29 @@ class ProbeControls(unittest.TestCase):
             self.rows.append(row)
         profile = dict(poses=5, freePoses=3, contactPoses=1, skippedPoses=1,
                        initialOverlaps=0, unresolved=0, missingArms=0, sweeps=18, maxSweeps=6, stanceSweeps=22, maxStanceSweeps=8,
-                       freeUs=8, contactUs=6, peakUs=6, visitedBones=20)
+                       stanceOverlaps=4, stancePenetrations=0, supportQueries=2, freeUs=8, contactUs=6, peakUs=6, visitedBones=20)
         self.report = dict(case="ViewContact", runId="fixture", samples=self.rows,
-                           contactOwner=profile.copy(), contactWorld=profile.copy(),
+                           contactOwner=dict(profile, stanceSweeps=0, maxStanceSweeps=0, stanceOverlaps=0,
+                                             supportQueries=0), contactWorld=profile.copy(),
                            images=[f"fixture_ViewContact_{i}.png" for i in range(6)])
 
     def check(self):
         with patch("validate_capture.read", return_value=self.report), patch("validate_capture.require_image"):
             verify(Path("."), "fixture", "ProjectIntegrationTests.Character.FirstPerson.ViewContact")
+
+    def test_blocked_stand_hitch(self):
+        blocked = next(r for r in self.rows if r["phase"] == 3)
+        with patch("validate_capture.read", return_value=self.report), patch("validate_capture.require_image"):
+            with self.assertRaisesRegex(ValueError, "Wrong capture"):
+                verify(Path("."), "fixture", "BlockedStandHitch")
+            self.report.update(case="BlockedStandHitch", images=[f"fixture_BlockedStandHitch_{i}.png" for i in range(6)])
+            with patch.dict(blocked, dt=.34), self.assertRaisesRegex(ValueError, "blocked-stand hitch"):
+                verify(Path("."), "fixture", "BlockedStandHitch")
+            with patch.dict(blocked, dt=.016, blockedStandDelta=.328):
+                verify(Path("."), "fixture", "BlockedStandHitch")
+            for bad in (.016, .400, math.nan, None):
+                with patch.dict(blocked, dt=.328, blockedStandDelta=bad), self.assertRaisesRegex(ValueError, "blocked-stand hitch"):
+                    verify(Path("."), "fixture", "BlockedStandHitch")
 
     def test_crouch_garment(self):
         # Clean-map crouch run with the shirt out of frame, then floor and shadow only.
@@ -130,16 +152,71 @@ class ProbeControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_matrix_movement(rows[:8] + [touchdown, rows[7]] + rows[8:], names, False)
 
+    def test_transition_only(self):
+        for gait, name in enumerate(("Walk", "Run", "Sprint")):
+            incoming = "Run" if name == "Walk" else "Walk"
+            clip = f"M_Neutral_Transition_{incoming}_to_{name}_Lfoot"
+            samples = [playback(frame=i, gait=gait, speed=700, playingTime=i / 60, motionWeight=1,
+                            motionDatabase=f"PSD_Dense_Stand_{name}_Loops", playingSequence=clip, motionAsset=clip)
+                       for i in range(1, 121)]
+            shot = dict(phaseName=name, gait=gait, views=len(samples), frame=120, speedCap=700, selection=samples)
+            with self.subTest(gait=name), self.assertRaises(ValueError):
+                verify_framing_selection(shot)
+            if name == "Sprint":
+                with self.assertRaises(ValueError):
+                    verify_sprint(samples)
+
+            loop = f"M_Neutral_{name}_Loop_F"
+            for row in samples:
+                row.update(playingSequence=loop, motionAsset=loop, playingLoop=False)
+            with self.subTest(non_looping=name), self.assertRaises(ValueError):
+                verify_framing_selection(shot)
+            for row in samples:
+                row["playingLoop"] = True
+            verify_framing_selection(shot)
+            for row in samples[::2]:
+                row["speed"] = 0
+            with self.subTest(interrupted=name), self.assertRaises(ValueError):
+                verify_framing_selection(shot)
+
+    def test_playback_progress(self):
+        def samples(times):
+            return [dict(frame=i, playingSequence="loop", playingTime=t, playingLength=1, playingLoop=True,
+                         playingRate=1, motionContinuing=True, deltaSeconds=.1) for i, t in enumerate(times)]
+        verify_playback(samples([.8, .9, 0, .1]))
+        seek = samples([.4, .5, .2, .3])
+        seek[2]["motionContinuing"] = False
+        verify_playback(seek)
+        for times in ([.1, .2] * 60, [.4, .5, .2, .3], [0, .1, 1.2], [.1, .9]):
+            with self.subTest(times=times[:4]), self.assertRaises(ValueError):
+                verify_playback(samples(times))
+
     def test_driver_controls(self):
         phases = ("Sprint", "Jump", "JumpFall", "JumpLand", "Settle")
-        rows = [dict(motion_phase(name), phaseName=name + "_MaxDown", frame=i+1, evalFrame=i+1, gait=2 if i == 0 else 1,
+        rows = [dict(playback(), **motion_phase(name), phaseName=name + "_MaxDown", frame=i+1, evalFrame=i+1, gait=2 if i == 0 else 1,
                      justLanded=i == 3, landVelocityZ=-300 if i == 3 else 0,
                      driver_root_z=-90, driver_pelvis_z=-3, driver_head_z=50, world_root_z=-90,
                      world_pelvis_z=-4, world_head_z=54, sourceHeadActorZ=54, motionWeight=1,
                      motionAsset="M_Neutral_Sprint_Loop_F", motionDatabase="PSD_Dense_Stand_Sprint_Loops",
-                     playingSequence="M_Neutral_Sprint_Loop_F", sequence_head_z=140)
+                     playingSequence="M_Neutral_Sprint_Loop_F", playingTime=i / 10, deltaSeconds=.1, sequence_head_z=140)
                 for i, name in enumerate(phases)]
-        verify_driver(rows)
+        for r in rows[1:3]:
+            r.update(motionDatabase="PSD_Dense_Jumps", motionAsset="M_Neutral_Jump_F_Start_Stand_Rfoot",
+                     playingSequence="M_Neutral_Jump_F_Start_Stand_Rfoot")
+        for r in rows[3:]:
+            r.update(motionDatabase="PSD_Dense_Stand_Idle_Lands_Light", motionAsset="M_Neutral_Jump_F_Land_Stand_Light_Lfoot",
+                     playingSequence="M_Neutral_Jump_F_Land_Stand_Light_Lfoot")
+        # A single matching frame cannot demonstrate sustained selection.
+        with self.assertRaises(ValueError):
+            verify_driver(rows)
+        steady = dict(rows[0], frame=0, evalFrame=0, playingTime=0)
+        rows[0]["playingTime"] = .1
+        verify_driver([steady, *rows])
+        for jump in ("M_Neutral_Jump_F_Off_Walk_Lfoot", "M_Neutral_Jump_B_Start_Lfoot"):
+            with patch.dict(rows[2], motionAsset=jump, playingSequence=jump):
+                verify_driver([steady, *rows])
+        with patch.dict(rows[2], playingSequence=rows[3]["playingSequence"]), self.assertRaises(ValueError):
+            verify_driver([steady, *rows])
         wrong = dict(motionAsset="M_Neutral_Run_Loop_F", motionDatabase="PSD_Dense_Stand_Run_Loops",
                      playingSequence="M_Neutral_Run_Loop_F")
         with patch.dict(rows[0], wrong), self.assertRaises(ValueError):
@@ -147,17 +224,50 @@ class ProbeControls(unittest.TestCase):
         start = dict(rows[0], **wrong)
         transition = dict(rows[0], motionAsset="M_Neutral_Transition_Run_to_Sprint_Rfoot",
                           playingSequence="M_Neutral_Transition_Run_to_Sprint_Lfoot")
-        verify_driver([start, transition])
+        first = dict(rows[0], motionDatabase="PSD_Dense_Stand_Sprint_Starts",
+                     motionAsset="M_Neutral_Sprint_Start_F_Rfoot", playingSequence="M_Neutral_Sprint_Start_F_Rfoot")
+        verify_driver([dict(first, frame=0), transition, dict(rows[0], frame=2), dict(rows[0], frame=3, playingTime=.2),
+                       dict(rows[0], frame=4, playingTime=.3)])
+        for invalid in ([start, transition, start], [first, first, transition],
+                        [transition, rows[0], start], [first, transition, dict(rows[0], **wrong), rows[0]]):
+            with self.assertRaises(ValueError):
+                verify_driver(invalid)
         for key in ("motionAsset", "motionDatabase", "playingSequence"):
             with self.subTest(key=key), patch.dict(start, {key: "None"}), self.assertRaises(ValueError):
-                verify_driver([start, transition])
-        for i, key, value in ((0, "gait", 1), (0, "motionDatabase", ""), (0, "sequence_head_z", math.nan),
+                verify_driver([start, transition, rows[0]])
+        for i, key, value in ((0, "gait", 2.5), (0, "playingTime", 0), (2, "motionDatabase", "PSD_Dense_Stand_Idles"),
+                              (4, "playingSequence", "M_Neutral_Stand_Idle_Loop"),
+                              (0, "gait", 1), (0, "motionDatabase", ""), (0, "sequence_head_z", math.nan),
                               (0, "motionDatabase", "PSD_Dense_Stand_Run_Loops"), (3, "landVelocityZ", -.01),
                               (0, "motionAsset", "M_Neutral_Run_Loop_F"), (1, "motionAsset", "None"),
                               (1, "world_head_z", 0), (3, "justLanded", False), (3, "landVelocityZ", 0),
                               (4, "justLanded", True), (2, "landVelocityZ", -99)):
             with self.subTest(field=key), patch.dict(rows[i], {key: value}), self.assertRaises(ValueError):
-                verify_driver(rows)
+                verify_driver([steady, *rows])
+
+    def test_action_selection(self):
+        for name, bank, clip in (("SprintStopA", "Stand_Run_Stops", "Run_Stop_F_Lfoot"),
+                                 ("Crouch", "Crouch_Idles", "Transition_Stand_to_Crouch"),
+                                 ("CrouchRun", "Crouch_Walk_Loops", "Crouch_Loop_F")):
+            rows = [dict(playback(), **motion_phase(name), phaseName=name + "_MaxDown", frame=i, evalFrame=i,
+                         justLanded=False, landVelocityZ=0, driver_root_z=-90, driver_pelvis_z=-3, driver_head_z=50,
+                         world_root_z=-90, world_pelvis_z=-4, world_head_z=54, sourceHeadActorZ=54,
+                         motionWeight=1, motionDatabase="PSD_Dense_" + bank, playingTime=i / 60,
+                         motionAsset="M_Neutral_" + clip, playingSequence="M_Neutral_" + clip, sequence_head_z=140)
+                    for i in range(1, 5)]
+            verify_driver(rows)
+            if name == "SprintStopA":
+                idle = dict(rows[2], motionDatabase="PSD_Dense_Stand_Idles", motionAsset="M_Neutral_Stand_Idle_Loop",
+                            playingSequence="M_Neutral_Stand_Idle_Loop")
+                verify_driver([*rows[:2], idle])
+                for bad in ([idle, dict(idle, frame=4, playingTime=.08)], [*rows[:2], dict(idle, speed=4)],
+                            [*rows[:2], idle, rows[-1]]):
+                    with self.assertRaises(ValueError):
+                        verify_driver(bad)
+            for key, value in (("motionAsset", "M_Neutral_Run_Loop_F"), ("motionDatabase", "PSD_Dense_Stand_Run_Loops"),
+                               ("playingSequence", "M_Neutral_Run_Loop_F")):
+                with patch.dict(rows[2], {key: value}), self.subTest(name=name, key=key), self.assertRaises(ValueError):
+                    verify_driver(rows)
 
     def test_sprint_loop(self):
         names = [name + "_MaxDown" for name in SPRINT_LOOP] + ["SprintStopFinalSettle"]
@@ -177,13 +287,114 @@ class ProbeControls(unittest.TestCase):
                 rows.append(dict(frame=frame, eval=frame, dt=.03, phase=phase, falling=str(int(air)), vz=5-i*2,
                                  justLanded=str(int(jump and i == 4)), landVelocityZ=-1 if jump and i == 4 else 0,
                                  sequence="M_Neutral_Sprint_Loop_F" if phase == "sprint" else "clip",
-                                 sequenceHeadZ=120, sequencePelvisZ=80, gait=2 if phase == "sprint" else 1,
+                                 sequenceHeadZ=120, sequencePelvisZ=80, gait="2" if phase == "sprint" else "1",
                                  speed=(650 if phase == 'sprint' else 500) if i < 5 else 0, pitch=0 if phase == "level" else -79, gap=9,
                                  eye_x=0, eye_y=0, eye_z=73, world_head_x=0, world_head_y=0, world_head_z=6,
                                  eyeToWorld=67, step=i if phase == "stairs" else -1))
-        with patch("pathlib.Path.open"), patch("validate_capture.csv.DictReader", side_effect=lambda _: rows), \
+        selection = [playback(frame=row["frame"], playingSequence=row["sequence"], playingTime=row["frame"] / 60,
+                          motionDatabase="PSD_Dense_Stand_Sprint_Loops" if row["phase"] == "sprint" else "fixture",
+                          motionAsset=row["sequence"], motionWeight=1, gait=int(row["gait"]),
+                          blendStack=[dict(asset=row["sequence"], blendIn=1, time=row["frame"] / 60, profileBones=0, storedPose=False)])
+                     for row in rows]
+        for row, trace in zip(rows, selection):
+            row.update(driver_root_z=-90, driver_pelvis_z=-3, driver_head_z=4, world_root_z=-90, world_pelvis_z=-2)
+            trace.update({key: row[key] for key in ("driver_root_z", "driver_pelvis_z", "driver_head_z",
+                                                    "world_root_z", "world_pelvis_z", "world_head_z")})
+            trace["driverControls"] = [dict(type="AnimNode_" + node, alpha=1, branchWeight=1)
+                                       for node in ("FootPlacement", "LegIK")]
+            trace.update(sequence_head_z=120, sequence_pelvis_z=80, justLanded=row["justLanded"] == "1",
+                         landVelocityZ=row["landVelocityZ"], deltaSeconds=row["dt"], openingBottomGapCm=row["gap"])
+            if row["phase"] in ("flat", "stairs"):
+                clip = "M_Neutral_Run_Loop_F"
+                trace["motionDatabase"] = "PSD_Dense_Stand_Run_Loops"
+                row["sequence"] = trace["playingSequence"] = trace["motionAsset"] = trace["blendStack"][0]["asset"] = clip
+            if row["falling"] == "1" or trace["justLanded"]:
+                clip = "M_Neutral_Jump_F_Land_Run_Light_Rfoot" if trace["justLanded"] else "M_Neutral_Jump_F_Start_Run_Lfoot"
+                trace["motionDatabase"] = "PSD_Dense_Stand_Run_Lands_Light" if trace["justLanded"] else "PSD_Dense_Jumps"
+                row["sequence"] = trace["playingSequence"] = trace["motionAsset"] = trace["blendStack"][0]["asset"] = clip
+        with patch("pathlib.Path.read_text", side_effect=lambda **_: "\n".join(map(json.dumps, selection))), \
+                patch("pathlib.Path.open"), patch("validate_capture.csv.DictReader", side_effect=lambda _: rows), \
                 patch("validate_capture.require_image"):
             verify(Path("."), "fixture", "JumpAndStairs")
+            for node in selection[-3]["driverControls"]:
+                for key in ("alpha", "branchWeight"):
+                    for value in (0, True, float("nan"), 2):
+                        with self.subTest(key=key, value=value), patch.dict(node, {key: value}), \
+                                self.assertRaisesRegex(ValueError, "grounding"):
+                            verify(Path("."), "fixture", "JumpAndStairs")
+            controls = selection[-3]["driverControls"]
+            for broken in (None, controls[:1], controls + controls[:1]):
+                with patch.dict(selection[-3], driverControls=broken), self.assertRaisesRegex(ValueError, "grounding"):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            start = "M_Neutral_Run_Start_F_Rfoot"
+            for first in (-12, -6):
+                with ExitStack() as edits:
+                    for offset in range(5):
+                        i = first + offset
+                        edits.enter_context(patch.dict(rows[i], sequence=start))
+                        edits.enter_context(patch.dict(selection[i], motionDatabase="PSD_Dense_Stand_Run_Starts",
+                                                      playingSequence=start, motionAsset=start, playingLoop=False))
+                        edits.enter_context(patch.dict(selection[i]["blendStack"][0], asset=start))
+                        if offset == 1:
+                            verify(Path("."), "fixture", "JumpAndStairs")
+                        if offset >= 3:
+                            with self.assertRaisesRegex(ValueError, "Run loop"):
+                                verify(Path("."), "fixture", "JumpAndStairs")
+                    # An acceleration that only reaches speed for two frames is still a start.
+                    for offset, speed in enumerate((80, 200, 400)):
+                        edits.enter_context(patch.dict(rows[first + offset], speed=speed))
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            # One running tread must not validate the rest of the descent.
+            with ExitStack() as edits:
+                for i in range(-5, -1):
+                    edits.enter_context(patch.dict(rows[i], speed=400))
+                verify(Path("."), "fixture", "JumpAndStairs")
+                idle = "M_Neutral_Stand_Idle_Loop"
+                for i in range(-5, -1):
+                    edits.enter_context(patch.dict(rows[i], sequence=idle))
+                    edits.enter_context(patch.dict(selection[i], motionDatabase="PSD_Dense_Stand_Idles",
+                                                  motionAsset=idle, playingSequence=idle))
+                    edits.enter_context(patch.dict(selection[i]["blendStack"][0], asset=idle))
+                with self.assertRaisesRegex(ValueError, "Wrong selection"):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            stop = "M_Neutral_Walk_Stop_F_Rfoot"
+            with patch.dict(rows[-2], speed=80, sequence=stop), patch.dict(selection[-2], motionAsset=stop,
+                    playingSequence=stop, motionDatabase="PSD_Dense_Stand_Walk_Stops"), \
+                    patch.dict(selection[-2]["blendStack"][0], asset=stop):
+                verify(Path("."), "fixture", "JumpAndStairs")
+                with patch.dict(rows[-3], speed=70), self.assertRaisesRegex(ValueError, "Wrong selection"):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            for bad in (1001, 8, -2):
+                with self.subTest(step=bad), patch.dict(rows[-2], step=bad), self.assertRaises(ValueError):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            with patch.dict(rows[-4], step=6), self.assertRaisesRegex(ValueError, "Reversed descent"):
+                verify(Path("."), "fixture", "JumpAndStairs")
+            idle = "M_Neutral_Stand_Idle_Loop"
+            with patch.dict(rows[-2], sequence=idle), patch.dict(selection[-2], playingSequence=idle,
+                    motionAsset=idle, motionDatabase="PSD_Dense_Stand_Idles"), \
+                    patch.dict(selection[-2]["blendStack"][0], asset=idle), self.assertRaises(ValueError):
+                verify(Path("."), "fixture", "JumpAndStairs")
+            for key, value in (("justLanded", False), ("landVelocityZ", 0), ("world_head_z", 9999),
+                               ("openingBottomGapCm", -1), ("driver_root_z", -12), ("sequence_head_z", 5), ("deltaSeconds", .3)):
+                with self.subTest(key=key), patch.dict(selection[16], {key: value}), self.assertRaises(ValueError):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            for index in (14, 16):
+                clip = "M_Neutral_Run_Loop_F"
+                with patch.dict(rows[index], sequence=clip), patch.dict(selection[index], motionAsset=clip,
+                        playingSequence=clip, motionDatabase="PSD_Dense_Stand_Run_Loops"), \
+                        patch.dict(selection[index]["blendStack"][0], asset=clip), self.assertRaises(ValueError):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            for key, value in (("frame", 1), ("blendStack", []), ("motionAsset", "None"), ("playingSequence", "wrong")):
+                with patch.dict(selection[1], {key: value}), self.assertRaises(ValueError):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            with patch.dict(selection[1]["blendStack"][0], blendIn=math.nan), self.assertRaises(ValueError):
+                verify(Path("."), "fixture", "JumpAndStairs")
+            for key, value in (("motionAsset", "M_Neutral_Run_Loop_F"), ("motionDatabase", "PSD_Dense_Stand_Run_Loops"),
+                               ("gait", 1), ("playingTime", 99)):
+                with patch.dict(selection[20], {key: value}), self.assertRaises(ValueError):
+                    verify(Path("."), "fixture", "JumpAndStairs")
+            with patch.dict(rows[19], sequence="M_Neutral_Run_Loop_F"), self.assertRaises(ValueError):
+                verify(Path("."), "fixture", "JumpAndStairs")
             for index, key, value in ((1, "eval", 1), (6, "eyeToWorld", 12), (16, "justLanded", "0"),
                                       (16, "landVelocityZ", -.01), (18, "gait", 1), (12, "sequence", ""), (17, "speed", 100),
                                       (23, "speed", 100), (35, "speed", 100), (25, "gap", -1)):
@@ -200,6 +411,8 @@ class ProbeControls(unittest.TestCase):
         for role in ("contactWorld", "contactOwner"):
             for key, value in (("poses", 4), ("contactPoses", 0), ("initialOverlaps", 1),
                                ("missingArms", 1), ("unresolved", 1), ("peakUs", float("nan")),
+                               ("stanceOverlaps", 0 if role == "contactWorld" else 1), ("stanceOverlaps", 6), ("stancePenetrations", -1),
+                               ("supportQueries", -1), ("supportQueries", 145),
                                ("sweeps", 0), ("maxSweeps", 17), ("maxStanceSweeps", 34), ("stanceSweeps", 500), ("visitedBones", 0 if role == "contactWorld" else -1)):
                 with self.subTest(role=role, key=key), patch.dict(self.report[role], {key: value}), self.assertRaises(ValueError):
                     self.check()
@@ -284,13 +497,25 @@ class ProbeControls(unittest.TestCase):
         names = "Idle Walk Run Sprint Brake Jump Land Left Right Crouch CrouchRun Recover Turn".split()
         rows = [dict(sample(2*i), **motion_phase(name), phase=i-1, phaseName=name, views=1, worstFrame=2*i, neckClearance=8,
                      cutClearance=8, pixels=100, lowerShirt=25, lowerPixels=50, lowerGarment=12) for i, name in enumerate(names, 1)]
+        for row in rows:
+            row.update(views=2, selection=[playback(frame=f, gait=1, motionWeight=1, motionDatabase="PSD_Dense_Stand_Idles",
+                                                motionAsset="idle", playingSequence="idle", playingTime=f / 60, speed=row["speed"])
+                                           for f in (row["frame"]-1, row["frame"])])
         for gait, row in enumerate(rows[1:4]):
             row.update(gait=gait, speedCap=row["speed"])
+            name = names[gait+1]
+            clip = f"M_Neutral_{name}_Loop_F"
+            for entry in row["selection"]:
+                entry.update(gait=gait, motionDatabase=f"PSD_Dense_Stand_{name}_Loops", motionAsset=clip, playingSequence=clip)
         rows[6]["descent"] = dict(movement("Fall", z=-100), frame=13)
         report = dict(case="OwnerFraming", runId="fixture", samples=rows,
                       images=[f"fixture_OwnerFraming_{i}.png" for i in range(len(rows))])
         with patch("validate_capture.read", return_value=report), patch("validate_capture.require_image"):
             verify(Path("."), "fixture", "OwnerFraming")
+            for key, value in (("playingSequence", "M_Neutral_Run_Loop_F"), ("motionAsset", "M_Neutral_Run_Loop_F"),
+                               ("motionDatabase", "PSD_Dense_Stand_Run_Loops"), ("gait", 1), ("frame", 4)):
+                with patch.dict(rows[1]["selection"][0], {key: value}), self.assertRaises(ValueError):
+                    verify(Path("."), "fixture", "OwnerFraming")
             for i, changes in ((1, dict(movement("Run", x=500), gait=1, speedCap=500)), (1, dict(gait=1)),
                                (1, dict(speedCap=500)), (2, dict(gait=0)), (3, dict(gait=1)),
                                (1, dict(velocityX=-200)), (5, dict(velocityZ=-300)), (7, dict(velocityY=300)),

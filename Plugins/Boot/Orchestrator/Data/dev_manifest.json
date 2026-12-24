@@ -192,17 +192,13 @@
         {
           "name": "ProjectCore",
           "version": ">=0.1.0"
-        },
-        {
-          "name": "ProjectMotionSystem",
-          "version": ">=0.1.0"
         }
       ],
       "channel": "dev",
       "signature_thumbprint": "",
       "size_code": 0,
       "size_content": 0,
-      "release_notes": "ProjectAnimation - Skeleton-specific animation content and drivers (OnDemand)"
+      "release_notes": "ProjectAnimation - Shared animation assets and retargeting (OnDemand)"
     }
   ]
 }

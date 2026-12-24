@@ -711,7 +711,7 @@ bool BuildComponents(AActor* SpawnedActor, const UObjectDefinition* Def, ECompon
 			auto* SKC = bReusedExistingComponent ? Cast<USkeletalMeshComponent>(MeshComp) : nullptr;
 			if (!SKC)
 			{
-				SKC = ((Entry.Visibility == TEXT("SkipOwner") && Entry.Role == TEXT("WorldBody"))
+				SKC = (Entry.Role == TEXT("WorldBody")
 					|| (Entry.Visibility == TEXT("OwnerOnly") && Entry.Role == TEXT("LocalBody")))
 					? NewObject<UProjectVisualBodyMeshComponent>(SpawnedActor)
 					: NewObject<USkeletalMeshComponent>(SpawnedActor);

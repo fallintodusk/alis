@@ -17,6 +17,7 @@
 		}
 	],
 	"Plugins": [
+		{ "Name": "AnimationWarping", "Enabled": true },
 		{ "Name": "MotionMatching", "Enabled": true, "Optional": true },
 		{
 			"Name": "ProjectCore",

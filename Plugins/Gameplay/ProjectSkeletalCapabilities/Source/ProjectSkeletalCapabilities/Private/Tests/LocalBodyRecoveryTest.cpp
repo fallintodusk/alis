@@ -5,7 +5,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLocalBodyRecoveryTest,
-	"ProjectSkeletalCapabilities.LocalBody.TargetRecovery",
+	"Project.Gameplay.SkeletalCapabilities.LocalBody.TargetRecovery",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
 bool FLocalBodyRecoveryTest::RunTest(const FString&)
@@ -20,7 +20,7 @@ bool FLocalBodyRecoveryTest::RunTest(const FString&)
 		TArray<FAnimNode_Base*> Nodes;
 		Mode.GetNodes(Nodes);
 		const bool bRotationOnly = &Mode == &Clamp;
-		if (!TestEqual(Name + TEXT(" node count"), Nodes.Num(), bRotationOnly ? 5 : 4)) return;
+		if (!TestEqual(Name + TEXT(" node count"), Nodes.Num(), 4)) return;
 		auto* Neck = static_cast<FAnimNode_ModifyBone*>(Nodes[NeckIndex]);
 		TestEqual(Name + TEXT(" initial"), Neck->Alpha, 0.f);
 		Mode.Update({});
@@ -74,22 +74,23 @@ bool FLocalBodyRecoveryTest::RunTest(const FString&)
 	Chain.Update(Hands);
 	TestEqual(TEXT("Recovered pair"), Left->Alpha + Right->Alpha, 2.f);
 	TestEqual(TEXT("First recovered wrist"), Left->EffectorLocation, Hands.HandLTargetCS);
-	Check(Clamp, 4, TEXT("AngleClamp"));
+	Check(Clamp, 3, TEXT("AngleClamp"));
 	Nodes.Reset();
 	Clamp.GetNodes(Nodes);
 	FSpineLockData Turn;
 	Turn.bValid = Turn.bNeckTargetValid = true;
-	Turn.FacingRotationCS = FRotator(0, -135, 0).Quaternion();
-	Turn.RootOffsetCS = FVector(4, -2, 0);
 	Turn.TorsoRotationCS = FQuat(FVector::RightVector, -.42);
 	Clamp.Update(Turn);
-	auto* Facing = static_cast<FAnimNode_ModifyBone*>(Nodes[0]);
-	TestEqual(TEXT("Root travels with the turn"), Facing->Translation, Turn.RootOffsetCS);
-	TestEqual(TEXT("Owner turn active"), Facing->Alpha, 1.f);
-	TestTrue(TEXT("Copied pose turns together"), Facing->Rotation.Quaternion().Equals(Turn.FacingRotationCS, .001));
+	const FName Expected[] = {TEXT("spine_01"), TEXT("clavicle_l"), TEXT("clavicle_r"), TEXT("neck_01")};
+	if (!TestEqual(TEXT("Only upper body controls"), Nodes.Num(), 4)) return false;
+	for (int32 I = 0; I < 4; ++I)
+	{
+		auto* Node = static_cast<FAnimNode_ModifyBone*>(Nodes[I]);
+		TestEqual(TEXT("Upper body bone"), Node->BoneToModify.BoneName, Expected[I]);
+	}
 	for (int32 I = 0; I < 3; ++I)
 	{
-		auto* Node = static_cast<FAnimNode_ModifyBone*>(Nodes[I+1]);
+		auto* Node = static_cast<FAnimNode_ModifyBone*>(Nodes[I]);
 		TestEqual(TEXT("Torso and both clavicles active"), Node->Alpha, 1.f);
 		TestTrue(TEXT("Arms cancel torso pitch"), Node->Rotation.Quaternion().Equals(
 			I == 0 ? Turn.TorsoRotationCS : Turn.TorsoRotationCS.Inverse(), .001));
@@ -152,7 +153,6 @@ bool FLocalBodyShoulderClearanceTest::RunTest(const FString&)
 		const FVector Lever = Shoulder.Clavicle - Context.SourceSpine01World;
 		const FVector Joint = Shoulder.UpperArm + Data.TorsoRotationCS.RotateVector(Lever) - Lever;
 		TestTrue(TEXT("Leading shoulder clears the eye"), FVector::Dist(Context.CameraWorldPos, Joint) >= 12.);
-		TestTrue(TEXT("Keep the authored turn"), Data.FacingRotationCS.Equals(FQuat::Identity));
 		TestTrue(TEXT("Limit additional tilt"), Data.TorsoRotationCS.GetAngle() < FMath::DegreesToRadians(45.));
 
 		Swap(Context.ShouldersWorld[0], Context.ShouldersWorld[1]);

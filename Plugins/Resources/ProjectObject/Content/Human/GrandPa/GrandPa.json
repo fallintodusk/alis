@@ -10,7 +10,7 @@
 			"asset": "/MotionMatching/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin",
 			"role": "DriverBody",
 			"visibility": "Hidden",
-			"animClass": "/MotionMatching/Blueprints/SandboxCharacter_CMC_ABP.SandboxCharacter_CMC_ABP_C"
+			"animClass": "/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionDriver.ABP_MotionDriver_C"
 		},
 		{
 			"id": "WorldBody",
@@ -70,10 +70,7 @@
 		},
 		{
 			"type": "MotionMatching",
-			"scope": ["actor"],
-			"properties": {
-				"BridgeAnimBPPath": "/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionMatchingBridge.ABP_MotionMatchingBridge_C"
-			}
+			"scope": ["actor"]
 		},
 		{
 			"type": "Dialogue",

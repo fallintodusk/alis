@@ -43,7 +43,8 @@ Start from repository-root paths. Read only the branch the task needs.
 | Need | Open first |
 |---|---|
 | Continuing or resuming current World work | `todo/README.md`, then locate the current World slice |
-| World ownership / architecture / current domain SOT | `Plugins/World/ProjectWorld/docs/territory_generation.md` |
+| World composition and system ownership | `docs/world/README.md` |
+| Unreal generation and regeneration safety | `Plugins/World/ProjectWorld/docs/territory_generation.md` |
 | World tooling / source-to-canonical pipeline | `tools/World/README.md` |
 | World Partition, runtime streaming, performance | `Plugins/World/ProjectWorld/docs/world_partition.md` |
 | Change fog, lighting, or another presentation setting | `Plugins/World/ProjectWorld/docs/daylight_composition.md#choosing-where-to-store-a-presentation-setting` |

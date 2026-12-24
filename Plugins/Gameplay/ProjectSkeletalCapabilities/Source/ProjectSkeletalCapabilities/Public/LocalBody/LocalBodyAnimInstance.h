@@ -28,14 +28,6 @@ struct FSpineLockData
 
 	float YawDeltaDeg = 0.f;
 	float NeckPitchDeg = 0.f;
-	FQuat FacingRotationCS = FQuat::Identity;
-	FVector RootOffsetCS = FVector::ZeroVector;
-#if WITH_DEV_AUTOMATION_TESTS
-	FVector StanceOffsetWorld = FVector::ZeroVector;
-	int32 StanceSweeps = 0;
-	bool bStanceFailed = false;
-	double StanceUs = 0.;
-#endif
 	FQuat TorsoRotationCS = FQuat::Identity;
 	FQuat CollarRotationCS = FQuat::Identity;
 	FVector NeckTargetCS = FVector::ZeroVector;

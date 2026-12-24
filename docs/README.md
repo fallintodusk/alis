@@ -19,3 +19,4 @@ Current technical documentation for the ALIS repository.
 | Test strategy and operation | [Testing](testing/README.md) |
 | Unreal Engine integration | [Unreal Engine](ue_engine/README.md) |
 | UI guidance | [UI](ui/README.md) |
+| World reconstruction, realization and verification | [World](world/README.md) |

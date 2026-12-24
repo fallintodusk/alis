@@ -9,6 +9,10 @@ They do not duplicate unit coverage for each implementation detail.
   that module can construct the real boundary.
 - Use `Plugins/Test/ProjectIntegrationTests` for project composition and
   multi-plugin behavior.
+- Put focused tests of the harness itself in its `Private/Unit` directory
+  under `ProjectIntegrationTests.Unit`. These checks validate measurements
+  and acceptance logic. Run the [assembled scenario](character_parity.md#test-ownership)
+  separately to verify the systems together.
 - Keep environment-dependent acceptance with the script or tool that owns the
   environment.
 

@@ -5,8 +5,7 @@
 #include "MotionSolverLibrary.generated.h"
 
 /**
- * Static math helpers for motion: spring-damper, smoothing, simple IK.
- * Skeleton-agnostic - pure math functions.
+ * Spring damping for kinematic motion.
  */
 UCLASS()
 class PROJECTMOTIONSYSTEM_API UMotionSolverLibrary : public UBlueprintFunctionLibrary
@@ -26,22 +25,4 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Motion|Solvers")
 	static float SpringDamperFloat(float Current, float Target, UPARAM(ref) float& Velocity, float DeltaTime, float Stiffness = 100.0f, float Damping = 10.0f);
-
-	/**
-	 * Spring-damper smoothing for vectors.
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Motion|Solvers")
-	static FVector SpringDamperVector(const FVector& Current, const FVector& Target, UPARAM(ref) FVector& Velocity, float DeltaTime, float Stiffness = 100.0f, float Damping = 10.0f);
-
-	/**
-	 * Simple two-bone IK solver.
-	 * @param RootPos Root bone position (world space)
-	 * @param TargetPos Target position (world space)
-	 * @param UpperLength Upper bone length
-	 * @param LowerLength Lower bone length
-	 * @param OutMidPos Calculated mid joint position
-	 * @return True if solution found
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Motion|Solvers")
-	static bool SolveTwoBoneIK(const FVector& RootPos, const FVector& TargetPos, float UpperLength, float LowerLength, FVector& OutMidPos);
 };

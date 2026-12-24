@@ -1,37 +1,215 @@
 # OSM2World reconstruction contract and migration plan
 
-**Goal.** Reconstruct a place once in OSM2World (O2W) so different platforms can render it and let people interact with it. A door, its wall opening, the floor behind it and the pavement outside must meet at the same place. Each engine should be able to choose its own assets and rendering strategy without solving that geometry again.
+**Status** Bounded comparison measured. Migration remains open.
 
-**First priority.** Compare building levels and accepted wall openings through the existing Java scene and output paths. Then test the same entrance on sloping terrain across a tile boundary. These two examples exercise the proposed contract before any new interface is designed.
+**Scope** One offline comparison before any migration decision
 
-**Evidence as of 2026-12-21.** The inspected [master 8a1c17e](https://github.com/tordanik/OSM2World/tree/8a1c17e6a25f5238ca532c9460f69401151b4fd7) and [terrain 32ca9bd](https://github.com/tordanik/OSM2World/tree/32ca9bd23470e7d3b395481185e2a4881aed8ef7) revisions have diverged. Test each independently. The findings below distinguish source inspection, local ALIS results and proposed checks. Expand each evidence section for source comparisons and reproduction steps. Matched Java conversions, performance gains and upstream adoption remain unverified.
+**Stable documentation owner** [OSM2World reconstruction contract](../../docs/world/reconstruction/osm2world/contract.md)
+
+## Contents
+
+- [Goal](#goal) and [authority](#authority-register)
+- [Evidence](#verified-evidence), [decision](#decision) and [tasks](#implementation-tasks)
+- [Verification](#test-first-and-verification-plan), [documentation](#documentation-plan) and [completion](#completion-criteria)
+- [Background and ownership](#1-ownership), [building comparisons](#2-contract-for-reusable-components-and-terrain), [accuracy](#3-accuracy-and-consistency), [provenance](#4-data-provenance), [incremental work](#5-incremental-reconstruction-and-caching), [priorities](#6-collaboration-and-contribution-priorities) and [migration](#alis-migration-checks)
+
+## Goal
+
+Determine which building properties ALIS can reuse from O2W. Use the real site and mapped controls to isolate the first loss, if any. Produce a reproducible case for reuse, exposure or extension, including any loss on the ALIS side.
+
+## Authority register
+
+### Operator decisions
+
+- **D1** Compare current ALIS with O2W master `ac4473c` and terrain `32ca9bd` using identical input for `way/250440683` plus small synthetic controls. Reason: establish what ALIS can reuse and what is missing before discussing upstream work.
+- **D2** Keep experimental artifacts under repository `tmp/`. Allow disposable upstream instrumentation only if necessary. Exclude production integration, full Manhattan generation and Unreal. Reason: keep the comparison bounded.
+- **D3** Record findings here and update affected stable owners only where evidence warrants a correction. Reason: distinguish demonstrated behavior from proposed requirements.
+- **D4** Keep the contract reusable across applications with ALIS as the first application. Reason: support other engines and renderers without repeating geographic reconstruction.
+
+### Operator gates
+
+No open technical decisions. The bounded comparison is authorized.
+
+### Working assumptions
+
+- **A1 [ACTIVE]** A shared, version-checked OSM extract can test object behavior even if historical provider bytes are unavailable. Historical intake parity stays unverified in that case.
+- **A2 [ACTIVE]** Start with Frontend PBF as the export control because it supports models and instances. Use glTF only to test a specific alternative path for a missing field.
+
+## Non-goals
+
+D2 applies. The broader investigations in sections 1-6 and the migration checklist remain outside this run. No snapshot implementation, city-scale performance claim, upstream submission or new exchange API.
+
+## Verified evidence
+
+**Revision scope.** Compare [master ac4473c](https://github.com/tordanik/OSM2World/tree/ac4473ce0c107c4ab42385bff8fb23fc0169445c) and [terrain 32ca9bd](https://github.com/tordanik/OSM2World/tree/32ca9bd23470e7d3b395481185e2a4881aed8ef7) independently. Earlier probes and links pinned to [8a1c17e](https://github.com/tordanik/OSM2World/tree/8a1c17e6a25f5238ca532c9460f69401151b4fd7) document the original baseline. The level comparison below uses the newer master revision. City-scale performance gains and upstream adoption remain unverified.
+
+- **ALIS input.** The [retained case](../../Plugins/World/ProjectBuildingAssembly/Tests/README.md#source-bound-native-case) identifies bundle `84b0b6be76427baf31b0087d91e5f88c66cf9237a776acbf59cb92587e032067`. Its materialized `canonical/features/cell_x7_y-5.json` contains one outline volume, 7.5 m source height and source reference `geofabrik_new_york_2026_08_31:eb09a7e4a8e98d36`. No file matching the [pinned 495841955 bytes](../../Plugins/World/ProjectWorldData/Data/Profiles/SourceIngestion/manhattan_showcase_v1.source.json#L41-L53) was found in the acquisition cache or either configured archive. The bundle is a comparison output, insufficient to recover raw tags.
+- **OSM input.** [Way history](https://api.openstreetmap.org/api/0.6/way/250440683/history.json) showed v1 with height and no level count. The four referenced nodes at the source date were v1 with no opening tags. The [example](../../docs/world/reconstruction/osm2world/contract.md#one-building) uses illustrative openings and ground. Its three-level layout cannot establish how either Java revision handles mapped openings.
+- **Build and delivery.** See the [matched comparison](#2026-12-24---matched-building-comparison) for measured results, input identities and upstream suite failures.
+
+## Current architecture and source of truth
+
+[World ownership](../../docs/world/architecture/structure.md) separates source intake, compilation and engine realization. Compare the [ALIS building preparation](../../tools/World/CanonicalCompilation/app/buildings.py#L278) and [portable planner](../../Plugins/World/ProjectBuildingAssembly/Source/ProjectBuildingAssembly/Private/ProjectBuildingAssemblyPlan.cpp) with the [existing Java converter and outputs](../../docs/world/reconstruction/osm2world/diagrams/main.md). The draft schema describes requested data. It cannot certify any implementation.
+
+## Problem and root cause
+
+The [level controls](#first-comparison---levels-and-height) demonstrate ALIS rounding loss. For [openings](#second-comparison---openings-that-fit-the-wall), a private accepted list suggests an access problem. Missing output can also arise from filtering, style, detail level, rejection or export. Only comparisons at each boundary can distinguish them.
+
+## Decision
+
+**Premise / KISS.** Let each existing converter own reconstruction. Use one disposable Java probe compiled separately per revision and one local ALIS driver using the existing planner. Compare saved records offline. This adds no service, ports, new production adapter or persistent dependency. It gives up live engine inspection. An export-only comparison hides the first loss. A full integration adds an unrelated realization path.
+
+## Required invariants
+
+1. Match input bytes per case before comparing any output. Record actual decoded IDs, tags and node order. Different inputs invalidate the comparison.
+2. Keep mapped, inferred, generated, rejected, inaccessible and unobserved values distinct. Missing evidence is never a measured zero.
+3. Preserve D2 and D4. A diagnostic-only observation cannot count as public API support. Never overwrite accepted bundles or change tracked source inputs.
+
+## Implementation tasks
+
+- [X] **Preflight.** Use a fresh `tmp/world/osm2world/comparison/<run>/` with inputs, two isolated source trees, dependencies, probes and per-case results. Record ALIS HEAD and relevant diffs. Verify both full revisions above with `git rev-parse HEAD`. Check Java, Maven, compiler and effective POM requirements. Resolve a local Maven distribution if needed. From each scratch checkout build `mvn -Dmaven.repo.local=<run>/dependencies -pl core-jvm -am package` using an absolute scratch path. Capture test results and build failures separately. Keep an unavailable branch explicitly blocked while testing other paths.
+- [X] **Freeze inputs.** Check [provider identity](../../tools/World/SourceIngestion/retention/README.md) by byte count and hash. If available, extract the way with its node dependencies using `osmium getid -r <source> w250440683 -o <way.osm.pbf>`. Otherwise use A1 with [way and nodes](https://api.openstreetmap.org/api/0.6/way/250440683/full.json) verified against their histories at the release date. Preserve original IDs, tags and coordinates. Add the same [synthetic administrative boundary](#alis-migration-checks) to every shared fixture including the real way. Use one enclosing closed outer way with separate positive IDs and one matching relation. Verify `r/ref=ALIS_TEST` selects exactly one boundary and exclude it from building measurements. Run `osmium check-refs -r <case.osm.pbf>` on the final file, hash it and pass those bytes to all three paths. Label normalized-only probes separately.
+- [X] **Controls.** Run all five [height and level cases](#first-comparison---levels-and-height), including both 10 m controls and the untagged default. Set `building=yes`, `building:levels=3`, `roof:shape=flat` and `building:material=brick` only on the synthetic facade controls. Leave the real way unchanged. On the same rotated facade, run three separate cases with a mapped entrance: no mapped windows for generation, two mapped windows of different widths, then the mapped pair plus a candidate overlapping an earlier opening. Keep node order, wall shape and style fixed. Preserve the unmodified real case. Use the same flat ground reference for all three and repeat the entrance on a known nonzero slope only where equivalent inputs are supported.
+- [X] **ALIS.** Check the [decoder](../../tools/World/SourceIngestion/app/adapters.py#L262-L281) before and after selection. Exercise the [volume fixture route](../../tools/World/CanonicalCompilation/tests/test_building_volumes.py#L18-L91) on the decoded geometry. Compare the retained feature separately. Use the [fit calculation](../../Plugins/World/ProjectWorld/Source/ProjectWorldBuildingEditor/Private/ProjectWorldBuildingAssembly.cpp#L257-L276) and [portable build inputs](../../Plugins/World/ProjectBuildingAssembly/Tests/run.py#L17-L32) for a scratch driver calling production `Build` and `FitEntrance`. Record the fitted rectangle separately. The [facade printer](../../Plugins/World/ProjectBuildingAssembly/Tests/plan_test.cpp#L11-L29) omits other instance types.
+- [X] **O2W.** Run each case through the same reader, bounds and projection per revision. Pin matching style, exterior settings, LOD4 and elevation inputs, then repeat each facade case at LOD2. Record intentional detail suppression separately from fit rejection and delivery loss. Inspect public scene objects, capture the same conversion at output and decode A2 independently. Record config differences, warnings and exact commands. If public paths leave a gap, trace candidates and accepted elements in a disposable copy. Capture source or generated origin, parent wall and occurrence IDs, level, local cutout coordinates, dimensions, inset, pose, acceptance and the actual failed predicate where applicable. Mark unavailable fields explicitly. Distinguish skipped generation from rejection. Compare with the clean run and preserve the minimal diagnostic diff.
+- [X] **Compare.** For each case record input hash, implementation, stage, field, units, value, origin, tolerance, discrepancy and first differing symbol. Keep raw artifacts in scratch. Summarize measured values, reproducible commands, missing evidence and the smallest confirmed intervention here.
+
+## Test-first and verification plan
+
+### Red evidence
+
+| Case | Counterexample the comparison must detect | Required observation |
+|---|---|---|
+| Real way | Substituting the fitted rectangle for the mapped polygon | Compare vertices, area, side lengths, yaw and height in EPSG:32618. Distinguish 85.0452 from 83.7766 square metres. |
+| Five level controls | Equal height masking different counts or coincident defaults | Compare both heights and counts against each prediction. Match relative elevations, finished floors and clearances separately. |
+| Generated windows | Mistaking suppressed generation for an empty layout | Verify the generation branch ran on the target wall with no mapped windows and report its accepted count separately per LOD. |
+| Mapped and overlapping openings | Counting generated or rejected windows as mapped placements | Trace wall, cutout, width, height, inset, sill, pose and acceptance for each ID. Record the actual rejection rule. |
+| Materials and instances | Duplicating meshes while reporting shared instances | Compare material roles, inherited tags, overrides, unique definitions, placements and references at each stage. |
+| Ground contact | A flat default hiding inactive elevation input | Verify sampled heights, support, threshold offset and slope response. Report a missing common datum or unsupported terrain path explicitly. |
+| Scene to export | Treating a visible mesh as accessible semantic data | Remove one known field from a comparison copy. Require the report to identify that field and stage. Check an unchanged copy has no differences. |
+
+### Green evidence
+
+Replay each case from the recorded commands. Compare IDs and counts exactly. Normalize axis directions, origins, units and vertical references first. Declare numeric tolerances before comparison from source rounding and export precision. Separate deterministic repeatability from agreement between implementations. A reproducible difference is a valid finding.
+
+From the repository root, use the [World Python environment](../../tools/World/ExecutionEnvironment/README.md) for the following checks.
+
+```powershell
+$env:PYTHONPATH = "tools"
+python -B -m unittest World.CanonicalCompilation.tests.test_building_volumes
+python -B -m unittest discover -s tools/World/tests -p test_osm2world_contract.py
+python -B Plugins/World/ProjectBuildingAssembly/Tests/run.py
+```
+
+These check ALIS controls, draft examples and portable assembly respectively. Only the matched probes establish cross-implementation behavior.
+
+## Documentation plan
+
+Apply D3 after comparing results. Update the [contract reuse table](../../docs/world/reconstruction/osm2world/contract.md#reconstruction-requirements-and-reuse) only for demonstrated capability changes. Correct the [Java call reference](../../docs/world/reconstruction/osm2world/diagrams/main.md) only for verified API differences and the [assembly fixture notes](../../Plugins/World/ProjectBuildingAssembly/Tests/README.md) only for reproducible ALIS corrections. Keep experiments here. No router, schema or test changes are planned. Verify links, ASCII, examples and `git diff --check`.
+
+## Completion criteria
+
+- [X] Every matrix row has stage-specific evidence for all three paths or a named limitation. Unmatched inputs or a blocked branch leave three-way parity open.
+- [X] Identify the first reproducible loss and classify it as adapter, output access or missing shared calculation. If none appears, state which fields survived and the limits of that evidence.
+- [X] Check the final diff against D2-D4. Leave the wider migration unapproved and keep replay instructions independent of disposable paths.
+
+## Review record
+
+### 2026-12-24 - Matched building comparison
+
+**Evidence for the [integration and contribution priorities](../../docs/world/reconstruction/osm2world/contract.md#proposed-integration-and-contribution-priorities).** P0 follows from the [level controls](#first-comparison---levels-and-height) and material inheritance checks. The rotated facade below isolates P1 opening acceptance. The [follow-up](#follow-up---access-geometry-and-contact) covers P1 component access and P2 terrain alignment and defaults. P3 remains open, including [incremental reconstruction](#5-incremental-reconstruction-and-caching).
+
+**Real way.** The shared v1 extract reproduced the retained centimetre-rounded UTM ring. Inverse-projecting both Java rings gave a maximum vertex difference of 0.00474 m or less (0.01 m tolerance). Compare in EPSG:32618. The local Java projection alone gives 85.156507 m2. The mapped UTM footprint measures 15.8306 by 5.3722 m at -37.3766 degrees, area 85.0452 m2. The 0.03 m ALIS inset gives 15.7706 by 5.3122 m and 83.7766 m2.
+
+Both Java scenes reported 7.5 m, three 2.5 m levels starting at 0, 2.5 and 5 m, and no opening candidates. The default window heuristic was off on all four walls. The ALIS plan placed 30 walls, 35 window panels, three floors and one roof (69 placements, 11 distinct part/size combinations). Finished floors were at 0.15, 2.65 and 5.15 m. These panels are procedural. The source supplies no window positions. All five [level controls](#first-comparison---levels-and-height) matched the table below.
+
+**Rotated facade.** Counts cover only the wall from n10 to n15. Group repeated mesh builds by wall, level and cutout. Values are master / terrain. The mapped door was accepted in every row.
+
+| Window input | LOD4 | LOD2 |
+|---|---|---|
+| None | Full geometry. 17 / 22 accepted (5+6+6 / 6+8+8), 1 / 2 conflicts with the door | Flat textures. No automatic candidates or fit rejections |
+| n12 and n14 | Both accepted, automatic rows disabled | Both accepted, automatic rows disabled |
+| Add n13 | Only n13 rejected for intersection with n12 | Same rejection |
+
+**Why the counts differ.** Without a column override, [placement](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/ExteriorBuildingWall.java#L509-L525) rounds wall length divided by twice the window width. On the 15.498 m wall, [master defaults](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/WindowParameters.java#L168-L170) give 6 columns at 1.2 m and [terrain defaults](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/WindowParameters.java#L168-L170) give 8 at 1 m. Across three levels the door blocks one or two candidates respectively. Both revisions use 30% of level height for the default sill and 50% for window height.
+
+**Equal parameters.** Repeat the no-mapped-window case at LOD4. On way 50 keep three levels and set `height`, `window:width` and `window:height` in metres. Leave the sill at its default. Both revisions produced the same wall-local outlines, insets and acceptance decisions for each row.
+
+| Height | Level | Window width x height | Sill | Accepted on each revision | Input SHA-256 prefix |
+|---|---|---|---|---|---|
+| 9 | 3 | 1.2 x 1.5 | 0.90 | 18 - 1 = 17 | `450c0d0e7357` |
+| 9 | 3 | 1 x 1.5 | 0.90 | 24 - 2 = 22 | `84ba65b3c2d5` |
+| 7.5 | 2.5 | 1.2 x 1.25 | 0.75 | 18 - 1 = 17 | `763b1fd58fe6` |
+| 7.5 | 2.5 | 1 x 1.25 | 0.75 | 24 - 2 = 22 | `e27b1035aa7f` |
+
+Width explained the count difference on this wall. For each row the exported building vertex sets and per-material triangle counts matched across revisions, but the oriented triangle sets differed. Check how to configure and record fallback dimensions when tags are absent. Explicit tags alone do not prove global configuration support.
+
+**Mapped openings.** At level 0, wall-local horizontal intervals in metres were n11 [1.437, 2.437], n12 [5.311, 6.311], n13 [5.796, 6.796] and n14 [10.823, 12.423]. The door rose 2.1 m from zero with inset 0.10 m at LOD4 and zero at LOD2. Windows were 1.2 m high with 0.05 m inset at both details. Sills differed by revision (0.90 / 0.75 m). The wall baseline and local outlines locate the cuts. Trace ordinals are local to a build. Stable occurrence IDs, frame dimensions and finished clearances remain open.
+
+- **ALIS intake.** The profile selected one building per case. The decoded way kept node references and brick tags but no separate door or window properties. The eight-node facade exceeds the four-corner editor fit. A planner-only control using the four original corners gave byte-identical placement rows for all three variants. This does not demonstrate editor acceptance.
+- **Contact.** Both Java bases were zero. Terrain exposed n11 at relative elevation zero and no entrance on the real way. The ALIS flat control used direct access with a 0.15 m threshold. The [follow-up](#follow-up---access-geometry-and-contact) compares both Java revisions on a synthetic slope. Foundation support and approach clearance remain unverified.
+- **Delivery.** Both branches resolved the brick wall to RGB #ff8040. The mapped part used five mesh materials and the tile contained six materials. No building submodels or exported building instances appeared. Frontend PBF retained the building ID and geometry (mapped LOD4 1055 / 1416 triangles, LOD2 97 / 98), without structured levels or a wall-to-cutout list. The accepted list was visible in the diagnostic overlay.
+- **Checks.** All 24 initial clean and traced pairs matched by building ID, oriented triangle coordinates in integer millimetres and resolved material bytes after sorting and cyclic vertex rotation. Vertex indexing differed. Adding the rejected candidate left the same building geometry and materials. A comparison copy missing the scene level list flagged only that field and stage. The unchanged copy had no differences.
+
+### Follow-up - access, geometry and contact
+
+**Reuse.** The part API exposes the original map element and effective tags. In both revisions, way 50 as a part of way 51 inherited brick and #884422 from the parent. Setting concrete and #224488 on the part changed the effective tags and mesh colour. Comparing the two tag sets identifies this simple override. An application still needs the rule history to distinguish all defaults, style changes and inferred properties. Master with `exportLevels=true` added level metadata to meshes. Terrain mesh metadata identifies the map element and model class.
+
+**Expose.** In both pinned building modules, `ExteriorBuildingWall.renderTo` creates local surfaces. [WallSurface](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/WallSurface.java#L147-L169) keeps the accepted elements private and returns no disposition from its add methods. `WallElement` is package-private. Individual door and window classes expose outlines and insets if the caller already has the instance. Inspection of the public scene, part, mesh metadata, model and Frontend PBF paths found no accessor linking accepted instances to their wall and level. The nine follow-up cases yielded zero building or part submodels and zero building instances in PBF. This finding is specific to those assemblies. Request access at the fitting boundary before proposing new placement logic.
+
+**Configure.** On the unchanged generated facade, setting both `implicitWindowImplementation` and `explicitWindowImplementation` to `FLAT_TEXTURES` at LOD4 stopped automatic geometry. The [numeric defaults](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/WindowParameters.java#L217-L230) come from tags, constants and level height. Supplying candidate configuration keys `window:width`, `window:height`, `windowWidth`, `heightPerLevel` and `defaultLevelHeight` left heights and all traced cutouts unchanged. These are negative controls, not documented settings. No supported numeric override was found in the inspected configuration and building code. Investigate configurable fallbacks with provenance while preserving mapped values.
+
+**Triangle differences.** Decode integer millimetre positions and group changed triangles by material, dominant normal axis and facing. Cancel oppositely directed edges within each group. All four equal-parameter comparisons had identical remaining directed boundaries. Interior diagonals differed. In the table's row order, 40, 46, 56 and 44 triangles per revision differed. At projected edge crossings, the maximum sampled separation along the dropped axis was 0, 0, 0.598 and 0.412 mm respectively (rounded up, ignoring floating-point noise below 1e-8 mm). The two 7.5 m cases therefore include small non-coplanar differences at export precision. These checks do not certify every surface point, UVs or collision.
+
+**Slope control.** Both revisions read the same synthetic `N40W074.hgt` using a local file URI and `LinearInterpolator`. Each north-first row contains 1201 big-endian signed samples of `100 + (column - 97) * step` metres, for 1201 rows. Use the generated facade at LOD4. Compare the final n11 cutout base at local (X,Z) = (-6.076, 1.024) m with barycentric interpolation of the covering Frontend PBF `SurfaceArea` triangle. Exclude the background rectangle. Positive differences put ground above the threshold.
+
+| Step (m per column) | Threshold (m) | Ground (m) | Ground minus threshold (m) |
+|---|---|---|---|
+| 0 | 100.000 | 100.000 | 0.000 |
+| +5 | 97.043 | 97.152 | +0.108 |
+| -5 | 101.840 | 102.848 | +1.009 |
+
+Differences use unrounded values, identical across revisions within 0.002 m. Both sloped surfaces also covered points 0.1 and 1 m outward. On terrain, the entrance connector followed the building base while its sampled terrain elevation remained distinct. Use the final geometry after elevation assignment. An entrance connector alone does not ensure a clear approach. This test covers a synthetic grid and one output path. It does not establish a surveyed datum, a general foundation solution or the cause of issue #235.
+
+<details>
+<summary>ALIS support limit, build diagnostics and replay scope</summary>
+
+The [ALIS fitter](../../Plugins/World/ProjectWorld/Source/ProjectWorldBuildingEditor/Private/ProjectWorldBuildingAssembly.cpp#L287-L299) uses the support range of its fitted rectangle and anchors assembly at the maximum. As an isolated limit check, call the portable planner's `Build` on the generated four-corner control (15.4291 x 5.7219 x 9 m). Default kit spans of 0 and 0.50 m each yielded 69 placements. Supplying the Java outline range of 1.11693 m failed before entrance fitting with zero placements. This separate check uses the outline range as a test input. It does not measure Unreal's fitted terrain or demonstrate alignment.
+
+Fresh local checkouts at the two pins, using the existing Maven dependency cache offline, reproduced the suite totals below. Isolated JUnit runs used only scratch classes ahead of the compiled classpath.
+
+- Master passed 10/10 tests in the affected classes with file URIs for logging and texture configuration and slash-separated glTF resource names. Backslashes in resource names had been encoded as `%5C`.
+- On terrain, five of eight configuration and metadata tests failed in isolation with unregistered URI and JSON implementations. Running the converter tests first triggered JVM registration and removed all five failures. The separate logging failure remained.
+- With converter initialization and corrected test URI inputs, four of 26 terrain tests still failed in [PMTilesTileSet.buildReader](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/util/tiles/PMTilesTileSet.java#L92). Passing a URI path string with a leading slash before the Windows drive letter broke local file opening. Converting the local URI with `Path.of(uri).toString()` in a disposable copy yielded 26/26. Treat this as a separate portability issue. Neither clean Maven suite passed.
+
+The original archive reproduced the 32 pairs and all nine planner outputs in a fresh extraction. The follow-up adds nine cases per revision (baseline, numeric settings, texture mode, level metadata, inheritance, override, flat and two slopes), each clean and traced. All 18 additional pairs matched by oriented building geometry and material. A full replay now runs 50 pairs or 100 Java conversions. The geometry check reuses the equal-parameter exports. This is same-host replay with fresh builds, not third-party replication.
+
+</details>
+
+<details>
+<summary>Reproduction inputs and build limits</summary>
+
+The disposable replay archive `site01-verified.zip` (SHA-256 `c4053bcfca355150e859cbd85d42f021a403452184a0e50a0f9421d946af65df`) contains the probes, diagnostic overlay generator, frozen inputs, original receipts and build commands. From the extracted directory run `python -B run.py <checkout-parent>` then `python -B cross.py <checkout-parent> <printed-run-directory>`. Run `python -B follow.py <checkout-parent> <printed-run-directory>` for the additional controls and diagnostic JUnit runs. The parent contains compiled checkouts named `master` and `terrain`. To include ALIS, use the World Python for the first command and append the absolute ALIS checkout path. The following recipe describes the inputs independently.
+
+The local run used `697b2a1102`. The [public ALIS reference](https://github.com/fallintodusk/alis/tree/ccafef3a4d2a6979b077716e666bb0377189bb05) matches the Git blobs of the ingestion adapter, canonical adapter, building preparation, planner header and planner implementation. This comparison covers those five files only.
+
+**Initial experiment.** Nine inputs at LOD4 plus three facade repeats at LOD2 gave 12 cases per revision. Two revisions and two passes (clean and traced) gave 24 pairs or 48 Java conversions. The four additional LOD4 inputs added eight pairs or 16 conversions. Total before the follow-up was 32 pairs or 64 conversions, excluding setup attempts and verification reruns.
+
+Use A1 and A2. Add the same rectangular outer way 5 around each case (west, south, east, north = -73.920, 40.705, -73.918, 40.7065), relation 6 with `type=boundary`, `boundary=administrative`, `admin_level=8` and `ref=ALIS_TEST`. Set the file bounds to that rectangle. Use `osmium cat <case.osm> -o <case.osm.pbf>` and `osmium check-refs -r <case.osm.pbf>`. Feed identical files to both Java readers and the Manhattan decoder with boundary filter `r/ref=ALIS_TEST`. SHA-256 prefixes in run order were `1e6908b33492` (real), `15fc8c00a919 aa6cd2a3ea65 0930e72b4536 36b1358b011a 20ca04e1c7a1` (level table) and `b8826594c6e8 f297b8156f65 eaa3cb976497` (facade table).
+
+For synthetic way 50, use n10 through n17 then close at n10. Map (a,b) = (0,0), (2,0), (6,0), (6.5,0), (12,0), (16,0), (16,6), (0,6) to longitude -73.91931 + 0.000009a + 0.000007b and latitude 40.70577 - 0.0000054a + 0.00000685b rounded to seven decimals. Omit n11-n14 for the five level cases. For the facade controls above set n11 to `entrance=yes door=yes width=1 height=2.1 level=0`. Tag only the listed windows with `window=yes level=0 window:height=1.2 window:width=1`, using width 1.6 for n14.
+
+Use `OSMFileReader`, bounds (-73.9196, 40.7054, -73.9189, 40.7061) in west/south/east/north order, `MetricMapProjection` at (40.70575, -73.91922) latitude/longitude and default configuration except `lod`. Pass a +/-30 m `FrontendPbfOutput` to `convert`. Read the scene and parse the tile with `FrontendPbf.Tile.parseFrom`. Repeat with diagnostic classes first on the classpath. Trace the implementation and candidate origin in `ExteriorBuildingWall` and the containment/intersection decision in `WallSurface.addElementsIfSpaceFree`.
+
+On Windows with JDK 25.0.1 and Maven 3.9.11, both package attempts stopped in Surefire. Master ran 401 tests (1 failure, 4 errors, 10 skipped), terrain 432 (3 failures, 13 errors, 9 skipped). Failures included logging and resource loading. The building module, level and Frontend PBF test classes passed on both. Probes used the compiled classes and Surefire classpath. Protobuf emitted a deprecated Unsafe warning. Neither package is certified.
+
+</details>
 
 ## 1. Ownership
 
 The O2W [terrain converter](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/O2WConverterImpl.java#L158-L216) already builds representations, assigns surfaces, resolves overlaps, calculates elevations and passes a scene to outputs. ALIS also [prepares geographic features](../../tools/World/CanonicalCompilation/app/features.py#L137-L183) before the engine runs. Start with the existing [Java converter](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core-jvm/src/main/java/org/osm2world/O2WConverter.java), [configuration](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/conversion/O2WConfig.java) and [output interface](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/output/Output.java). Reuse O2W interpretation of buildings, roads, water, vegetation and materials wherever the result satisfies the consumer.
 
-**One reconstruction, many uses**
-
-An output adapter translates the shared scene for one destination. O2W can supply its own adapters, and other projects can supply theirs. Each reads the same result directly or through an export that preserves the data it needs.
-
-```mermaid
-flowchart TB
-    sources["Input adapters provide maps and measurements"] --> core
-    settings["Projects set priorities and constraints"] --> core
-    core["O2W core checks evidence and applies corrections"]
-    core --> layout["O2W resolves terrain, objects and their relationships"]
-    layout --> scene["Shared scene with dimensions, placements and provenance"]
-    subgraph outputs["Output adapters"]
-        unreal["Unreal Engine"]
-        blender["Blender"]
-        viewer["O2W viewer"]
-        exporters["O2W exporters"]
-    end
-    scene --> unreal
-    scene --> blender
-    scene --> viewer
-    scene --> exporters
-```
+Compare the [OSM2World request and delivery flow](../../docs/world/reconstruction/osm2world/diagrams/main.md) with the [current ALIS pipeline](../../docs/world/architecture/diagrams/main.md).
 
 - **Input adapters** read permitted source revisions and supply observations, identifiers, units, coordinate systems, height references and missing values. Projects configure priorities, constraints, tolerances and allowed estimates.
 - **O2W core** interprets the map, reconciles geographic evidence, applies corrections once and resolves geometry and physical relationships. Expose configurable rules and extension points where a second consumer needs the same calculation.
@@ -53,7 +231,7 @@ For example, O2W determines a door's dimensions, position and contact with the p
 
 **Comparison method.** Use the offline Java library first. A mesh export can establish visual coverage. A dimensioned scene can also support interchangeable assets. Only extend the existing scene or output interface after locating a field that a second consumer cannot recover. This avoids a parallel interpreter, a new runtime service and a second copy of the city.
 
-**Revision controls.** In an O2W checkout, `git merge-base 8a1c17e 32ca9bd` gives `342e386`. `git rev-list --left-right --count 8a1c17e...32ca9bd` gives 90 master-only and 122 terrain-only commits. For example, the roof height estimate parses fractional `roof:levels` on [master](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L170-L178) and an integer on [terrain](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L170-L178). Compare a fractional value and an integer control. Record the actual source revision, Java toolchain, dependencies, configuration, style revision, projection, bounds, inputs, warnings and resources for each run. The master [build manifest](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/pom.xml#L5-L9) identifies 0.5.0-SNAPSHOT. The [numbered download](https://osm2world.org/download/) listed 0.4.0 at review time. Test the pinned revisions separately from a packaged release.
+**Revision controls.** In an O2W checkout, `git merge-base ac4473c 32ca9bd` gives `342e386`. `git rev-list --left-right --count ac4473c...32ca9bd` gives 99 master-only and 122 terrain-only commits. For example, the roof height estimate parses fractional `roof:levels` on [master](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L170-L178) and an integer on [terrain](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L170-L178). Compare a fractional value and an integer control. Record the actual source revision, Java toolchain, dependencies, configuration, style revision, projection, bounds, inputs, warnings and resources for each run. The original master [build manifest](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/pom.xml#L5-L9) identifies 0.5.0-SNAPSHOT. The [numbered download](https://osm2world.org/download/) listed 0.4.0 at review time. Test the pinned revisions separately from a packaged release.
 
 </details>
 
@@ -89,23 +267,29 @@ flowchart TD
     E --> G["B keeps its 3 floors"]
 ```
 
-The [ALIS fixture helpers](../../tools/World/CanonicalCompilation/tests/test_building_volumes.py#L18-L91) produced two buildings with 10 m by 10 m footprints and flat roofs. The portable C++ planner ran outside Unreal with flat support and a 3 m nominal floor height. The four-level case is a known ALIS loss. Use the mapped count as the reference. If O2W preserves it, pass each part's level layout through the adapter to assembly and retire height-based floor guessing for those parts.
+The [ALIS fixture helpers](../../tools/World/CanonicalCompilation/tests/test_building_volumes.py#L18-L91) produced two buildings with 10 m by 10 m footprints and flat roofs. The portable C++ planner ran outside Unreal with flat support and a 3 m nominal floor height. The four-level case is a known ALIS loss. Use the mapped count as the reference. Both tested revisions preserved it. For migration, pass each part's level layout through the adapter to assembly and retire height-based floor guessing for those parts.
 
-- [ ] Preserve four and three above-ground levels respectively within the same 10 m height. Separately omit height for a four-level building. [ALIS infers 12 m](../../tools/World/CanonicalCompilation/app/adapters.py#L51-L83). The [O2W default](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/BuildingDefaults.java#L43-L49) and [height calculation](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L126-L202) predict 10 m for the plain flat-roof case. Record the rule used. Neither estimate establishes surveyed height.
+- [ ] Preserve four and three mapped above-ground levels respectively within the same 10 m height. Separately omit height for a four-level building. Record the height rule and defaults per revision. Neither estimate establishes surveyed height.
 - [ ] In one building relation, swap two and four levels between adjacent parts, then reverse the order of decoded features. Match by part ID. ALIS retained the 6 m and 12 m heights but omitted both per-volume counts. Reversing the input left the result unchanged. The logical building combined the level count of the [first part in ID order](../../tools/World/CanonicalCompilation/app/buildings.py#L435-L456) with the tallest part's height. The [current ALIS fitter accepts one volume](../../Plugins/World/ProjectWorld/Source/ProjectWorldBuildingEditor/Private/ProjectWorldBuildingAssembly.cpp#L242-L256), so compare multipart data before attempting assembly.
 
 <details>
 <summary>Height controls, part selection and a missing parent relation</summary>
 
-**Local measurements and source predictions.** Use `building=yes`, `roof:shape=flat`, no raised base, no parts and no other height tags. The first two numeric columns come from ALIS preparation and a portable planner run with the [3 m kit setting](../../Plugins/World/ProjectBuildingAssembly/Data/Kits/original_test_v1.json#L5-L15). The last column follows [master defaults](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/core/src/main/java/org/osm2world/world/modules/building/BuildingDefaults.java#L43-L49) and [terrain height rules](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L126-L202). It awaits Java execution.
+**Matched measurements.** Each cell gives top above ground and above-ground count for `building=yes`, `roof:shape=flat`, no raised base or parts and only the tags listed. ALIS combines prepared height and portable planner floors. Both Java columns use public part level data. Each Java level started at its zero-based index times height divided by count (within 0.000001 m).
 
-| Input | ALIS top above ground | ALIS floors | Predicted O2W top |
-|---|---:|---:|---:|
-| Four levels | 12 m inferred | 4 | 10 m |
-| 10 m and four levels | 10 m mapped | 3 | 10 m |
-| 10 m and three levels | 10 m mapped | 3 | 10 m |
-| Neither height nor levels | 9 m default | 3 | 7.5 m |
-| 12 m only | 12 m mapped | 4 | 12 m |
+| Input | ALIS | Master ac4473c | Terrain 32ca9bd |
+|---|---|---|---|
+| Four levels only | 12 m / 4 | 12 m / 4 | 10 m / 4 |
+| 12 m only | 12 m / 4 | 12 m / 3 | 12 m / 3 |
+| 10 m and four levels | 10 m / 3 | 10 m / 4 | 10 m / 4 |
+| 10 m and three levels | 10 m / 3 | 10 m / 3 | 10 m / 3 |
+| Neither height nor levels | 9 m / 3 | 9 m / 3 | 7.5 m / 3 |
+
+- **ALIS.** [Preparation](../../tools/World/CanonicalCompilation/app/adapters.py#L51-L83) takes mapped height first, then infers 3 m per level or defaults to 9 m for this building type. The [planner](../../Plugins/World/ProjectBuildingAssembly/Source/ProjectBuildingAssembly/Private/ProjectBuildingAssemblyPlan.cpp#L23-L24) rounds height divided by the [kit floor height](../../Plugins/World/ProjectBuildingAssembly/Data/Kits/original_test_v1.json#L5-L15). This loses the fourth mapped level at 10 m.
+- **Master.** The [default change](https://github.com/tordanik/OSM2World/commit/9f2e85584cf273b173c1010669a9d940f130824d) sets [3 m per level](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/BuildingDefaults.java#L10-L14). The [level and height rules](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L126-L202) retain mapped counts. With only a height and no explicit roof height, this case uses the default three levels.
+- **Terrain.** The [defaults](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/BuildingDefaults.java#L43-L49) still use 2.5 m per level. The [count and height rules](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L126-L202) make the same count choices for these cases. Check [entrance connectors and ground contact](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/Building.java#L137-L152) separately from floor counts.
+
+Read [BuildingPart.levelStructure](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/BuildingPart.java#L67) and compare [level heights and relative elevations](https://github.com/tordanik/OSM2World/blob/ac4473ce0c107c4ab42385bff8fb23fc0169445c/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L45-L91) before export. Verify the reference elevation and slab thicknesses before deriving absolute finished floors and interior clearances.
 
 Trace the mapped count through [native volume loading](../../Plugins/World/ProjectWorld/Source/ProjectWorldEditor/Private/ProjectWorldCanonicalBundle.cpp#L824-L859) and the planner. The local probe passed the prepared height directly to the production C++ planner. Four floors yielded 84 instances and three yielded 63 in these controls. Check the [O2W level elevations](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/LevelAndHeightData.java#L403-L436) as well as the count. The [upstream level tests](https://github.com/tordanik/OSM2World/blob/8a1c17e6a25f5238ca532c9460f69401151b4fd7/core-jvm/src/test/java/org/osm2world/world/modules/building/LevelAndHeightDataTest.java) provide additional raised and indoor cases. Keep defaults configurable when only the policy differs.
 
@@ -123,7 +307,7 @@ In one O2W [area selection path](https://github.com/tordanik/OSM2World/blob/32ca
 
 [GeometryWindow](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/GeometryWindow.java#L270-L344) emits triangles for panes and frames and extrudes inner frame elements directly. The [Frontend PBF writer](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core-jvm/src/main/java/org/osm2world/output/frontend_pbf/FrontendPbfOutput.java#L271-L284) can store model instances, but this window path does not submit a reusable window model to it.
 
-- [ ] Place a door away from corners on a rotated wall. Test generated rows separately from two [mapped windows](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/ExteriorBuildingWall.java#L309-L354) of different widths because these can [suppress automatic placement](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/ExteriorBuildingWall.java#L380-L386). Enable exterior walls and verify full geometry on the actual rendering path, including [LOD4 and style settings](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/ExteriorBuildingWall.java#L455-L480) on terrain.
+- [X] Place a door away from corners on a rotated wall. Test generated rows separately from two [mapped windows](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/ExteriorBuildingWall.java#L309-L354) of different widths because these can [suppress automatic placement](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/ExteriorBuildingWall.java#L380-L386). Enable exterior walls and verify full geometry on the actual rendering path, including [LOD4 and style settings](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/world/modules/building/ExteriorBuildingWall.java#L455-L480) on terrain.
 - [ ] Compare accepted and rejected openings with what a second consumer can read for that same pass. Reproduce the accepted positions, cutouts, dimensions and parent IDs exactly within the declared precision. Check the [model and instance data](https://github.com/tordanik/OSM2World/blob/32ca9bd23470e7d3b395481185e2a4881aed8ef7/core/src/main/java/org/osm2world/scene/model/InstanceParameters.java#L12-L23) together against [the receiving layout](../../Plugins/World/ProjectBuildingAssembly/Source/ProjectBuildingAssembly/Public/ProjectBuildingAssemblyPlan.h#L34-L46). If access falls short, isolate the first missing field or placement.
 - [ ] Fit an opening with a known zero inset. Then remove the only source of a required frame depth with no applicable default. Verify that the consumer names the missing field, refuses the incomplete fit and keeps the previous building and its collision intact.
 - [ ] Measure unique definitions, placement bytes, generated geometry, draw calls, peak system and GPU memory, 95th percentile frame times and streaming stalls on an identical route at matched detail. Set budgets before testing. Verify that sharing identical windows preserves the two distinct widths in the control.
@@ -408,6 +592,10 @@ python -B -m unittest -v `
 
 ## ALIS migration checks
 
+- [ ] **Evaluate the consumer boundary.** Compare a direct O2W-based rebuild with adapting the current compiler. Measure peak memory, processing time, selective read cost and geometric accuracy on the same inputs. Preserve [source admission](../../tools/World/CanonicalCompilation/app/source.py), include consumed inputs and rules in [build identity](../../tools/World/CanonicalCompilation/app/pipeline.py), and protect authored content during [promotion](../../tools/World/CanonicalCompilation/app/promotion.py).
+- [ ] **Check information loss.** Trace source IDs, relation roles, part levels, cutouts and placements through the [current feature schema](../../tools/World/CanonicalCompilation/contracts/canonical-feature.schema.json). Recheck support after final terrain edits. For the [current entrance fitter](../../Plugins/World/ProjectBuildingAssembly/Source/ProjectBuildingAssembly/Public/ProjectBuildingAssemblyPlan.h), compare threshold elevation, height range over 1.3 m and maximum grade over 2.6 m. Keep these kit dimensions local to the comparison.
+- [ ] **Prove the consumer preserves dimensions.** Compare per-part levels before and after [volume compilation](../../tools/World/CanonicalCompilation/app/buildings.py#L466-L488), [site eligibility](../../Plugins/World/ProjectWorld/Source/ProjectWorldBuildingEditor/Private/ProjectWorldBuildingAssembly.cpp#L246-L255) and [floor planning](../../Plugins/World/ProjectBuildingAssembly/Source/ProjectBuildingAssembly/Private/ProjectBuildingAssemblyPlan.cpp#L23-L24). Include a multipart site, a non-rectangular site, a cell crossing and mapped levels that differ from height-based rounding. Preserve authoritative levels or refuse the unsupported site explicitly.
+- [ ] **Account for remaining layers.** Keep the existing producers for `land_cover`, `vegetation_area`, `foliage_point` and `constructed_surface` until equivalent records, terrain dependencies, ownership and measured costs are verified per layer. Compare clean and incremental builds for missing or duplicate features at the boundary between producers.
 - [ ] **Reproduce the inputs.** Use a local OSM PBF with positive IDs, complete references and a `type=building` relation with [explicit outline and part roles](../../tools/World/SourceIngestion/app/osm_building_relations.py#L39-L66) for the multipart case. For the [ALIS decoder](../../tools/World/SourceIngestion/app/adapters.py#L332-L379), include exactly one administrative boundary relation with a closed outer way, `type=boundary`, `boundary=administrative` and `ref=ALIS_TEST`. Select `r/ref=ALIS_TEST` and filter for both `nwr/building` and `nwr/building:part`. Keep original wall nodes because the [local classifier](../../tools/World/SourceIngestion/app/adapters.py#L262-L281) omits ordinary standalone openings. For each variant, give both O2W revisions and ALIS the same file. Record its hash, projection, elevation settings, style and detail level. Verify the actual IDs and roles, including the parent relation, against the fixture. Report height above the base separately from ground elevation. Compare the Java scene with [compiled ALIS data](../../tools/World/CanonicalCompilation/README.md) before exports.
 - [ ] **Verify the engine path.** Convert offline and exercise [the building feed](../../Plugins/World/ProjectWorld/docs/territory_contract.md#runtime-building-site-feed) without a Java runtime in Unreal. Approach, enter, leave and revisit. Delay streaming and verify [fallback geometry and collision](../../Plugins/World/ProjectWorld/Source/ProjectWorld/Private/ProjectWorldBuildingFallback.cpp#L80-L89) stay available until [matching detail is ready](../../Plugins/World/ProjectBuildingAssembly/Source/ProjectBuildingAssembly/Private/ProjectBuildingProximityComponent.cpp#L152-L171). Check navigation, interactions, saved state and authored edits. Compare the same route, hardware and settings with the existing implementation.
 - [ ] **Migrate one responsibility at a time.** Name the duplicate calculation and remaining consumers. Require a maintained revision, a software license review, [data and asset rights checks](../../docs/legal/world_data_and_asset_policy.md), representative Kazan and Manhattan results, failure cases and measured budgets before retiring it. The original Kazan source snapshot was unavailable during review. Label replacement samples separately and leave historical parity open. Keep local behavior wherever the shared result is insufficient.

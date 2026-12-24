@@ -25,10 +25,6 @@
 		{
 			"Name": "ProjectCore",
 			"Enabled": true
-		},
-		{
-			"Name": "ProjectMotionSystem",
-			"Enabled": true
 		}
 	]
 }

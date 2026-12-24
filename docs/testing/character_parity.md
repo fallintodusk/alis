@@ -5,10 +5,25 @@ Use parity timelines to compare animation inputs and poses.
 
 ## Contents
 
-[Quick start](#quick-start) | [First-person captures](#first-person-captures) |
+[Test ownership](#test-ownership) | [Quick start](#quick-start) | [First-person captures](#first-person-captures) |
 [Crouch and turn matrix](#crouch-and-turn-matrix) | [Parity tests](#five-focused-tests) |
 [Source of truth](#source-of-truth) | [Debug commands](#debug-commands) |
 [Runtime comparisons](#runtime-fields-to-compare)
+
+## Test ownership
+
+Use one exact filter per [automation request](automation.md#exact-development-loop).
+Choose the owner by the behavior under test.
+
+| Owner | Scope | Example filter |
+|---|---|---|
+| [ProjectCharacter](../../Plugins/Gameplay/ProjectCharacter/Source/ProjectCharacter/Private/Tests/StanceViewFitTest.cpp) | Capsule and eye fit across stance changes | `Project.Gameplay.Character.View.StanceFit` |
+| [ProjectSkeletalCapabilities](../../Plugins/Gameplay/ProjectSkeletalCapabilities/Source/ProjectSkeletalCapabilities/Private/Tests/) | Projection, pose correction and contact policy on controlled inputs | `Project.Gameplay.SkeletalCapabilities.VisualStanceContact.Floor` |
+| [ClipMatrix unit tests](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Unit/ClipMatrix/) | Known good and bad inputs for the measurement and acceptance code | `ProjectIntegrationTests.Unit.ClipMatrix.AngleClamp` |
+| [Character integration](integration_tests.md#placement) | Input, movement, animation, assembled meshes and the final player view | `ProjectIntegrationTests.Character.FirstPerson.CrouchTurn` |
+
+A measurement control can catch a false pass without loading Hero. Use
+the corresponding rendered scenario to judge the character.
 
 ## Quick Start
 
@@ -93,9 +108,16 @@ before its original deadline.
 Each phase logs a `TurnContact` profile for WorldBody and LocalBody.
 Both must cover at least the sampled poses. Reject missing arm evidence,
 initial overlaps and unresolved contact even if the solver applied no
-translation. An unchanged owner copy can skip the arm sweeps. Run
-`ProjectIntegrationTests.Character.FirstPerson.TurnContact` for the
-zero-offset failure and profile controls.
+translation. The owner must report zero stance sweeps, overlaps,
+penetration queries and support traces. Unchanged arms can skip sweeps.
+Use `Project.Gameplay.SkeletalCapabilities.MotionMatching.DriverInputs`
+for root lag across the yaw seam and
+`Project.Gameplay.SkeletalCapabilities.LocalBody.TargetRecovery` for
+upper body controls and invalid input recovery. Run
+`Project.Gameplay.SkeletalCapabilities.VisualStanceContact.Adjustment`
+for the solver's allowed moves and
+`Project.Gameplay.SkeletalCapabilities.VisualContactProfile.Outcomes`
+for coverage, skipped poses and query limits.
 
 Read `badView`, `badLeg` and both `TurnContact` lines together. A clear
 view can coexist with a failed [stance fit](../../Plugins/Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#world-presentation).
@@ -105,9 +127,69 @@ counts callbacks per mesh, which can include ticks between CSV samples.
 failures and rejected stance fits, including blocked stance starts.
 Multiple failures can occur in one pose. Keep each mesh's counts separate.
 
-These totals do not identify a penetrating vertex or the exact failed
-frame. The [surface probe](#descending-eye) measures the controlled box
-faces. A railing needs its own synchronized collision and skin evidence.
+For the controlled box use the [surface probe](#descending-eye).
+In City17 the [spline probe](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/SplineContactProbe.cpp)
+checks both bodies regardless of the callback verdict. It selects visible
+`SM_Rail_Steel_Green` spline components by world bounds independently of Pawn
+collision. During the run it saves pose matrices for each nearby sample.
+After the last phase it compares indexed CPU skin at the predicted LOD
+with UE-deformed rail LOD 0 using GeometryCore triangle intersections.
+A crossing fails the run. For disconnected surfaces the probe also checks
+one point per connected island in both directions using winding numbers.
+That containment check assumes closed surfaces. Open seams, material vertex
+offsets and GPU-only deformation still need visual inspection.
+
+Match the first `SplineContact` per affected phase and body to the CSV frame.
+Bones are the strongest skin weights at intersected vertices. `SplineCoverage`
+counts missed pairs when that mesh's callback reported no rejection.
+The owner callback checks changed arms. A shared leg crossing can appear
+in both roles and count as missed on the owner even when WorldBody
+reported a failed fit. Do not sum the two as independent events. A positive
+`outsideSimpleCm` is the maximum distance from a sampled crossing midpoint
+to the simple collider for that pair. Zero is inconclusive. A negative
+value means no usable distance. An ambiguous
+touch, missing CPU data or no nearby fixture leaves the run unverified and
+fails the automation. The clean map exercises the camera and callback
+checks without the City17 fixture. Run
+`ProjectIntegrationTests.Unit.ClipMatrix.SplineContact` for mirrored
+and scaled crossing, separation, containment and unavailable-data controls.
+Run `ProjectIntegrationTests.Unit.ClipMatrix.KneeReplay` to verify UE
+pole handling, fixed ankle targets, world-unit residuals at uniform
+scales and rejection of a distorted frame before replay.
+
+Read `SceneKneeReplay` for the separate [Two Bone IK](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-blueprint-two-bone-ik-in-unreal-engine)
+trial. When a rail is nearby, sample UE sphere sweeps from the movement
+capsule axis to both knees using the capsule's collision responses and
+the ankle-to-ball radius. The first blocking sphere center supplies the
+pole. Blocked starts produce no pole for that knee. After the run, apply
+the poles to copies of those exact poses, preserving ankle targets.
+Check the new skin against every nearby rail, including clear pairs.
+Count introductions and clearances per frame and rail. `noGoalPairs`
+counts original crossings without either pole. `blockedStarts` counts
+individual queries. A cleared pair can coexist with a second crossing on
+the same frame. The gameplay pose and its acceptance remain independent.
+
+On the first crossing per body in LowMove and Recover, the
+[editor replay](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/NativeLegReplay.cpp)
+compares UE Two Bone IK and PBIK with pinned and pre-pull roots. Read
+`RailReplay` beside the corresponding `SplineContact`. Each trial starts
+from a copy of the same published skin matrices. Two Bone uses the
+inward point as a pole. The original pinned and pre-pull PBIK trials
+use it as a third position goal. The Guided trial pins the root, keeps
+full foot strength, uses the reachable Two Bone knee as a weaker goal
+(0.25 strength, no chain pull) and derives the preferred local bend
+from the same solve. These are experimental settings.
+Compare `kneeError` to the original request and `reachableError` to
+the reachable knee separately. `footDrift` measures ankle translation,
+`footDeg` measures maximum angular drift, and heel/toe values are maximum
+displacements of skinned vertices dominated by foot/ball bones. Preserve both foot targets
+and request an inward bend at the nearest knee using the crossing centroid.
+Report foot and pelvis displacement, segment length error, knee residual
+and the number of original nearby rail components still touching or
+crossing. Any uncertain result also counts against separation. A knee
+request cannot relieve a trapped shoe while keeping that shoe fixed.
+This probes feasibility after publication. It cannot certify balance,
+updated corrective bones, temporal stability or production solver cost.
 
 Use the run ID from the `TurnMatrix` log lines to find `<run>_CrouchTurn.csv`
 and the 19 phase PNGs under `Saved/Validation/ClipMatrix/`. The CSV records actor-relative
@@ -118,7 +200,7 @@ show a different frame from the worst sample.
 | Check | How to read the evidence |
 |---|---|
 | Driver to WorldBody | Check the [Hero retarget profile](../../Plugins/Resources/ProjectObject/docs/layer_contract.md#hero-retargeting) if the knee first folds here. For each side and frame, subtract ankle height (`foot_*`) from knee height (`calf_*`). Compare that difference across layers. The gate rejects a discrepancy over 9 cm or a nonpositive world result when the driver shows more than 5 cm of rise. A lifted ankle during a step and an asymmetric crouch can be valid. |
-| WorldBody to owner | Compare the root, pelvis, knees and ankles after the [common owner turn](../../Plugins/Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#hero-turn-and-downlook). Include the same measured horizontal translation for every transform. Require a real turn, stance queries and a resolved fit for any translation. |
+| WorldBody to owner | Require matching required bones and direct world transform parity for root, pelvis and both thighs, calves, feet and balls (`FTransform::Equals`, 0.01). No owner shift or turn is allowed. |
 | Neck opening | Both endpoints must clear the same boundary by at least 6 cm. The CSV `neck` and `head` columns measure the lower frustum plane. The logged minimum uses the better of the lower-plane and behind-eye clearances for the whole segment. This matters at shallow pitch. |
 | Torso and facing | The chest and nearest upper arm pivot must each stay at least 12 cm from the eye. The horizontal shoulder line must stay within 30 degrees of camera right. These checks are independent of neck clearance. |
 
@@ -206,7 +288,7 @@ one tenth of the solver's separation margin. The Python reader independently
 checks the recorded lengths, radius, blocker states and signed gaps.
 
 Run `Project.Gameplay.SkeletalCapabilities.VisualArmContact.Corner` and
-`ProjectIntegrationTests.Character.FirstPerson.ContactEnvelope` individually
+`ProjectIntegrationTests.Unit.ClipMatrix.ContactEnvelope` individually
 for scaled contacts and the center-clear, sphere-penetrating control.
 
 [ContactSurface](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/ContactSurface.cpp)
@@ -218,17 +300,31 @@ and the arm subset. Reject missing coverage, a surface crossing beyond
 clear the eye plane by 6 cm behind the eye. The bottom plane extends into
 that invisible half-space. Keep the bottom gap for downlook and all matrix
 samples. Inspect the limiting vertex and dominant
-bone. Run `ProjectIntegrationTests.Character.FirstPerson.ContactSurface`
+bone. Run `ProjectIntegrationTests.Unit.ClipMatrix.ContactSurface`
 for the rotated finite wall control. This excludes the separate Head,
 morph deltas and material deformation. Cloth sections fail the probe.
+
+Use `ProjectIntegrationTests.Character.FirstPerson.BlockedStandHitch`
+through the same capture wrapper for interrupted crouching, a delayed
+blocked stand and recovery. Pin the standalone world's frame time to
+328 ms for the first blocked tick after requesting the stand. Restore
+both frame limits on the next update or fixture teardown. Verify the
+measured game delta in `blockedStandDelta` exactly once. Application
+`dt` includes variable screenshot readback time. Use the separate
+BlockedStandHitch report and images. UE can match a longer test name
+by prefix.
 
 The development profile counts sweeps, required bones visited during correction
 and elapsed microseconds per published mesh pose. Compare free and contact
 means separately. Peak covers the entire callback, including skipped poses.
-Each mesh permits 16 arm sweeps and one preliminary stance overlap. The
-stance check adds at most 33 world or 12 owner sweeps across three passes.
-Include the pre-fit turn query cost in the owner time. A turned stance
-can use the existing root node without visiting the arm bones.
+Each mesh permits 16 arm sweeps. Only WorldBody can run the preliminary
+stance overlap and up to 33 stance sweeps across three passes.
+Read `stanceOverlaps` and `stancePenetrations` separately from sweeps.
+The latter counts fallback `ComputePenetration` calls, possibly multiple
+per sweep. Count additional component traces as `supportQueries` and
+limit them to 36 per pose. Each candidate uses up to four probes.
+All leg segments and passes share this allowance.
+Timing includes all three. A skipped pose can still incur an overlap.
 Record the two sweep counts separately. Reject missing arms, initial overlaps and
 unresolved contacts even when the last sampled joint clears the obstacle.
 Review the images for skin crossing the wall.
@@ -300,8 +396,12 @@ possession and framing. Check motion separately.
 ```
 
 Match the frame numbers in the [motion probe](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/FirstPersonMotionTest.cpp)
-output under `<run>_Motion/`. Compare `timeline.csv` with owner and side views
-at takeoff, peak separation and landing for level and downlook jumps.
+output under `<run>_Motion/`. Pair `timeline.csv` and `selection.jsonl`
+with owner and side views at takeoff, peak separation and landing for
+level and downlook jumps. The selection rows include the active node's
+`blendStack` in UE player order. Inspect asset, time, stored pose and
+raw blend-in values. A per-bone profile or downstream control can change
+the result. The values do not measure final head influence.
 The side camera follows the pawn for the forward jump, sprint and stops.
 Check the playing sequence, root-relative head height, gait and landing pulse. Compare
 driver pelvis and head motion, retarget displacement and eye height relative
@@ -309,6 +409,115 @@ to the capsule before attributing separation to the camera. Review consecutive
 owner frames through the flat run, descending stairs and both stops. Record
 temporal AA, motion blur and frame intervals. Synchronous readback affects
 frame pacing.
+
+The flat run and stair playback course both add a fixed approach twice
+the original travel distance. This allows starts and transitions to
+finish before descent. The five StairContact geometry courses retain
+their original distances. Require the Hero run bank and matching
+playback throughout movement, including acceleration. From the first
+run-speed sample through the last moving sample before braking, intervals
+of at least three samples must end with two consecutive selected and
+playing run loops. Require a single Foot Placement and Leg IK entry
+each with finite positive alpha and branch weight at most one on every
+paired frame. Only the terminal
+deceleration below running speed allows a run or walk stop clip. Only moving grounded samples count toward
+five distinct steps, ordered from 0 to 7 downhill. -1 denotes no fixture
+component. This verifies Character Movement traversal.
+
+Run `ProjectIntegrationTests.Unit.ClipMatrix.StairSurface` to check rotated
+faces, adjacent tread heights, a vertex below the higher step and a
+triangle crossing a riser with all three corners clear. The same test
+rejects interrupted support, a transient split, toe or triangle penetration
+and accumulated sliding during a turn.
+
+Run `ProjectIntegrationTests.Character.Motion.ContactGeometry` in the
+editor to compare the generated Hero and GrandPa definitions. The
+[probe](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ContactGeometryTest.cpp)
+uses UE's `FMeshUtilitiesEngine::CalcBoneVertInfos` on LOD 0 with dominant
+influences. Include twist and corrective bones between successive leg
+joints. Project the shoe along the horizontal ankle-to-ball axis. Compare
+front and rear extent from the ankle, width, leg radii, Physics Asset
+availability and IK indices on each mesh. These are reference measurements.
+They cannot establish contact in an animated pose or CPU access in a cook.
+
+Use exact filters under `ProjectIntegrationTests.Character.Motion` on
+`/Game/Project/Maps/Test/ClipMatrix_CleanMap` with the
+[unit runner](automation.md). Run each case separately.
+
+| Test | Mode | Evidence |
+|---|---|---|
+| `Grounding` | PIE, rendered | Repeat the motion sequence without pixel readback under `<run>_Grounding/`. [Graph audit](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/GroundingAudit.cpp) exports node indices, settings, links and CVars to `driver_graph.txt` and `world_graph.txt`. Pair `driverControls` in the selection trace with the same frame. Use `branchWeight` for the chain and `alpha` for each control. Verify jump, sprint loop and stair playback in the same capture. Mesh-space additive nodes expose `cachedAlpha`. A skipped update can retain an earlier value. Use a matched pose comparison to measure displacement. |
+| `StairContact` | Game, rendered | [Shoe probe](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/StairSurface.cpp) records both bodies under `<run>_StairContact/`. Compare 70 cm descent, 30 cm descent and ascent, diagonal stop and turn on 30 cm steps, then a second 70 cm descent at the same requested input as the short steps. Compare actual speeds and gait. Rise is 16 cm. |
+
+UE 5.9 Foot Placement delegates debug gathering to its input. Resolve
+the unique Leg IK node's component pose link to Foot Placement and read
+the chain's absolute weight from UE's flattened debug tree. A nonzero
+cached alpha alone can outlive an active branch. Run the same PIE test again in an isolated editor with
+`-PreExecCmds 'Module Load ProjectIntegrationTests,a.ParallelAnimUpdate 0'`.
+Verify the CVar readback and reject idle playback at running speed even
+with full IK weights. The [primary event](../../Plugins/Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#motionmatching-adapter-flow)
+must work under both schedules.
+
+For StairContact, join `selection.jsonl` to each course CSV by frame.
+Compare `driver`, `retarget`, `arms`, `world` and `owner` in order. The
+first three are diagnostic. World and owner enforce exterior clearance.
+The driver has different geometry. Compare its foot targets and playback
+with the retarget before attributing an error to contact. Check `resolved`,
+`sharedShift`, floor location, IK targets and foot transforms for the same
+sample. Open courses require zero rejected shared fits and zero lateral
+obstacle shifts. The movement floor describes capsule support.
+
+In an isolated editor game, enable `a.AnimNode.FootPlacement.Debug.Traces 1`
+to see successful walkable hits. UE 5.9 draws the purple foreground line
+from the sphere sweep start to the impact point. Compare the endpoint
+to the tread edge and `alongMin` in the same frame and coordinate system.
+A missing line cannot establish which fallback ran or whether a foot
+was planted. Keep debug drawing off for timing and final acceptance.
+
+In editor builds the [grounding audit](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/GroundingAudit.cpp)
+reads UE's cached control inputs after evaluation. Follow pose links in
+`driver_graph.txt`. Compare root-relative `source_*` from the playing
+sequence with the blended input to Foot Placement (`pre_*`) and its
+output entering Leg IK (`placed_*`). The latter two transforms are in
+world space. Their numeric `_z` fields are actor-relative like
+`driver_head_z`. The evaluated driver includes any downstream graph work.
+Treat raw animation, the blended pose and final skin as separate evidence.
+
+Use the minimum signed height of indexed shoe vertices over each finite
+tread. The foot and ball weight groups approximate heel and toe regions.
+A blank gap means no vertex projected over a tread. Negative values below
+-0.01 cm fail. This signed vertical gap is not a minimum separation
+distance. `StairEdges` also tests shoe triangles against finite risers
+with GeometryCore, including crossings between sampled vertices.
+For each group, `alongMin`, `alongMax`, `vertexAlong` and `treadEnd`
+measure cm along the downhill axis from the end of the highest tread.
+`vertexZ` is world height. Compare the limiting vertex, extent, ankle and
+ball transforms before interpreting a gap change across a tread boundary.
+Use UE's maximum floor distance for near-surface samples.
+`driftXY` tracks the same vertex on consecutive frames on the same tread.
+-1 indicates no eligible pair. Inspect knee flexion, segment lengths,
+driver and final actor-relative pelvis positions, displacement, actor yaw
+and frame duration alongside drift.
+For the diagonal stop, the capsule can stop before the recovery step.
+Start `hold` on the first grounded stationary sample after stopping with
+`playingLoop` true and both manual speed curves valid and below threshold.
+Never wait for a good shoe gap to start scoring. Missing readiness fails
+the course on timeout. Score penetration throughout approach, recovery,
+hold and turn. Require at least one second of stationary support on
+distinct original heel treads before commanding yaw. Then require over 45 degrees of actual yaw and at least
+one second of turn samples. Both windows require consecutive frames,
+the same LOD, speed below 1 cm/s, valid plant signals and no shoe or
+triangle penetration. Read the driver's manual speed curves and threshold
+from the active Foot Placement control configured for PivotAroundBall.
+A supported interval starts when heel or toe is near a tread and the curve
+is below threshold. Track cumulative horizontal displacement of the same
+ball joint against threshold times elapsed seconds plus 0.01 cm. End that
+anchor on lift or release. Both feet must finish the turn with active
+support over consecutive samples. A foot that touched down earlier and
+then hung above the last tread must fail.
+This is a low-speed contact check. It cannot observe the node's private
+plant state. Check the [controls](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Unit/ClipMatrix/StairSurfaceTest.cpp)
+for sliding, release, replanting and missing inputs.
 
 ### Matrix evidence
 
@@ -329,13 +538,35 @@ OwnerFraming starts with the Hero's default Run intent. The mapped
 CapsLock toggle selects Walk and then restores Run before Shift selects
 Sprint. Check input intent and graph gait separately. Each settled shot
 must match the live movement speed cap within 1 cm/s. The three caps
-must increase from Walk through Sprint.
+must increase from Walk through Sprint. The `selection` array needs one
+record per view through the shot. Hold each forward gait for five seconds.
+Require both the selected asset and actual playback to end in that gait's
+loop clips with looping enabled for at least two consecutive frames and a
+strict majority of the samples at the cap. A speed interruption ends the run. Incoming transitions can precede this interval.
+Check braking, crouch and flight with ClipMatrix.
+
+Run `Project.Gameplay.SkeletalCapabilities.MotionMatching.DriverInputs`
+for graph inheritance, schema, primary event ownership and
+[footprint setup](../../Plugins/Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#grounding-ownership).
+It checks the instance across three uniform scales and a missing ball
+bone. Compare the live `SweepRadius` in `driver_graph.txt` with the
+scaled reference span. UE text export can omit zero values. Use the
+typed test for the interpolation setting and the rendered courses
+for actual geometry.
+
+Use the clean map in standalone game mode with `-ProjectSkipFrontEnd` for
+[WorldCharacter](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/WorldCharacterMotionTest.cpp)
+(`ProjectIntegrationTests.Character.Motion.WorldCharacter`). It spawns
+GrandPa from the definition and checks advancing playback and retarget
+revisions through idle, a moving Run loop and braking to rest. It uses
+Character Movement without an AI controller and checks the private
+retarget graph and absence of owner presentation and contact opt-in.
 
 Each jump needs airborne ascent followed by descent and ground contact.
 The matrix can touch down during Fall, then must remain grounded through
 Land. OwnerFraming records the descending frame between its Jump and Land
 images. The validator uses velocity components, yaw and movement state to
-verify the sequence. Run `ProjectIntegrationTests.Character.Evidence.Motion`
+verify the sequence. Run `ProjectIntegrationTests.Unit.ClipMatrix.Motion`
 for wrong-direction, vertical-only and incomplete-flight controls.
 
 Read the [selection trace](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/ClipMatrixSelection.cpp)
@@ -347,12 +578,23 @@ The evaluated driver and retargeted body report actor-space root, pelvis
 and head heights. Subtract each root before comparing. The top sequence
 alone cannot explain a blended graph. Use Epic's [Motion Matching debugger](https://dev.epicgames.com/documentation/unreal-engine/motion-matching-debugging-in-unreal-engine?lang=en-US)
 for the remaining contributors. Every matrix sample needs valid selection
-and playback references. Each forward sprint must reach the Hero sprint
-loop database with an approved selection and playing sequence at sprint
-speed. The [capture validator](../../scripts/ue/test/character/validate_capture.py)
-includes incoming Walk and Run transitions from that bank. Blending can
-leave different selected and playing clips. Require Sprint gait at speed
-even during the transition. On touchdown require a single negative velocity
+and playback references. The [capture validator](../../scripts/ue/test/character/validate_capture.py)
+checks both selected and playing clips against the Hero fixture.
+For consecutive updates of a continuing clip, check advance against
+frame time and play rate. A wrap requires a looping player. A fresh search
+can change time on the same asset. Frozen and alternating timestamps fail.
+For forward sprint allow starts at entry and require Sprint gait throughout
+the at-speed interval. Require the same actual loop evidence as in OwnerFraming.
+JumpAndStairs pairs the CSV with the selection trace. Compare frame, clip, gait,
+delta time, touchdown, landing velocity, opening gap and all shared heights.
+Use the stack's raw blend-in weight and root, pelvis and head profile weights
+to identify contributing players. Those weights precede subsequent controls.
+
+For ClipMatrix, check the stop bank after the first running update. A
+stationary idle can follow confirmed braking. Check
+crouched idle and movement, airborne samples and the first two landing
+samples. The moving landing may return to running before the Land phase.
+On touchdown require a single negative velocity
 pulse. For consecutive evaluations compare it to the last airborne Z
 velocity within 0.001 cm/s, the precision of the paired motion CSV.
 
@@ -373,13 +615,20 @@ comparison modes. A rigid turn can move the chain without deforming it.
 Investigate large source excursions with [paired footage](#jump-and-stair-comparison).
 
 The [image check](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Integration/ClipMatrix/ClipMatrixImage.h)
-uses the Hero and clean floor only. Require dark clothing in the center
-or across the lower middle half where a crouched leg can appear off center.
+uses the Hero and clean floor only. Count dark fabric and the lit shirt's
+warm, low-saturation colors. Require 1.5% of the central sample or 5%
+of the lower middle half where a crouched leg can appear off center.
+The [garment controls](../../Plugins/Test/ProjectIntegrationTests/Source/ProjectIntegrationTests/Private/Unit/ClipMatrix/OwnerGarmentTest.cpp)
+distinguish the lit shirt from the blue floor shadow. OwnerFraming
+also hides LocalBody after the final shot and requires a valid
+`_OwnerFraming_hidden.png` that fails the garment test. The complete
+WorldBody still casts a shadow. Recalibrate these fixture checks for
+different materials or lighting.
 Inspect each downlook replay for exposed interior, missing limbs and shadow.
 Compare both timestamps in the sidecar. A replay uses the last available
 phase frame if the original sample ran past the nominal duration.
 
-Run `ProjectIntegrationTests.Character.Evidence.AngleClamp` for the geometry
+Run `ProjectIntegrationTests.Unit.ClipMatrix.AngleClamp` for the geometry
 controls. BodyPresentation shots 11 and 15 disable correction and must
 expose the opening. Use `ClipMatrix.SprintStopOnly` for the short stop sequence.
 Compare `ClipMatrix.Default` with `ClipMatrix.AngleClamp`, `ClipMatrix.Baseline`
@@ -388,9 +637,9 @@ The [capture validator](../../scripts/ue/test/character/validate_capture.py)
 checks phase counts, pose identities, fit verdicts and image pairs.
 
 The timeline compares world and owner wrist quaternions in actor space.
-In the free-space control with zero shared spine yaw, apply the common
-owner turn around the component axis before comparing wrist and elbow
-displacement to the clavicle pivot shift. During contact the
+In free space, predict the two spine yaw rotations and the pitch-induced
+clavicle displacement. Compare both clavicles, elbows and wrists to that
+rigid arm motion, including frames with nonzero yaw. During contact the
 [arm adjustment](../../Plugins/Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#world-presentation)
 can change the two arm directions independently.
 The report retains the full wrist displacement and angle. Palm and
@@ -485,7 +734,7 @@ Current gate intent:
 - `BridgeTracksControlYaw` must be true in yaw-sweep phases
 - the definition's `WorldBody` must animate with its configured retarget class
 - the owner-visible body must explicitly copy the retargeted `WorldBody` pose
-- owner presentation can change the copied root, torso, neck and arms. Use CrouchTurn to check the turn and PoseDirections to isolate free-space arm motion.
+- owner presentation can change the torso, neck and arms. Use CrouchTurn to check lower body parity and PoseDirections to isolate free-space arm motion.
 - torso/head must respond during yaw-sweep phases
 - large idle-yaw phases must either enter a turn clip/state or remain in an already-active turn clip while body/root catch-up continues
 - large turn phases must also show a root/body catch-up sign:

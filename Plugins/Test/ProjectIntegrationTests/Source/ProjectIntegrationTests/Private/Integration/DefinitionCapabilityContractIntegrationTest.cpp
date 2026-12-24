@@ -214,7 +214,7 @@ bool FDefinitionCapabilityContract_BundleUsesReflectedSoftPropertiesTest::RunTes
 		{
 			{ TEXT("PrimaryAsset"), TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture") },
 			{ TEXT("RelatedAssets"), TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture;/Engine/EngineResources/DefaultMaterial.DefaultMaterial") },
-			{ TEXT("GeneratedClass"), TEXT("/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionMatchingBridge.ABP_MotionMatchingBridge_C") },
+			{ TEXT("GeneratedClass"), TEXT("/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionDriver.ABP_MotionDriver_C") },
 			{ TEXT("PathLookingText"), TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture") },
 			{ TEXT("Enabled"), TEXT("true") }
 		}));
@@ -234,7 +234,7 @@ bool FDefinitionCapabilityContract_BundleUsesReflectedSoftPropertiesTest::RunTes
 	const FTopLevelAssetPath MaterialPath = FSoftObjectPath(
 		TEXT("/Engine/EngineResources/DefaultMaterial.DefaultMaterial")).GetAssetPath();
 	const FTopLevelAssetPath GeneratedClassPath = FSoftObjectPath(
-		TEXT("/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionMatchingBridge.ABP_MotionMatchingBridge_C")).GetAssetPath();
+		TEXT("/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionDriver.ABP_MotionDriver_C")).GetAssetPath();
 
 	TestTrue(TEXT("Scalar soft-object property must be bundled"),
 		DefaultBundle->AssetPaths.Contains(TexturePath));

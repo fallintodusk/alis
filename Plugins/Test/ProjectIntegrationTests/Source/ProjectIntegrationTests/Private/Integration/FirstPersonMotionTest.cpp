@@ -1,8 +1,13 @@
 // Copyright ALIS. All Rights Reserved.
 // License terms: see repository root LICENSE.
 #include "Misc/AutomationTest.h"
+#include "Serialization/JsonSerializer.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "Tests/AutomationCommon.h"
 #include "ClipMatrix/ClipMatrixHelpers.h"
+#include "ClipMatrix/GroundingAudit.h"
+#include "ClipMatrix/StairSurface.h"
+#include "VisualBodyContactCapability.h"
 #include "ClipMatrix/ClipMatrixSampler.h"
 #include "Support/CharacterTestRunContext.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -46,8 +51,15 @@ public:
 class FHeroMotionCapture final : public IAutomationLatentCommand
 {
 	FAutomationTestBase* Test;
-	const FString Root = FPaths::ProjectSavedDir() / TEXT("Validation/ClipMatrix")
-		/ (ProjectCharacterTest::ResolveCaptureRunId() + TEXT("_Motion"));
+	FString Root;
+	FGroundingAudit DriverGraph, BodyGraph;
+	FStairSurface DriverFeet, RetargetFeet, ArmFeet, WorldFeet, LocalFeet;
+	TWeakObjectPtr<UVisualBodyContactCapability> Contact;
+	int32 Course = INDEX_NONE, Rejected = 0, Shifted = 0;
+	double GroundZ = 0;
+	FVector Direction;
+	FRotator StartRotation;
+	FString Selection;
 	FString Csv = TEXT("frame,time,dt,phase,falling,speed,vz,step,eval,revision,gap,eyeToWorld,actor_z,pitch,aa,upscale,blur,blurQuality");
 	TSharedPtr<FMotionView, ESPMode::ThreadSafe> View;
 	bool bLevel = true;
@@ -68,20 +80,23 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 	enum class EPhase { Warm, Jump, RunJump, Sprint, Flat, Stairs };
 	EPhase Phase = EPhase::Warm;
 	double Time = 0, Rest = 0, Peak = 0;
-	uint64 Last = 0, DrawFrame = 0, PeakFrame = 0;
-	bool bSprintHeld = false;
+	uint64 AuditStart = 0, Last = 0, DrawFrame = 0, PeakFrame = 0;
+	bool bSprintHeld = false, bSprintLoop = false, bAirClip = false;
 	bool bRecording = false, bFailed = false, bRising = false, bFalling = false;
-	int32 JumpFrames = 0, MovingFrames = 0, StopFrames = 0;
+	int32 JumpFrames = 0, MovingFrames = 0, StopFrames = 0, RunLoops = 0;
 
 	static constexpr int32 StepCount = 8;
-	static constexpr double Depth = 70., Rise = 16.;
+	static constexpr double Depth = 70., ShortDepth = 30., Rise = 16.;
 	static constexpr double Travel = StepCount * Depth + 120.;
+	// The short course can end inside a single transition. Give both
+	// playback controls the same fixed lead-in before the measured descent.
+	static constexpr double LeadIn = 2. * Travel;
 
 	bool Start()
 	{
 		for (const auto& Context : GEngine->GetWorldContexts())
 		{
-			if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+			if (Context.WorldType != (GIsEditor ? EWorldType::PIE : EWorldType::Game) || !Context.World()) continue;
 			PC = Context.World()->GetFirstPlayerController();
 			auto* Pawn = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
 			Local = FindOwnerVisibleMesh(Pawn);
@@ -96,8 +111,30 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 
 			Hero = Pawn;
 			OriginalLook = PC->GetControlRotation();
+			StartRotation = Hero->GetActorRotation();
+			GroundZ = Hero->GetCharacterMovement()->CurrentFloor.HitResult.ImpactPoint.Z;
 			Origin = Hero->GetActorLocation();
 			Forward = Hero->GetActorForwardVector();
+			IFileManager::Get().MakeDirectory(*Root, true);
+			if (!DriverGraph.Begin(*Driver, TEXT("driver"), Root) || !BodyGraph.Begin(*WorldBody, TEXT("world"), Root))
+			{
+				Test->AddError(TEXT("Unable to record grounding chain or blend weights"));
+				bFailed = true;
+				return true;
+			}
+			if (Course != INDEX_NONE)
+			{
+				Contact = Hero->FindComponentByClass<UVisualBodyContactCapability>();
+				if (!Test->TestNotNull(TEXT("Shared contact stages"), Contact.Get()))
+				{
+					bFailed = true;
+					return true;
+				}
+				Contact->BeginContactProfile(true);
+				DrawHandle = Viewport->OnEndDraw().AddSP(SharedThis(this), &FHeroMotionCapture::OnDraw);
+				bFailed = !Test->TestTrue(TEXT("Stair course setup"), BeginRun(true));
+				return true;
+			}
 			View = FSceneViewExtensions::NewExtension<FMotionView>();
 			PC->SetControlRotation(FRotator(0., Hero->GetActorRotation().Yaw, 0));
 			Observer = NewObject<USceneCaptureComponent2D>(Hero->GetWorld()->GetWorldSettings());
@@ -106,12 +143,11 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 			Observer->TextureTarget->RenderTargetFormat = RTF_RGBA8;
 			Observer->TextureTarget->InitAutoFormat(384, 384);
 			Observer->FOVAngle = 50;
-			Observer->bCaptureEveryFrame = true;
+			Observer->bCaptureEveryFrame = !GIsEditor;
 			const FVector Target = Origin + FVector(0, 0, 45);
 			const FVector Position = Target + Hero->GetActorRightVector() * 400.;
 			Observer->SetWorldLocationAndRotation(Position, (Target - Position).Rotation());
 			Observer->RegisterComponent();
-			IFileManager::Get().MakeDirectory(*Root, true);
 			for (const TCHAR* Point : {TEXT("eye"), TEXT("driver_head"), TEXT("driver_pelvis"), TEXT("driver_root"),
 				TEXT("world_head"), TEXT("world_pelvis"), TEXT("world_root"), TEXT("owner_head"), TEXT("owner_pelvis"),
 				TEXT("owner_root"), TEXT("owner_hand_l"), TEXT("owner_hand_r")})
@@ -120,6 +156,7 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 			}
 			Csv += TEXT(",sequence,sequenceHeadZ,sequencePelvisZ,gait,justLanded,landVelocityZ");
 			Csv += LINE_TERMINATOR;
+			AuditStart = GFrameCounter;
 			DrawHandle = Viewport->OnEndDraw().AddSP(SharedThis(this), &FHeroMotionCapture::OnDraw);
 			Time = 0;
 			return true;
@@ -127,7 +164,7 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 		return false;
 	}
 
-	bool SaveFrame(const FFrameSample& Sample)
+	bool SaveImages()
 	{
 		const FString Suffix = FString::Printf(TEXT("_%llu.png"), DrawFrame);
 		auto* Screen = Viewport->Viewport;
@@ -145,6 +182,13 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 			for (auto& Pixel : Image.AsBGRA8()) Pixel.A = 255;
 			if (!FImageUtils::SaveImageByExtension(*(Root / (TEXT("world") + Suffix)), Image)) return false;
 		}
+		return true;
+	}
+
+	bool SaveFrame(const FFrameSample& Sample)
+	{
+		// Avoid synchronous pixel readback during the PIE graph audit.
+		if (!GIsEditor && !SaveImages()) return false;
 
 		const auto* Movement = Hero->GetCharacterMovement();
 		const auto* Floor = Movement->CurrentFloor.HitResult.GetComponent();
@@ -182,6 +226,7 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 		Point(Local->GetSocketLocation(TEXT("hand_l")));
 		Point(Local->GetSocketLocation(TEXT("hand_r")));
 		const auto& Pose = *Sample.ArmPose;
+		if (!RecordSelection(Sample)) return false;
 		FString Sequence;
 		double Head, Pelvis, Gait, Impact;
 		bool bLanded;
@@ -189,9 +234,105 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 			|| !Pose.TryGetNumberField(TEXT("sequence_head_z"), Head) || !Pose.TryGetNumberField(TEXT("sequence_pelvis_z"), Pelvis)
 			|| !Pose.TryGetNumberField(TEXT("gait"), Gait) || !Pose.TryGetBoolField(TEXT("justLanded"), bLanded)
 			|| !Pose.TryGetNumberField(TEXT("landVelocityZ"), Impact)) return false;
+		if (GIsEditor)
+		{
+			bAirClip |= Sample.bIsFalling && Sequence.StartsWith(TEXT("M_Neutral_Jump"));
+			if ((Phase == EPhase::Flat || Phase == EPhase::Stairs) && Velocity.Size2D() >= 450.)
+			{
+				bool bLoop = false;
+				RunLoops = Sequence.StartsWith(TEXT("M_Neutral_Run_Loop_")) &&
+					Pose.TryGetBoolField(TEXT("playingLoop"), bLoop) && bLoop ? RunLoops + 1 : 0;
+			}
+			bSprintLoop |= Phase == EPhase::Sprint && Velocity.Size2D() >= 600. && Sequence.StartsWith(TEXT("M_Neutral_Sprint_Loop"));
+			if ((Velocity.Size2D() >= 450. || ((Phase == EPhase::Flat || Phase == EPhase::Stairs)
+				&& Velocity.Size2D() >= 1.)) && Sequence.StartsWith(TEXT("M_Neutral_Stand_Idle")))
+			{
+				Test->AddError(TEXT("Grounding audit observed idle during locomotion"));
+				return false;
+			}
+		}
 		Csv += FString::Printf(TEXT(",%s,%.3f,%.3f,%.0f,%d,%.3f"), *Sequence, Head, Pelvis, Gait, int32(bLanded), Impact);
 		Csv += LINE_TERMINATOR;
 		return true;
+	}
+
+	bool RecordSelection(const FFrameSample& Sample)
+	{
+		auto& Row = *Sample.ArmPose;
+		Row.SetNumberField(TEXT("frame"), DrawFrame);
+		if (!DriverGraph.Sample(Row, TEXT("driver")) || !BodyGraph.Sample(Row, TEXT("world")))
+		{
+			Test->AddError(TEXT("Missing grounding chain or blend weights"));
+			return false;
+		}
+		FString Line;
+		auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Line);
+		if (!FJsonSerializer::Serialize(Sample.ArmPose.ToSharedRef(), Writer)) return false;
+		Selection += Line + LINE_TERMINATOR;
+		return true;
+	}
+
+	bool CaptureStages(const FFrameSample& Sample)
+	{
+		const auto* Stages = Contact.IsValid() ? Contact->WorldStages(DrawFrame) : nullptr;
+		if (!Stages || !Sample.ArmPose.IsValid() ||
+			!DriverFeet.Capture(*Driver, *Driver, DrawFrame) ||
+			!RetargetFeet.Capture(*WorldBody, *Driver, DrawFrame, &Stages->Retarget) ||
+			!ArmFeet.Capture(*WorldBody, *Driver, DrawFrame, &Stages->Arms) ||
+			!WorldFeet.Capture(*WorldBody, *Driver, DrawFrame) ||
+			!LocalFeet.Capture(*Local, *Driver, DrawFrame)) return false;
+		auto& Row = *Sample.ArmPose;
+		if (Course == 3)
+		{
+			auto& Shared = WorldFeet.Samples.Last();
+			auto& Owner = LocalFeet.Samples.Last();
+			DriverGraph.ReadPlantSignals(Shared.Plant);
+			bool bLooping = false;
+			if (Rest > 0. && !WorldFeet.HoldFrame && Shared.Speed < 1. && Hero->GetCharacterMovement()->IsMovingOnGround()
+				&& Row.TryGetBoolField(TEXT("playingLoop"), bLooping) && FPlantSignal::CanStartHold(bLooping, Shared.Plant))
+			{
+				// Stop clips can take a recovery step long after the capsule stops.
+				WorldFeet.HoldFrame = LocalFeet.HoldFrame = DrawFrame;
+				Rest = 0.;
+			}
+			for (int32 Side : {0, 1})
+			{
+				Owner.Plant[Side].Speed = Shared.Plant[Side].Speed;
+				Owner.Plant[Side].Threshold = Shared.Plant[Side].Threshold;
+			}
+		}
+		auto Vector = [&](const FString& Key, const FVector& V)
+		{
+			Row.SetNumberField(Key + TEXT("_x"), V.X);
+			Row.SetNumberField(Key + TEXT("_y"), V.Y);
+			Row.SetNumberField(Key + TEXT("_z"), V.Z);
+		};
+		Row.SetNumberField(TEXT("course"), Course);
+		Row.SetNumberField(TEXT("speed2D"), Hero->GetVelocity().Size2D());
+		Rejected += !Stages->bResolved;
+		Shifted += !Stages->Offset.IsNearlyZero();
+		Row.SetBoolField(TEXT("resolved"), Stages->bResolved);
+		Vector(TEXT("sharedShift"), Stages->Offset);
+		const auto& Floor = Hero->GetCharacterMovement()->CurrentFloor;
+		Row.SetBoolField(TEXT("walkableFloor"), Floor.IsWalkableFloor());
+		if (Floor.IsWalkableFloor()) Vector(TEXT("floor"), Floor.HitResult.ImpactPoint);
+		for (const TCHAR* Bone : {TEXT("pelvis"), TEXT("foot_l"), TEXT("foot_r"), TEXT("ball_l"), TEXT("ball_r")})
+		{
+			const int32 Id = WorldBody->GetBoneIndex(Bone);
+			if (!Stages->Retarget.IsValidIndex(Id) || !Stages->Arms.IsValidIndex(Id)) return false;
+			const FTransform Frame = WorldBody->GetComponentTransform();
+			Row.SetStringField(FString(TEXT("driver_")) + Bone, Driver->GetSocketTransform(Bone).ToString());
+			Row.SetStringField(FString(TEXT("retarget_")) + Bone, (Stages->Retarget[Id] * Frame).ToString());
+			Row.SetStringField(FString(TEXT("arms_")) + Bone, (Stages->Arms[Id] * Frame).ToString());
+			Row.SetStringField(FString(TEXT("shared_")) + Bone, WorldBody->GetSocketTransform(Bone).ToString());
+			Row.SetStringField(FString(TEXT("owner_")) + Bone, Local->GetSocketTransform(Bone).ToString());
+		}
+		for (const TCHAR* Target : {TEXT("ik_foot_l"), TEXT("ik_foot_r")})
+		{
+			if (!Driver->RequiredBones.Contains(Driver->GetBoneIndex(Target))) return false;
+			Row.SetStringField(Target, Driver->GetSocketTransform(Target).ToString());
+		}
+		return RecordSelection(Sample);
 	}
 
 	// Sample the rendered frame itself. A screenshot requested on a latent update
@@ -200,9 +341,19 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 	{
 		if (!bRecording || bFailed || DrawFrame == GFrameCounter) return;
 		DrawFrame = GFrameCounter;
-		const float Pitch = bLevel ? 0.f : -79.f;
+		const float Pitch = bLevel && Course == INDEX_NONE ? 0.f : -79.f;
 		const FFrameSample Sample = CollectSample(Hero, Local, PC, 0, float(Time), Pitch,
 			Authored.NeckOffsetFromCamera, Reference.Step(Hero));
+		if (Course != INDEX_NONE)
+		{
+			if (!Sample.bValidPose || Sample.EvalFrame != int64(DrawFrame) ||
+				!CaptureStages(Sample))
+			{
+				Test->AddError(TEXT("Missing synchronized shoe geometry"));
+				bFailed = true;
+			}
+			return;
+		}
 		if (!Sample.bValidPose || FMath::Abs(Sample.CameraPitchDeg - Pitch) > 1.f || !SaveFrame(Sample))
 		{
 			Test->AddError(FString::Printf(TEXT("Motion capture failed at frame %llu, valid pose %d, evaluation %lld"),
@@ -229,7 +380,7 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 	{
 		bRecording = false;
 		Time = Rest = 0;
-		StopFrames = MovingFrames = 0;
+		StopFrames = MovingFrames = RunLoops = 0;
 		if (Observer)
 		{
 			Observer->DestroyComponent();
@@ -241,27 +392,89 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 			Phase = EPhase::Stairs;
 			auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 			if (!Cube) return false;
-			const double Base = Hero->GetCharacterMovement()->CurrentFloor.HitResult.ImpactPoint.Z;
+			const double Base = Course == INDEX_NONE ? Hero->GetCharacterMovement()->CurrentFloor.HitResult.ImpactPoint.Z : GroundZ;
+			const double Run = Course > 0 && Course < 4 ? ShortDepth : Depth;
 			// Give the first tread a full run-up behind the capsule.
 			for (int32 I = 0; I < StepCount; ++I)
 			{
 				const double Height = Rise * (StepCount - I);
-				const double Extra = I == 0 ? Depth : 0.;
-				FVector Center = Origin + Forward * ((I + .5) * Depth - Extra * .5);
+				const double Approach = Course == INDEX_NONE ? LeadIn : 0.;
+				const double Extra = I == 0 ? Depth + Approach : 0.;
+				FVector Center = Origin + Forward * (Approach + (I + .5) * Run - Extra * .5);
 				Center.Z = Base + Height * .5;
 				auto* Mesh = NewObject<UStaticMeshComponent>(Hero->GetWorld()->GetWorldSettings());
 				Mesh->SetMobility(EComponentMobility::Movable);
 				Mesh->SetStaticMesh(Cube);
-				Mesh->SetWorldTransform(FTransform(Hero->GetActorRotation(), Center,
-					FVector(Depth + Extra, 300., Height) / 100.));
+				Mesh->SetWorldTransform(FTransform(StartRotation, Center,
+					FVector(Run + Extra, 300., Height) / 100.));
 				Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 				Mesh->RegisterComponent();
 				Steps.Add(Mesh);
 			}
-			StartLocation.Z += StepCount * Rise;
+			if (Course == 2) StartLocation += Forward * (Run * StepCount + Depth);
+			else StartLocation.Z += StepCount * Rise;
+			if (Course != INDEX_NONE)
+			{
+				Direction = Course == 2 ? -Forward : Course == 3 ? Forward.RotateAngleAxis(25., FVector::UpVector) : Forward;
+				PC->SetControlRotation(FRotator(-79., Direction.Rotation().Yaw, 0));
+				return Hero->TeleportTo(StartLocation, Direction.Rotation());
+			}
 		}
 		else Phase = EPhase::Flat;
 		return Hero->TeleportTo(StartLocation, Hero->GetActorRotation());
+	}
+
+	bool Traverse()
+	{
+		if (Time < .6) return false;
+		bRecording = true;
+		const double Distance = (Hero->GetActorLocation() - Origin) | Forward;
+		const double Goal = Course == 0 || Course == 4 ? Travel : Course == 1 ? StepCount * ShortDepth + Depth :
+			Course == 2 ? 0. : 3. * ShortDepth;
+		auto* Movement = Hero->GetCharacterMovement();
+		const int32 Tread = Steps.IndexOfByPredicate([&](auto* Step) { return Step == Movement->CurrentFloor.HitResult.GetComponent(); });
+		if (Movement->IsMovingOnGround() && Tread >= 0) Treads.Add(Tread);
+		if (Rest == 0. && !WorldFeet.HoldFrame && (Course == 2 ? Distance > Goal : Distance < Goal))
+		{
+			Hero->AddMovementInput(Direction, Course == 0 ? 1.f : .35f);
+			return false;
+		}
+		if (!Movement->IsMovingOnGround() || Hero->GetVelocity().Size2D() > 1.) return false;
+		Rest += Hero->GetWorld()->GetDeltaSeconds();
+		if (Course == 3)
+		{
+			constexpr double HoldSeconds = 1.2, TurnSeconds = 1.6;
+			if (!WorldFeet.HoldFrame) return false;
+			if (Rest >= HoldSeconds && !WorldFeet.TurnFrame)
+				WorldFeet.TurnFrame = LocalFeet.TurnFrame = GFrameCounter;
+			const double TurnTime = Rest - HoldSeconds;
+			PC->SetControlRotation(FRotator(-79., Direction.Rotation().Yaw + 90. * FMath::Clamp(TurnTime, 0., 1.), 0));
+			if (TurnTime < TurnSeconds) return false;
+		}
+		else if (Rest < .5) return false;
+		bRecording = false;
+		Test->TestTrue(TEXT("Actual tread traversal"), Treads.Num() >= (Course == 3 ? 2 : 5));
+		const TCHAR* Names[] = { TEXT("down70"), TEXT("down30"), TEXT("up30"), TEXT("diagonalStopTurn30"), TEXT("matchedDown70") };
+		const FString Label = Names[Course];
+		Test->TestEqual(Label + TEXT(" rejected shared fits"), Rejected, 0);
+		Test->TestEqual(Label + TEXT(" lateral obstacle shifts on open stairs"), Shifted, 0);
+		Rejected = Shifted = 0;
+		Test->TestTrue(TEXT("Driver shoe evidence"), DriverFeet.Measure(*Driver, Steps, Label + TEXT("_driver"), Root, *Test, false, true));
+		Test->TestTrue(TEXT("Retarget shoe evidence"), RetargetFeet.Measure(*WorldBody, Steps, Label + TEXT("_retarget"), Root, *Test, false, true));
+		Test->TestTrue(TEXT("Arm pass shoe evidence"), ArmFeet.Measure(*WorldBody, Steps, Label + TEXT("_arms"), Root, *Test, false, true));
+		Test->TestTrue(TEXT("World shoe evidence"), WorldFeet.Measure(*WorldBody, Steps, Label + TEXT("_world"), Root, *Test, Course == 3));
+		Test->TestTrue(TEXT("Owner shoe evidence"), LocalFeet.Measure(*Local, Steps, Label + TEXT("_owner"), Root, *Test, Course == 3));
+		if (++Course == UE_ARRAY_COUNT(Names)) return Finish();
+		DriverFeet = {};
+		RetargetFeet = {};
+		ArmFeet = {};
+		WorldFeet = {};
+		LocalFeet = {};
+		for (auto* Step : Steps) Step->DestroyComponent();
+		Steps.Reset();
+		Treads.Reset();
+		if (!Test->TestTrue(TEXT("Next stair course"), BeginRun(true))) return Finish();
+		return false;
 	}
 
 	void SetSprint(bool bActive)
@@ -280,7 +493,19 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 		for (auto* Step : Steps) Step->DestroyComponent();
 		Hero->GetCharacterMovement()->StopMovementImmediately();
 		PC->SetControlRotation(OriginalLook);
-		Test->TestTrue(TEXT("Restore Hero start"), Hero->TeleportTo(Origin, Hero->GetActorRotation()));
+		Test->TestTrue(TEXT("Restore Hero start"), Hero->TeleportTo(Origin, StartRotation));
+		if (Course != INDEX_NONE)
+		{
+			if (Contact.IsValid()) Contact->EndContactProfile();
+			Test->TestTrue(TEXT("Stair graph evidence"), !Selection.IsEmpty() &&
+				FFileHelper::SaveStringToFile(Selection, *(Root / TEXT("selection.jsonl")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+			Test->AddInfo(FString::Printf(TEXT("Stair contacts %s"), *FPaths::GetCleanFilename(Root)));
+			return true;
+		}
+		if (GIsEditor)
+			Test->TestTrue(TEXT("Live jumping and sprint loop"), bAirClip && bSprintLoop);
+		Test->TestTrue(TEXT("Motion selection saved"),
+			FFileHelper::SaveStringToFile(Selection, *(Root / TEXT("selection.jsonl")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
 		Test->TestTrue(TEXT("Motion timeline saved"),
 			FFileHelper::SaveStringToFile(Csv, *(Root / TEXT("timeline.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
 		Test->AddInfo(FString::Printf(TEXT("Motion %s jump samples=%d peak=%.2f cm frame=%llu distinct treads=%d"),
@@ -289,13 +514,20 @@ class FHeroMotionCapture final : public IAutomationLatentCommand
 	}
 
 public:
-	explicit FHeroMotionCapture(FAutomationTestBase* InTest) : Test(InTest) {}
+	explicit FHeroMotionCapture(FAutomationTestBase* InTest, bool bShoes = false) : Test(InTest)
+	{
+		if (bShoes) Course = 0;
+		Root = FPaths::ProjectSavedDir() / TEXT("Validation/ClipMatrix") /
+			(ProjectCharacterTest::ResolveCaptureRunId() + (bShoes ? TEXT("_StairContact") : GIsEditor ? TEXT("_Grounding") : TEXT("_Motion")));
+	}
 
 	bool Update() override
 	{
 		if (Last == GFrameCounter) return false;
 		Last = GFrameCounter;
-		Time += FApp::GetDeltaTime();
+		// Deferred CPU skinning between courses can stall the automation host.
+		// Warm the next fixture in game time before accepting input.
+		Time += Hero && Course != INDEX_NONE ? Hero->GetWorld()->GetDeltaSeconds() : FApp::GetDeltaTime();
 		if (!Hero)
 		{
 			if (Time < 1. || Start() || Time < 10.) return false;
@@ -305,12 +537,15 @@ public:
 		if (bFailed) return Finish();
 		if (Time > 8.)
 		{
-			Test->AddError(FString::Printf(TEXT("Timed out in motion phase %d"), int32(Phase)));
+			Test->AddError(Course == 3 && Rest > 0. && !WorldFeet.HoldFrame
+				? FString(TEXT("Stair stop never reached a grounded loop with both foot speeds below threshold"))
+				: FString::Printf(TEXT("Timed out in motion phase %d"), int32(Phase)));
 			return Finish();
 		}
+		if (Course != INDEX_NONE) return Traverse();
 		if (Phase == EPhase::Warm)
 		{
-			if (Time < .6) return false;
+			if (Time < .6 || GFrameCounter < AuditStart + 3) return false;
 			bRecording = true;
 			if (JumpFrames < 3) return false;
 			Hero->Jump();
@@ -360,7 +595,7 @@ public:
 		}
 		if (Phase == EPhase::Sprint)
 		{
-			if (Time < 2.)
+			if (Time < 5.)
 			{
 				Hero->AddMovementInput(Forward);
 				return false;
@@ -375,7 +610,7 @@ public:
 
 		if (Time < .6) return false;
 		bRecording = true;
-		if (((Hero->GetActorLocation() - Origin) | Forward) < Travel)
+		if (((Hero->GetActorLocation() - Origin) | Forward) < LeadIn + Travel)
 		{
 			Hero->AddMovementInput(Forward);
 			return false;
@@ -383,6 +618,8 @@ public:
 		if (!Hero->GetCharacterMovement()->IsMovingOnGround() || Hero->GetVelocity().Size2D() > 1.) return false;
 		Rest += FApp::GetDeltaTime();
 		if (Rest < .5) return false;
+		if (GIsEditor)
+			Test->TestTrue(Phase == EPhase::Flat ? TEXT("Flat run loop") : TEXT("Stair run loop"), RunLoops >= 2);
 		Test->TestTrue(TEXT("Recorded moving and stopped frames"), MovingFrames >= 6 && StopFrames >= 3);
 		if (Phase == EPhase::Flat)
 		{
@@ -394,6 +631,11 @@ public:
 		return Finish();
 	}
 };
+
+TSharedRef<IAutomationLatentCommand> CaptureMotion(FAutomationTestBase& Test)
+{
+	return MakeShared<FHeroMotionCapture>(&Test);
+}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectHeroMotionTest,
@@ -404,5 +646,16 @@ bool FProjectHeroMotionTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Project/Maps/Test/ClipMatrix_CleanMap"));
 	ADD_LATENT_AUTOMATION_COMMAND(ClipMatrixHelpers::FHeroMotionCapture(this));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProjectStairContactTest,
+	"ProjectIntegrationTests.Character.Motion.StairContact",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter | EAutomationTestFlags::NonNullRHI)
+
+bool FProjectStairContactTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Project/Maps/Test/ClipMatrix_CleanMap"));
+	ADD_LATENT_AUTOMATION_COMMAND(ClipMatrixHelpers::FHeroMotionCapture(this, true));
 	return true;
 }

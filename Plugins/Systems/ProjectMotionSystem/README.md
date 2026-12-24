@@ -57,21 +57,13 @@ player interaction (existing OnComponentInteract behavior).
 
 | Concern | Owner |
 |---|---|
-| Pose, gait and stance types | [ProjectMotionTypes](Source/ProjectMotionSystem/Public/Core/ProjectMotionTypes.h) |
-| Spring damping and two-bone IK math | [MotionSolverLibrary](Source/ProjectMotionSystem/Public/Solvers/MotionSolverLibrary.h) |
+| Scalar spring damping | [MotionSolverLibrary](Source/ProjectMotionSystem/Public/Solvers/MotionSolverLibrary.h) |
 | Procedural wind sway | [ProceduralSwayComponent](Source/ProjectMotionSystem/Public/Procedural/ProceduralSwayComponent.h) |
 
 ## Usage
 
-### For Characters
-
-[MotionSourceComponent](Source/ProjectMotionSystem/Public/Components/MotionSourceComponent.h)
-stores a supplied pose. Its [tick](Source/ProjectMotionSystem/Private/Components/MotionSourceComponent.cpp)
-does not compute a pose or query the optional
-[IMotionDataProvider](Source/ProjectMotionSystem/Public/Interfaces/IMotionDataProvider.h).
-For graphs that accept a computed pose, see
-[animation input](../../Resources/ProjectAnimation/README.md#in-character-wiring-point).
-Hero uses the [Motion Matching bridge](../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#motionmatching-adapter-flow).
+For character locomotion, see the
+[Motion Matching adapter](../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#motionmatching-adapter-flow).
 
 ### For Trees/Props
 

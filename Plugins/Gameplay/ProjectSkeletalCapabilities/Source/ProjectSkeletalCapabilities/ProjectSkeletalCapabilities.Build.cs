@@ -23,6 +23,7 @@ public class ProjectSkeletalCapabilities : ModuleRules
 		{
 			"ProjectObjectCapabilities",
 			"AnimGraphRuntime",
+			"AnimationWarpingRuntime",
 			"AnimationCore",
 			"Json",
 			"JsonUtilities"

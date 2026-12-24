@@ -15,10 +15,7 @@ void FLocalBodyCorrectionAngleClamp::InitializeNodes(UAnimInstance*, FAnimNode_B
 		Node.Alpha = 0.f;
 		Node.ComponentPose.SetLinkNode(Parent);
 	};
-	Wire(FacingNode, TEXT("root"), Input);
-	FacingNode.TranslationMode = BMM_Additive;
-	FacingNode.TranslationSpace = BCS_ComponentSpace;
-	Wire(TorsoNode, TEXT("spine_01"), &FacingNode);
+	Wire(TorsoNode, TEXT("spine_01"), Input);
 	Wire(ArmLeftNode, TEXT("clavicle_l"), &TorsoNode);
 	Wire(ArmRightNode, TEXT("clavicle_r"), &ArmLeftNode);
 	Wire(NeckNode, TEXT("neck_01"), &ArmRightNode);
@@ -31,7 +28,6 @@ FAnimNode_Base* FLocalBodyCorrectionAngleClamp::GetOutputNode()
 
 void FLocalBodyCorrectionAngleClamp::GetNodes(TArray<FAnimNode_Base*>& Nodes)
 {
-	Nodes.Add(&FacingNode);
 	Nodes.Add(&TorsoNode);
 	Nodes.Add(&ArmLeftNode);
 	Nodes.Add(&ArmRightNode);
@@ -40,15 +36,9 @@ void FLocalBodyCorrectionAngleClamp::GetNodes(TArray<FAnimNode_Base*>& Nodes)
 
 void FLocalBodyCorrectionAngleClamp::Update(const FSpineLockData& Data)
 {
-	FacingNode.Alpha = TorsoNode.Alpha = ArmLeftNode.Alpha = ArmRightNode.Alpha = NeckNode.Alpha = 0.f;
-	if (!Data.HasNeckTarget() || Data.RootOffsetCS.ContainsNaN() || !Data.FacingRotationCS.IsNormalized()
+	TorsoNode.Alpha = ArmLeftNode.Alpha = ArmRightNode.Alpha = NeckNode.Alpha = 0.f;
+	if (!Data.HasNeckTarget()
 		|| !Data.TorsoRotationCS.IsNormalized() || !Data.CollarRotationCS.IsNormalized()) return;
-	if (!Data.FacingRotationCS.Equals(FQuat::Identity))
-	{
-		FacingNode.Translation = Data.RootOffsetCS;
-		FacingNode.Rotation = Data.FacingRotationCS.Rotator();
-		FacingNode.Alpha = 1.f;
-	}
 	if (!Data.TorsoRotationCS.Equals(FQuat::Identity))
 	{
 		TorsoNode.Rotation = Data.TorsoRotationCS.Rotator();
@@ -65,8 +55,7 @@ void FLocalBodyCorrectionAngleClamp::Update(const FSpineLockData& Data)
 void FLocalBodyCorrectionAngleClamp::EvaluateGameThread(
 	const FLocalBodyFrameContext& Context, FSpineLockData& Data)
 {
-	Data.RootOffsetCS = FVector::ZeroVector;
-	Data.FacingRotationCS = Data.TorsoRotationCS = Data.CollarRotationCS = FQuat::Identity;
+	Data.TorsoRotationCS = Data.CollarRotationCS = FQuat::Identity;
 	if (!Context.bHasSourceHead || !Context.bHasSourceNeck || !Context.bHasSourceSpine01
 		|| !Context.bHasSourceSpine05 || !(Context.VerticalHalfFov > 0.f)) return;
 
@@ -78,23 +67,10 @@ void FLocalBodyCorrectionAngleClamp::EvaluateGameThread(
 	{
 		if (Shoulder.Clavicle.ContainsNaN() || Shoulder.UpperArm.ContainsNaN()) return;
 	}
-	const FVector Span = (Shoulders[1].UpperArm - Shoulders[0].UpperArm).GetSafeNormal2D();
-	if (Span.IsNearlyZero() || Span.ContainsNaN() || Context.SourceRootCS.ContainsNaN()) return;
-
-	// Capsule yaw can already match the camera while the animation is still turning.
-	// Keep small turns, then reduce the allowed lag to zero at the +/-180 seam.
-	const double Delta = FMath::Atan2((Span ^ Right).Z, Span | Right);
-	constexpr double FreeYaw = UE_DOUBLE_PI / 10;
-	const double Turn = FMath::Sign(Delta) * UE_DOUBLE_PI *
-		FMath::Max(0., FMath::Abs(Delta) - FreeYaw) / (UE_DOUBLE_PI - FreeYaw);
-	const FQuat Facing(FVector::UpVector, Turn);
-	const FVector LocalUp = Context.ComponentTransform.InverseTransformVectorNoScale(FVector::UpVector);
-	// Turn around the component axis so a leading hip cannot swing the chest into the eye.
-	const FVector Center = Context.ComponentTransform.GetLocation();
-	FVector Pivot = Center + Facing.RotateVector(Context.SourceSpine01World - Center);
-	const FVector Lever = Facing.RotateVector(Context.SourceNeckWorld - Context.SourceSpine01World);
-	const FVector Chest = Facing.RotateVector(Context.SourceSpine05World - Context.SourceSpine01World);
-	const FVector Axis = Facing.RotateVector(Context.SourceHeadWorld - Context.SourceNeckWorld);
+	const FVector Pivot = Context.SourceSpine01World;
+	const FVector Lever = Context.SourceNeckWorld - Pivot;
+	const FVector Chest = Context.SourceSpine05World - Pivot;
+	const FVector Axis = Context.SourceHeadWorld - Context.SourceNeckWorld;
 	if (Lever.ContainsNaN() || Axis.ContainsNaN() || Chest.ContainsNaN() || Axis.IsNearlyZero()) return;
 	// The rigid chest-to-neck link is unchanged by a turn, stride or crouch.
 	// Express the reviewed clearances as proportions of that link on the source skeleton.
@@ -102,16 +78,6 @@ void FLocalBodyCorrectionAngleClamp::EvaluateGameThread(
 	if (!FMath::IsFinite(NeckSpan) || NeckSpan <= UE_SMALL_NUMBER) return;
 	constexpr double ReferenceSpan = 11.7;
 	const double BodyScale = NeckSpan / ReferenceSpan;
-	Data.FacingRotationCS = FQuat(LocalUp, Turn);
-	Data.RootOffsetCS = Data.FacingRotationCS.RotateVector(Context.SourceRootCS) - Context.SourceRootCS;
-
-	if (Context.FitTurn && !Data.FacingRotationCS.Equals(FQuat::Identity))
-	{
-		const FVector Shift = Context.FitTurn(Facing);
-		Pivot += Shift;
-		Data.RootOffsetCS += Context.ComponentTransform.InverseTransformVector(Shift);
-	}
-
 	const double MaxTilt = FMath::DegreesToRadians(double(Settings.MaxTiltDeg));
 	auto ClearanceTilt = [&](const FVector& Arm, const FVector& PlaneNormal, double Margin)
 	{
@@ -140,8 +106,8 @@ void FLocalBodyCorrectionAngleClamp::EvaluateGameThread(
 		const FQuat Pitch(Right, -Angle);
 		for (const auto& Shoulder : Shoulders)
 		{
-			const FVector Arm = Facing.RotateVector(Shoulder.Clavicle - Context.SourceSpine01World);
-			const FVector Offset = Facing.RotateVector(Shoulder.UpperArm - Shoulder.Clavicle);
+			const FVector Arm = Shoulder.Clavicle - Pivot;
+			const FVector Offset = Shoulder.UpperArm - Shoulder.Clavicle;
 			const FVector Joint = Pivot + Pitch.RotateVector(Arm) + Offset;
 			if (FVector::DistSquared(Joint, Context.CameraWorldPos) < FMath::Square(13. * BodyScale)) return false;
 		}

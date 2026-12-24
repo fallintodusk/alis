@@ -3,6 +3,7 @@
 #include "DefinitionCharacter.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && UE_BUILD_DEVELOPMENT && !WITH_EDITOR
+#include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
@@ -40,7 +41,8 @@ static bool Ready(ADefinitionCharacter* Pawn, bool bOwner)
 	auto* Head = Layer(Pawn, TEXT("Head"));
 	auto* Local = Layer(Pawn, TEXT("LocalBody"));
 	return Assembly && Assembly->GetCurrentAssemblyState() == EAssemblyState::Ready &&
-		Driver && Driver == Pawn->GetMesh() && Driver->GetAnimInstance() && Driver->GetPostProcessInstance() &&
+		Driver && Driver == Pawn->GetMesh() && Driver->GetAnimInstance() &&
+		Driver->GetAnimInstance()->GetClass() == Driver->GetAnimClass() && Driver->GetBoneTransformRevisionNumber() > 0 &&
 		Body && Body->GetAnimInstance() && Body->IsVisible() && Body->CastShadow &&
 		Head && Head->GetSkeletalMeshAsset() && Head->LeaderPoseComponent.Get() == Body && Head->IsVisible() && Head->CastShadow &&
 		Body->FirstPersonPrimitiveType == EFirstPersonPrimitiveType::WorldSpaceRepresentation &&

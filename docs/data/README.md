@@ -127,8 +127,8 @@ World reconstruction follows the same one-way authority pattern. Reusable
 realization logic stays in ProjectWorld, while ingestion and canonical
 compilation contracts stay with their owning tools. ProjectWorldTestData and
 ProjectWorldData contain no custom generator logic; their accepted roots and
-regeneration contract are documented in
-[territory_generation.md](../../Plugins/World/ProjectWorld/docs/territory_generation.md).
+regeneration contract are documented in the
+[territory contract](../../Plugins/World/ProjectWorld/docs/territory_contract.md#world-data-roots-and-manual-polish-layer).
 
 **See individual plugin READMEs for detailed implementation.**
 

@@ -4,6 +4,7 @@
 #include "Tests/AutomationCommon.h"
 #include "ClipMatrix/ClipMatrixHelpers.h"
 #include "ClipMatrix/ClipMatrixMotion.h"
+#include "ClipMatrix/ClipMatrixPose.h"
 #include "ClipMatrix/ClipMatrixReportWriter.h"
 #include "ClipMatrix/ClipMatrixSampler.h"
 #include "Support/CharacterTestArtifactWriter.h"
@@ -33,9 +34,9 @@ struct FFramingShot
 
 static const FFramingShot Shots[] = {
 	{ TEXT("Idle"), .65f },
-	{ TEXT("Walk"), 1.15f, 1 },
-	{ TEXT("Run"), 1.15f, 1 },
-	{ TEXT("Sprint"), 1.1f, 1 },
+	{ TEXT("Walk"), 5.f, 1 },
+	{ TEXT("Run"), 5.f, 1 },
+	{ TEXT("Sprint"), 5.f, 1 },
 	{ TEXT("Brake"), .29f },
 	{ TEXT("Jump"), .12f },
 	{ TEXT("Land"), 0 },
@@ -59,6 +60,7 @@ class FOwnerFramingCommand final : public IAutomationLatentCommand
 	FHeroViewReference Reference;
 	TArray<TSharedPtr<FJsonObject>> Samples;
 	TArray<TSharedPtr<FJsonValue>> Images;
+	TArray<TSharedPtr<FJsonValue>> Selection;
 	uint64 Last = 0;
 	int32 Phase = 0;
 	float Time = 0;
@@ -75,6 +77,7 @@ class FOwnerFramingCommand final : public IAutomationLatentCommand
 		Time = 0;
 		MinNeck = MinCut = TNumericLimits<double>::Max();
 		Views = 0;
+		Selection.Reset();
 		WorstFrame = 0;
 		const FString Name = Shots[Phase].Name;
 		if (Name == TEXT("Walk") || Name == TEXT("Run"))
@@ -111,6 +114,13 @@ class FOwnerFramingCommand final : public IAutomationLatentCommand
 			return;
 		}
 		++Views;
+		auto Motion = MakeShared<FJsonObject>();
+		RecordMotionSelection(*Motion, FindMeshByRole(Hero, TEXT("DriverBody")), FindMeshByRole(Hero, TEXT("WorldBody")));
+		Motion->SetNumberField(TEXT("frame"), GFrameCounter);
+		Motion->SetNumberField(TEXT("deltaSeconds"), FApp::GetDeltaTime());
+		Motion->SetNumberField(TEXT("speed"), Hero->GetVelocity().Size2D());
+		Motion->SetBoolField(TEXT("falling"), Hero->GetCharacterMovement()->IsFalling());
+		Selection.Add(MakeShared<FJsonValueObject>(Motion));
 		if (FMath::Min(Neck, Cut) < FMath::Min(MinNeck, MinCut)) WorstFrame = GFrameCounter;
 		MinNeck = FMath::Min(Neck, MinNeck);
 		MinCut = FMath::Min(Cut, MinCut);
@@ -180,7 +190,24 @@ public:
 		{
 			if (FScreenshotRequest::IsScreenshotRequested()) return false;
 			bPending = false;
-			if (++Phase == UE_ARRAY_COUNT(Shots)) return Finish();
+			if (Phase == UE_ARRAY_COUNT(Shots))
+			{
+				Local->SetVisibility(true);
+				FJsonObject Control;
+				const bool bDetected = InspectOwnerImage(Dir / (Run + TEXT("_OwnerFraming_hidden.png")), Control);
+				Test->TestTrue(TEXT("Valid negative capture without visible owner clothing"),
+					Control.HasField(TEXT("lowerGarment")) && !bDetected);
+				return Finish();
+			}
+			if (++Phase == UE_ARRAY_COUNT(Shots))
+			{
+				// Leave WorldBody and its shadow intact for the missing-body control.
+				if (!Test->TestTrue(TEXT("Owner visible before control"), Local->IsVisible())) return Finish();
+				Local->SetVisibility(false);
+				FScreenshotRequest::RequestScreenshot(Dir / (Run + TEXT("_OwnerFraming_hidden.png")), false, false);
+				bPending = true;
+				return false;
+			}
 			BeginShot();
 		}
 		const auto& Shot = Shots[Phase];
@@ -232,6 +259,7 @@ public:
 		if (Name == TEXT("Land") && Descent) Row->SetObjectField(TEXT("descent"), Descent);
 		Row->SetStringField(TEXT("phaseName"), Name);
 		Row->SetNumberField(TEXT("views"), Views);
+		Row->SetArrayField(TEXT("selection"), Selection);
 		Row->SetNumberField(TEXT("worstFrame"), WorstFrame);
 		Row->SetNumberField(TEXT("neckClearance"), MinNeck);
 		Row->SetNumberField(TEXT("cutClearance"), MinCut);

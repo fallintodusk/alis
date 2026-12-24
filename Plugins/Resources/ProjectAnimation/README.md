@@ -17,16 +17,13 @@ owns the leg chain endpoints and operation settings for that character.
 When editing a profile, obtain a valid IK chain controller before applying
 chain settings.
 
-## In Character (Wiring Point)
+## Character inputs
 
-Graphs based on
-[UProjectAnimInstanceBase](Source/ProjectAnimation/Public/AnimInstance/ProjectAnimInstanceBase.h)
-can receive a computed pose through `SetMotionPose` and read its speed, gait
-and stance values. Skeleton-specific drivers implement
-[ISkeletonLocomotionDriver](Source/ProjectAnimation/Public/Drivers/SkeletonLocomotionDriver.h).
-[ULocomotionAnimSet](Source/ProjectAnimation/Public/DataAssets/LocomotionAnimSet.h)
-maps gait and stance to animation assets.
+Hero and [GrandPa](../ProjectObject/Content/Human/GrandPa/GrandPa.json)
+use the [Motion Matching adapter](../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#motionmatching-adapter-flow)
+on the driver. This resource plugin supplies assets and graph bindings.
+Gameplay owns gait intent and movement.
 
 See the [animation overview](../../../docs/animation/README.md) for gameplay
 composition and [ProjectMotionSystem](../../Systems/ProjectMotionSystem/README.md)
-for motion algorithms.
+for springs and procedural sway.

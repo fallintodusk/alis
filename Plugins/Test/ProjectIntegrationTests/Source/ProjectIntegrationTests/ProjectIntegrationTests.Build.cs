@@ -25,6 +25,7 @@ public class ProjectIntegrationTests : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new[]
 		{
 			"PoseSearch",
+			"BlendStack",
 			"GameplayAbilities",   // UAbilitySystemComponent for ASC-backed vitals tests
 			"ProjectGAS",          // AttributeSet classes used by vitals ASC fixture tests
 			"ProjectUI",            // Widgets, ProjectUIThemeManager.h
@@ -67,6 +68,11 @@ public class ProjectIntegrationTests : ModuleRules
 			"AutomationDriver",     // Phase 5 / separate correctness track - smoke test only for now
 			"Projects"
 		});
+
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new[] { "GeometryCore", "PhysicsCore", "AnimationCore", "AnimGraphRuntime", "PBIK", "AnimationWarpingRuntime", "MeshUtilitiesEngine" });
+		}
 
 		bool bHasProjectBoot = false;
 		if (Target.ProjectFile != null)

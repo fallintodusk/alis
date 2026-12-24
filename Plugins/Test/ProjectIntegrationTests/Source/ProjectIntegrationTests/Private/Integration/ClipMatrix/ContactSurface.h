@@ -22,8 +22,17 @@ struct FContactFace
 	bool Project(const FVector& Point, double& Gap) const;
 };
 
+bool SurfaceClear(double Gap);
+
 struct FContactSurface
 {
+	struct FTopology
+	{
+		int32 Lod = INDEX_NONE;
+		TArray<FIntVector> Triangles;
+		TArray<int32> DominantBones;
+	};
+
 	struct FFrame
 	{
 		FTransform World;
@@ -36,6 +45,7 @@ struct FContactSurface
 
 	// Keep CPU skinning out of the movement and contact timing loop.
 	bool Capture(USkeletalMeshComponent& Mesh, UStaticMeshComponent* Front, UStaticMeshComponent* Side);
+	static bool ReadTriangles(USkeletalMeshComponent& Mesh, FFrame& Frame, TArray<FVector>& Positions, FTopology& Topology);
 	bool Measure(USkeletalMeshComponent& Mesh, const FString& Role,
 		const TArray<TSharedPtr<FJsonValue>>& Samples, FAutomationTestBase& Test);
 };

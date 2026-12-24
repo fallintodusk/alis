@@ -8,14 +8,16 @@
 			"type": "SkeletalAssembly"
 		},
 		{
-			"properties":
-			{
-				"BridgeAnimBPPath": "/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionMatchingBridge.ABP_MotionMatchingBridge_C"
-			},
 			"scope": [
 				"actor"
 			],
 			"type": "MotionMatching"
+		},
+		{
+			"scope": [
+				"actor"
+			],
+			"type": "VisualBodyContact"
 		},
 		{
 			"properties":
@@ -37,7 +39,7 @@
 	"id": "Hero",
 	"meshes": [
 		{
-			"animClass": "/MotionMatching/Blueprints/SandboxCharacter_CMC_ABP.SandboxCharacter_CMC_ABP_C",
+			"animClass": "/ProjectSkeletalCapabilities/MotionMatching/ABP_MotionDriver.ABP_MotionDriver_C",
 			"asset": "/MotionMatching/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin",
 			"id": "DriverBody",
 			"kind": "SkeletalMesh",

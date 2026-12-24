@@ -6,10 +6,9 @@ ALIS World work is a pipeline, not one editor action:
 provider data -> canonical compilation -> Unreal realization -> acceptance
 ```
 
-Before changing behavior, use the
-[ProjectWorld generation router](../../../Plugins/World/ProjectWorld/docs/territory_generation.md).
-It routes each concern to the owner of authored inputs, generated outputs,
-persistence, or regeneration.
+Use [World composition](../../world/README.md) to find the responsible system.
+Before regenerating Unreal content, check the
+[territory generation constraints](../../../Plugins/World/ProjectWorld/docs/territory_generation.md).
 
 For agent-assisted work, load the [agent/dev SOT](../../agents/canonical.md) and
 [World engineering skill](../../../.claude/skills/world-engineering/SKILL.md).

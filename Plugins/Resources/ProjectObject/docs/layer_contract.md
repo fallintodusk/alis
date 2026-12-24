@@ -75,7 +75,9 @@ The server replicates the definition host. Clients use its ID to build visual
 components on the existing pawn. The [spawn service](../Source/ProjectObject/Private/Services/ObjectSpawnServiceImpl.cpp)
 checks the definition and pawn class, requires an explicit View for this path
 and rejects a second assembly. It reuses the spawn builder for meshes with
-both role and visibility, SkeletalAssembly, MotionMatching and LocalFirstPerson.
+both role and visibility, SkeletalAssembly, MotionMatching, LocalFirstPerson
+and [VisualBodyContact](../../../Gameplay/ProjectSkeletalCapabilities/docs/architecture.md#world-presentation).
+WorldBody can receive a pose callback independently of owner presentation.
 Triggers and gameplay capabilities stay on the original spawn path.
 
 [Client preflight](../Source/ProjectObject/Private/Spawning/ObjectSpawnPresentation.cpp)

@@ -3,13 +3,14 @@
 ## Contents
 
 - [Route by task](#route-by-task)
-- [Owner map](#owner-map)
+- [Material assignment](#material-assignment)
 
 ## Route by task
 
 | Task | Single source of truth |
 |---|---|
-| Full architecture, ownership, data flow, and operator observability | [Architecture](architecture/README.md) |
+| Cross-system ownership, tools and verification | [World composition](../../../../docs/world/README.md) |
+| Unreal realization and runtime boundaries | [ProjectWorld architecture](architecture/README.md) |
 | Mapped features, elevation limits and source records by territory | [Geographic data sources](../../ProjectWorldData/README.md#geographic-data-sources) |
 | Generation order, identity, geospatial authority, error budget | [Territory contract](territory_contract.md#purpose) |
 | Logic/data ownership and persistent canonical authority | [Territory contract](territory_contract.md#ownership-layers) |
@@ -26,27 +27,14 @@
 | Cooked environmental time and exact-world daylight binding | [Daylight composition](daylight_composition.md) |
 | Native reuse gate and excluded experimental systems | [World Partition](world_partition.md#unreal-native-reuse) |
 | Realization, enrollment, recovery, and audit commands | [Canonical World Realization](../../../../scripts/ue/world/README.md) |
-| Source, compile, validation, and acceptance commands | [World tools](../../../../tools/World/README.md) |
-| Test-layer selection and cadence | [World pipeline layers](../../../../docs/testing/world_pipeline_layers.md) |
-| Full replay versus canonical-authority Matrix selection | [World pipeline layers](../../../../docs/testing/world_pipeline_layers.md#fresh-agent-route) |
 | Verified implementation traps | [Pitfalls](pitfalls.md) |
 
-## Owner map
+## Material assignment
 
-| Owner | Responsibility |
-|---|---|
-| `ProjectWorld` | Reusable world contracts, C++/script logic, and tests; no concrete UE content. |
-| `ProjectWorldMeshTerrain` | Replaceable MeshPartition adapter, shared MPD, private channel layout, compiled-section realization, and Mesh runtime proof. |
-| `ProjectMaterial` | Universal material graphs, instances, recipe schemas, generated material assets, and Editor compiler. |
-| `ProjectWorldData` | Concrete territory profiles, authored data, persistent canonical bundles, generated UE packages, and manifests. |
-| `ProjectExperienceData` | Data-only product-composition records that route normal loading to concrete generated maps; no world semantics. |
-| `ProjectWorldTestData` | Editor-only synthetic inputs and authored fixtures; generated packages/manifests are ignored transient test output. |
-| `SourceIngestion` | Acquire, verify, normalize, and receipt provider data. |
-| `CanonicalCompilation` | Compile admitted inputs into deterministic canonical cells and persistent bundles. |
-| `EndToEndValidation` | Compose evidence boundaries; it does not own source, compiler, or Unreal generation logic. |
-
-Concrete data always follows its data owner. Reusable logic never defaults to
-a concrete production or fixture plugin.
+[ProjectMaterial](../../../Resources/ProjectMaterial/README.md) owns material
+graphs, instances, recipe schemas, generated assets and the Editor compiler.
+[ProjectWorldMeshTerrain](../../ProjectWorldMeshTerrain/README.md) owns
+MeshPartition integration and compiled terrain sections.
 
 World material assignment is semantic and soft-reference based. ProjectWorld
 authenticates the `terrain.default` ProjectMaterial identity and saved asset; it

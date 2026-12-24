@@ -26,9 +26,6 @@ struct FLocalBodyFrameContext
 	float ControlPitch = 0.f;
 	float DeltaSeconds = 0.f;
 
-	// Applied to the turned lower body before fitting the torso to the eye.
-	TFunction<FVector(const FQuat&)> FitTurn;
-	FVector SourceRootCS = FVector::ZeroVector;
 	struct FShoulder
 	{
 		FVector Clavicle = FVector::ZeroVector;

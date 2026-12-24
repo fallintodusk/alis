@@ -7,5 +7,4 @@ realization, partitioning, streaming policy, and verification support.
 |---|---|
 | Durable World contracts and operation | [Documentation](docs/README.md) |
 
-Start World work at [territory generation](docs/territory_generation.md), which
-routes to the exact contract and tool owner for the requested concern.
+For the wider pipeline, see [World composition](../../../docs/world/README.md).
