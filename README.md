@@ -31,9 +31,9 @@ in Unreal Engine.
     <br><br><b>Build the Game</b> - world generation<br><br>
   </kbd>
   <kbd>
-    <a href="https://fall.is/assets/media/alis-daylight-loop.mp4" title="Watch the silent ALIS 3.0.0 preview"><picture>
+    <a href="https://youtu.be/QWI4DgoSbkM" title="Watch the ALIS 3.0.0 trailer on YouTube"><picture>
       <source srcset="https://fall.is/assets/media/alis-daylight-loop.avif" type="image/avif">
-      <img src="https://lh3.googleusercontent.com/d/1n-1t0c-7aCatAIDT-NDTKNpv5fYbd23d" alt="The World Breathes - real-world sunlight and shadows in ALIS 3.0.0" width="256">
+      <img src="https://img.youtube.com/vi/QWI4DgoSbkM/maxresdefault.jpg" alt="The World Breathes - watch the ALIS 3.0.0 trailer on YouTube" width="256">
     </picture></a>
     <br><br><b>The World Breathes</b> - daylight<br><br>
   </kbd>
