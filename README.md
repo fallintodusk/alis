@@ -19,16 +19,23 @@ in Unreal Engine.
   <kbd>
     <a href="https://www.youtube.com/watch?v=eIJHYsPgNnM" title="Watch the ALIS trailer on YouTube"><picture>
       <source srcset="https://fall.is/assets/media/alis-trailer-loop.avif" type="image/avif">
-      <img src="https://img.youtube.com/vi/eIJHYsPgNnM/maxresdefault.jpg" alt="ALIS - World Reborn trailer - watch on YouTube" width="384">
+      <img src="https://img.youtube.com/vi/eIJHYsPgNnM/maxresdefault.jpg" alt="ALIS - World Reborn trailer - watch on YouTube" width="256">
     </picture></a>
     <br><br><b>World Reborn</b> - trailer<br><br>
   </kbd>
   <kbd>
     <a href="https://youtu.be/zZOI2uBskSA" title="Watch the ALIS world generation video on YouTube"><picture>
       <source srcset="https://fall.is/assets/media/alis-worldgen-loop.avif" type="image/avif">
-      <img src="https://img.youtube.com/vi/zZOI2uBskSA/maxresdefault.jpg" alt="Build the Game - watch on YouTube" width="384">
+      <img src="https://img.youtube.com/vi/zZOI2uBskSA/maxresdefault.jpg" alt="Build the Game - watch on YouTube" width="256">
     </picture></a>
     <br><br><b>Build the Game</b> - world generation<br><br>
+  </kbd>
+  <kbd>
+    <a href="https://fall.is/assets/media/alis-daylight-loop.mp4" title="Watch the silent ALIS 3.0.0 preview"><picture>
+      <source srcset="https://fall.is/assets/media/alis-daylight-loop.avif" type="image/avif">
+      <img src="https://lh3.googleusercontent.com/d/1n-1t0c-7aCatAIDT-NDTKNpv5fYbd23d" alt="The World Breathes - real-world sunlight and shadows in ALIS 3.0.0" width="256">
+    </picture></a>
+    <br><br><b>The World Breathes</b> - daylight<br><br>
   </kbd>
   <br><br>
 </p>
