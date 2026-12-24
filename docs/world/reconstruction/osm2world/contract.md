@@ -7,15 +7,18 @@ editor can preview batches as they arrive. A game can read prepared data
 without Java. The same interface could support on-demand reconstruction
 in the future.
 
-## Proposed reconstruction and delivery
+This draft describes the interface ALIS would like to consume. Our first
+proposed upstream contribution is a way to read accepted doors and windows
+with their parent walls and levels through the [existing Java API](diagrams/main.md).
+ALIS can implement the session, delivery, caching and storage around that API.
+The contribution can proceed independently of the snapshot format and
+[exchange schema](exchange.schema.json).
 
-The application requests reconstruction and uses the resulting records.
-O2W resolves how a door, its wall opening and the ground outside fit
-together. The application chooses assets and rendering strategy.
+## Proposed reconstruction and delivery
 
 ```mermaid
 flowchart LR
-    S["Geographic sources<br/>OSM, elevation and measurements"] --> O[OSM2World]
+    S["Geographic sources<br/>OSM, elevation and measurements"] --> O[OSM2World integration]
     A["Application<br/>e.g. ALIS"] -->|Configuration and request| O
     O -->|Progress and diagnostics| A
     O -->|Optional batches| A
@@ -25,16 +28,17 @@ flowchart LR
     P -->|Direct selective read| A
 ```
 
-The application can receive live batches, request replay through O2W or
+The application can receive live batches, request a snapshot replay or
 read selected records directly without O2W. With persistence alone, the
 successful result points to the manifest and no batches are sent. All
 three paths use the same records and allow selective processing.
 
 ## Reconstruction requirements and reuse
 
-These requirements describe the reconstruction results ALIS needs to
-migrate. Reuse O2W results wherever they meet the geographic and physical
-requirements. Applications own asset selection and assembly policies.
+We tested O2W [master `ac4473c`](https://github.com/tordanik/OSM2World/tree/ac4473ce0c107c4ab42385bff8fb23fc0169445c)
+and [terrain `32ca9bd`](https://github.com/tordanik/OSM2World/tree/32ca9bd23470e7d3b395481185e2a4881aed8ef7)
+on [one mapped building](#one-building) and synthetic controls. The table
+compares ALIS migration requirements with the support we found.
 
 | Area | Reconstruction requirements | Existing O2W support | What remains to verify |
 |---|---|---|---|
@@ -71,10 +75,10 @@ requirements. Applications own asset selection and assembly policies.
   selective [snapshot reads](snapshot.md) and compare dependency-aware
   regeneration with a full reconstruction.
 
-ALIS proposes to contribute the opening extraction and regression fixtures
-first. The public API, identity rules and terrain correction policy need
-upstream agreement. The [exchange schema](exchange.schema.json) describes
-the proposed records.
+ALIS can contribute the implementation and regression fixtures. The first
+shared decision is where the Java API should expose the fitted openings.
+Stable component identities and terrain correction policies can be decided
+separately.
 
 ## Prepare
 
@@ -152,9 +156,17 @@ session.close()
 
 ## One building
 
-Select [way 250440683](https://api.openstreetmap.org/api/0.6/way/250440683/1.json) with `objectId` inside
-the input bounds. This preview streams the building, its definitions and
-supporting terrain. The source maps the height and omits the level count.
+[Way 250440683](https://api.openstreetmap.org/api/0.6/way/250440683/1.json)
+maps a height of 7.5 m and gives no level count or window positions.
+Both O2W revisions inferred three levels. At LOD4, the default rules
+disabled automatic windows on all four walls, so neither revision generated
+window candidates. The ALIS planner placed 35 procedural window panels.
+This difference illustrates why applications need configurable defaults
+and a record of which details were inferred.
+
+The draft request selects the way by `objectId` within the input bounds
+and streams the building, component definitions and supporting terrain.
+The openings below illustrate the proposed payload.
 
 | Property | Value | Origin |
 |---|---|---|
